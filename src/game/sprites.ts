@@ -19,6 +19,8 @@ export interface WizardRenderState {
   facingY: number;
   arcaneFocus: boolean;
   focusBudgetPct?: number;
+  /** Draw the round focus meter (exploration only; in battle it reads as a protection ring). */
+  showFocusRing?: boolean;
   activeRune: HabitRuneKey;
   invulnTimer: number;
   wandWobbleTimer: number; // Comical wobble/boing on Miscast
@@ -280,7 +282,7 @@ export function drawWizard(
   drawGroundShadow(ctx, w.x, w.y + 22, 19.5, 8);
 
   // Bullet-Time Focus Arc ring when arcaneFocus is active
-  if (w.arcaneFocus) {
+  if (w.arcaneFocus && w.showFocusRing !== false) {
     const pct = Math.max(0, Math.min(100, w.focusBudgetPct ?? 100)) / 100;
     const arcColor = pct < 0.25 ? PALETTE.meterResolve : PALETTE.runeContext;
     ctx.save();

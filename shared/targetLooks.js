@@ -4,48 +4,81 @@
  * see-through, pale blue and glitchy. Shared by the Zone 1 training ground and Zone 2 lessons.
  */
 
-const word = (w) => w.replace(/[-\s]/g, "[-\\s]?");
-const anyOf = (words) => new RegExp(`\\b(${words.map(word).join("|")})\\b`, "i");
-
-const REAL_ANY = ["solid", "real", "true", "actual", "right", "correct", "proper", "genuine", "shadow", "shadowed", "normal"];
+const REAL_ANY = ["solid", "real", "true", "actual", "right", "correct", "proper", "genuine", "shadow", "shadowed",
+  "normal", "original", "regular", "legit", "alive", "living", "darker", "thick"];
 const REAL_DUMMY = ["straw", "brown", "yellow", "orange", "red"];
 const REAL_IMP = ["purple", "pink", "red", "magenta", "rose", "dark", "violet"];
-const FAKE_ANY = ["see-through", "see through", "transparent", "ghost", "ghostly", "faded", "pale", "glitchy",
-  "glitching", "flickering", "mirage", "fake", "blurry", "invisible", "shiny", "blue", "light blue", "cyan", "icy"];
-const SHADOWLESS = /\b(no shadow|without (a )?shadow|shadowless)\b/i;
-// "not the blue one", "isn't see-through", "that's not a mirage"
-const NEGATION = /\b(not|isn'?t|aren'?t|no|never|without)\s+(a |an |the |that |one |so )?([\w-]+(?:[-\s]through)?)/gi;
+const FAKE_ANY = ["seethrough", "transparent", "transparant", "ghost", "ghostly", "ghosty", "faded", "pale", "paler",
+  "glitchy", "glitch", "glitching", "flickering", "flickery", "mirage", "mirages", "mirrage", "miraj", "fake", "fakes",
+  "phony", "pretend", "copy", "clone", "illusion", "hologram", "holo", "decoy", "impostor", "imposter", "blurry",
+  "invisible", "shiny", "blue", "lightblue", "cyan", "icy"];
+const SHADOWLESS = /\b(no shadow|without (a )?shadow|shadowless)\b/gi;
+
+// Words that flip the meaning of the look word right after them: "not the blue one", "the non-mirage one",
+// "don't hit the mirage", "the real one versus the fake one", "anything except the ghost".
+const NEGATORS = new Set(["not", "isnt", "arent", "doesnt", "aint", "no", "never", "without", "non", "dont",
+  "avoid", "avoiding", "skip", "ignore", "except", "versus", "vs", "instead", "rather", "spare", "nor", "leave"]);
+// "don't touch the lantern and hit the purple one": a new clause ends the negation
+const CLAUSE_BREAKS = new Set(["and", "but", "then", "so", "just", "only"]);
+const NEGATION_REACH = 5; // "don't be fooled by the mirage": the look word may sit a few words later
+
+function tokens(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/see[-\s]?(through|thru)/g, " seethrough ")
+    .replace(/light[-\s]blue/g, " lightblue ")
+    .replace(/other than/g, " except ")
+    .replace(/[\u2019']/g, "")
+    .replace(/[,.;!?]/g, " | ")
+    .split(/[\s-]+/)
+    .filter(Boolean);
+}
 
 /**
+ * Which target the player described: 'real', 'fake' or null (didn't say / can't tell by looks).
+ * Generous on purpose: a 6-year-old says "the purple one", "the non-mirage one", "not the ghost",
+ * "the real one versus the fake one"; all of those mean the real one.
  * @param {string} text
  * @param {{ imps?: boolean, lookAlike?: boolean }} board
  * @returns {'real' | 'fake' | null}
  */
 export function describeTarget(text, board = {}) {
-  const realWords = [...REAL_ANY, ...(board.imps ? REAL_IMP : REAL_DUMMY)];
-  const realRe = anyOf(realWords);
-  const fakeRe = anyOf(FAKE_ANY);
-  let t = String(text || "");
-
-  const shadowless = SHADOWLESS.test(t);
-  t = t.replace(new RegExp(SHADOWLESS.source, "gi"), " ");
-  let negatedFake = false;
-  let negatedReal = false;
-  t = t.replace(NEGATION, (m, _neg, _art, w) => {
-    if (fakeRe.test(w)) negatedFake = true;
-    else if (realRe.test(w)) negatedReal = true;
-    return " ";
-  });
-  const saysReal = realRe.test(t) || negatedFake;
-  const saysFake = fakeRe.test(t) || shadowless || negatedReal;
-
   if (board.lookAlike) {
     // the twins look identical: looks can't pick one (only a check, or a lucky guess, can)
     return null;
   }
-  if (saysReal && !saysFake) return "real";
-  if (saysFake && !saysReal) return "fake";
-  if (saysReal && saysFake) return "real"; // "the purple one, not the blue one": be generous
+  const real = new Set([...REAL_ANY, ...(board.imps ? REAL_IMP : REAL_DUMMY)]);
+  const fake = new Set(FAKE_ANY);
+  const raw = String(text || "");
+  const shadowless = new RegExp(SHADOWLESS.source, "i").test(raw);
+  const toks = tokens(raw.replace(SHADOWLESS, " "));
+
+  let saysReal = false;
+  let saysFake = shadowless;
+  let negateLeft = 0; // words left in which the next look word is negated
+  for (const t of toks) {
+    if (t === "|" || CLAUSE_BREAKS.has(t)) {
+      negateLeft = 0;
+      continue;
+    }
+    if (NEGATORS.has(t)) {
+      negateLeft = NEGATION_REACH;
+      continue;
+    }
+    const isReal = real.has(t);
+    const isFake = fake.has(t);
+    if (isReal || isFake) {
+      const negated = negateLeft > 0;
+      if (isFake) negated ? (saysReal = true) : (saysFake = true);
+      else negated ? (saysFake = true) : (saysReal = true);
+      negateLeft = 0;
+      continue;
+    }
+    if (negateLeft > 0) negateLeft -= 1;
+  }
+
+  if (saysReal) return "real"; // "the purple one, not the blue one" / "real or fake?": be generous
+  if (saysFake) return "fake";
   return null;
 }
 

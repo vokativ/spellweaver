@@ -149,7 +149,7 @@ export function buildSpellDecisionsPayload(transcript, audio, encounter) {
   const contextText = [
     "GAME: all-ages fantasy RPG that teaches good AI-prompting habits. Players type or say SHORT plain-English spells (often 5-20 words). Judge each habit by the player's intent, not by eloquence or length. Players are beginners: a habit counts as present if it is expressed at all, even briefly or informally.",
     `SCENE: ${encounter.zoneId} | target = ${encounter.targetName}; its tell / weak spot = ${encounter.targetWeakSpot}; things that must not be hit or are fakes = ${hazardsStr}; helper familiars present = ${alliesStr}.`,
-    "In this world the REAL enemy casts a dark floor shadow and a fake Decoy/Mirage casts none, so mentioning shadows, 'the real one' or 'not the decoy' is pointing at scene context.",
+    "On screen the REAL target looks solid (a straw dummy, or a purple imp); a fake Decoy/Mirage is see-through, pale blue and glitchy. Players (some are 6) often point by looks or by ruling the fake out: 'the purple one', 'the real one', 'not the fake', 'the non-mirage one', 'the one that isn't see-through', 'the real one versus the fake one' all clearly point at the real target.",
     `PLAYER SPELL: "${transcript}"`,
   ].join("\n");
 
@@ -173,7 +173,7 @@ export function buildSpellDecisionsPayload(transcript, audio, encounter) {
       },
       context_pointing: {
         type: "noul",
-        instructions: `Does the spell point at something specific in THIS scene beyond a generic action: the ${encounter.targetName} described by a distinguishing detail (its ${encounter.targetWeakSpot}, 'the real one', 'the one with a shadow'), a named hazard (${hazardsStr}) or a familiar? Naming only the bare target with no distinguishing detail is weak evidence.`,
+        instructions: `Does the spell point at something specific in THIS scene beyond a generic action: the ${encounter.targetName} described by a distinguishing detail (its ${encounter.targetWeakSpot}, 'the real one', 'the solid purple one', 'the non-mirage one', 'not the see-through one'), a named hazard (${hazardsStr}) or a familiar? Naming only the bare target with no distinguishing detail is weak evidence.`,
       },
       constraints_guardrails: {
         type: "noul",
@@ -182,7 +182,7 @@ export function buildSpellDecisionsPayload(transcript, audio, encounter) {
       verification: {
         type: "noul",
         instructions:
-          "Does the spell ask to check, confirm, make sure, verify or test before or after acting (e.g. 'check its shadow first', 'make sure it's real', 'confirm the target')?",
+          "Does the spell ask the magic to check, confirm, make sure, verify, test or find out before or after acting (e.g. 'check it's real first', 'make sure it's real', 'find out which one is real', 'figure out which is the real one', 'tell them apart', 'confirm the target')? Just naming the target ('hit the real one') is not a check.",
       },
       spell_school: {
         type: "choice",

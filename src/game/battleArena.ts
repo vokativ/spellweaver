@@ -55,6 +55,8 @@ export interface BattleCallbacks {
   onVictory: (kind: BattleEncounterKind) => void;
   /** Several misses / lucky guesses in a row: ask a stronger model what keeps going wrong. */
   onStuck?: (payload: StuckPayload) => void;
+  /** True while the wizard is still talking: the next instruction waits instead of cutting him off. */
+  isVoiceBusy?: () => boolean;
   onRewind: (kind: BattleEncounterKind) => void;
   onPlayerDamage: (amount: number) => void;
   onPlayerManaDelta: (delta: number) => void;
@@ -112,6 +114,8 @@ interface EncounterSpec {
 }
 
 const HERO_POS = { x: 240, y: 335 };
+/** Longest we hold the next line for the wizard to finish talking (seconds). */
+const VOICE_HOLD_CAP = 9;
 
 const FAMILIAR_ANCHORS: Record<FamiliarId, { x: number; y: number }> = {
   scout_sprite: { x: 148, y: 218 },
@@ -378,6 +382,8 @@ export class BattleArena {
   private swarmStepIndex = -1;
   private swarmOrder: FamiliarId[] = ['scout_sprite', 'critic_wisp', 'ward_golem'];
   private activeFamiliarIds: FamiliarId[] = [];
+  /** Helpers who stand by in a trial that isn't about them (shown, never part of the swarm logic). */
+  private escortFamiliarIds: FamiliarId[] = [];
   private swarmSummary: BattleSwarmSummary = evaluateBattleSwarmConfig(null);
   private wardBarrierActive = false;
   private resonanceReady = false;
@@ -437,7 +443,9 @@ export class BattleArena {
   private lessonStepIndex = 0;
   private awaitingStepContinue = false;
   private savedHelperJobs: Partial<Record<TeachHelper, string>> = {};
-  private lessonQueue: Array<{ t: number; fn: () => void }> = [];
+  private lessonQueue: Array<{ t: number; fn: () => void; afterVoice?: boolean; waited?: number }> = [];
+  /** Seconds spent holding the next stage / step while the wizard finishes a sentence. */
+  private voiceHold = 0;
   // Struggle tracking (all battles): after 2 non-passes in a row, a stronger model coaches
   private attemptLog: StuckPayload['attempts'] = [];
   private missStreak = 0;
@@ -545,6 +553,7 @@ export class BattleArena {
   reset(): void {
     this.active = false;
     this.lessonQueue = [];
+    this.voiceHold = 0;
     this.attemptLog = [];
     this.missStreak = 0;
     this.encounterToken += 1;
@@ -612,11 +621,17 @@ export class BattleArena {
 
     if (spec.activeFamiliars.length > 0) {
       this.activeFamiliarIds = [...spec.activeFamiliars];
-    } else if (kind === 'z3_ring_trial' && unlockedFromStates.length > 0) {
-      // Keep ring trial focused purely on the player's Protection Ring guardrail
-      this.activeFamiliarIds = [];
     } else {
       this.activeFamiliarIds = [];
+    }
+    // The Ring Trial is the player's own guardrail, but the helpers taught in Zone 2 still
+    // travel with the player: show them standing by so the team doesn't vanish between zones.
+    this.escortFamiliarIds = kind === 'z3_ring_trial' ? ['scout_sprite', 'ward_golem', 'critic_wisp'] : [];
+    for (const id of this.escortFamiliarIds) {
+      this.familiarVisuals[id].x = FAMILIAR_ANCHORS[id].x;
+      this.familiarVisuals[id].y = FAMILIAR_ANCHORS[id].y;
+      this.familiarVisuals[id].state = 'ORBIT';
+      this.familiarVisuals[id].callout = undefined;
     }
 
     const lessonStart = LESSON_KIND_STAGE[kind];
@@ -1338,7 +1353,7 @@ export class BattleArena {
         if (!this.active || this.phase === 'VICTORY') return;
         this.lastFeedbackLine = LUCKY_GENERIC_LINE;
         this.callbacks.onCaption('Archmage', LUCKY_GENERIC_LINE, 'info');
-      });
+      }, true);
     } else {
       this.noteAttempt('pass', `hit ${target.name}`);
     }
@@ -2242,8 +2257,21 @@ export class BattleArena {
     return judgeHelperCast(this.lessonStage, 'hit it', memory, slot, jobs).chemistry;
   }
 
-  private later(delay: number, fn: () => void): void {
-    this.lessonQueue.push({ t: delay, fn });
+  private later(delay: number, fn: () => void, afterVoice = false): void {
+    this.lessonQueue.push({ t: delay, fn, afterVoice, waited: 0 });
+  }
+
+  /**
+   * Let the wizard finish his sentence before the next one (capped, so a stuck audio element
+   * can never freeze the lesson). Returns true while we should keep waiting.
+   */
+  private holdForVoice(dt: number): boolean {
+    if (!this.callbacks.isVoiceBusy?.() || this.voiceHold >= VOICE_HOLD_CAP) {
+      this.voiceHold = 0;
+      return false;
+    }
+    this.voiceHold += dt;
+    return true;
   }
 
   /** Set up the current step: the board, who talks, and whether it waits for "continue". */
@@ -2709,9 +2737,15 @@ export class BattleArena {
       }
     }
     if (this.lessonQueue.length > 0) {
-      for (const q of this.lessonQueue) q.t -= dt;
-      const due = this.lessonQueue.filter((q) => q.t <= 0);
-      this.lessonQueue = this.lessonQueue.filter((q) => q.t > 0);
+      const voiceBusy = Boolean(this.callbacks.isVoiceBusy?.());
+      for (const q of this.lessonQueue) {
+        if (q.t > 0) q.t -= dt;
+        else if (q.afterVoice) q.waited = (q.waited ?? 0) + dt;
+      }
+      const ready = (q: { t: number; afterVoice?: boolean; waited?: number }) =>
+        q.t <= 0 && (!q.afterVoice || !voiceBusy || (q.waited ?? 0) >= VOICE_HOLD_CAP);
+      const due = this.lessonQueue.filter(ready);
+      this.lessonQueue = this.lessonQueue.filter((q) => !ready(q));
       for (const q of due) q.fn();
     }
     if (!this.isDojoLesson()) return;
@@ -2735,7 +2769,9 @@ export class BattleArena {
     }
     if (this.lessonAdvanceTimer > 0) {
       this.lessonAdvanceTimer = Math.max(0, this.lessonAdvanceTimer - dt);
-      if (this.lessonAdvanceTimer === 0) {
+      if (this.lessonAdvanceTimer === 0 && this.holdForVoice(dt)) {
+        this.lessonAdvanceTimer = 0.0001; // still talking: wait for the end of the sentence
+      } else if (this.lessonAdvanceTimer === 0) {
         this.lessonStepIndex += 1;
         this.enterLessonStep();
       }
@@ -3133,7 +3169,9 @@ export class BattleArena {
     }
     if (this.trainingAdvanceTimer > 0) {
       this.trainingAdvanceTimer = Math.max(0, this.trainingAdvanceTimer - dt);
-      if (this.trainingAdvanceTimer === 0) {
+      if (this.trainingAdvanceTimer === 0 && this.holdForVoice(dt)) {
+        this.trainingAdvanceTimer = 0.0001; // the wizard is still praising the last spell
+      } else if (this.trainingAdvanceTimer === 0) {
         this.trainingStage = Math.min(TRAINING_STAGES.length - 1, this.trainingStage + 1);
         this.targets = this.buildTrainingBoard(this.trainingStage);
         this.targetRecoil.clear();
@@ -3692,7 +3730,7 @@ export class BattleArena {
     );
 
     // Familiar slot medallions
-    for (const id of this.activeFamiliarIds) {
+    for (const id of [...this.activeFamiliarIds, ...this.escortFamiliarIds]) {
       const anchor = FAMILIAR_ANCHORS[id];
       const isActing = this.familiarVisuals[id].activeHighlight > 0;
       drawMedallion(
@@ -3953,6 +3991,7 @@ export class BattleArena {
         facingY: 0,
         arcaneFocus: this.phase === 'PLAYER_COMMAND' || this.wizardCastPoseTimer > 0,
         focusBudgetPct: 100,
+        showFocusRing: false, // only a cast Protection Ring should ever circle the hero
         activeRune: this.activeRune,
         invulnTimer: this.wizardFlashTimer,
         wandWobbleTimer: this.wizardWobbleTimer,
@@ -3980,9 +4019,10 @@ export class BattleArena {
     }
 
     // 3. Fixed Familiar Slots with 1 / 2 / 3 Handoff Order Badges + Role Tags + Non-Overlapping Callouts
-    for (const id of this.activeFamiliarIds) {
+    for (const id of [...this.activeFamiliarIds, ...this.escortFamiliarIds]) {
       const vis = this.familiarDrawState(id, timeSec);
-      const orderNum = this.isDojoLesson() ? 0 : this.swarmOrder.indexOf(id) + 1;
+      const standingBy = this.escortFamiliarIds.includes(id);
+      const orderNum = this.isDojoLesson() || standingBy ? 0 : this.swarmOrder.indexOf(id) + 1;
       const isHighlighted = vis.activeHighlight > 0;
       const badgeColor =
         id === 'scout_sprite'
@@ -4042,7 +4082,13 @@ export class BattleArena {
       }
 
       // Crisp Dark-Pill Role Tag under each Familiar (high contrast over painted backgrounds)
-      this.renderPillTag(ctx, vis.x, vis.y + 34, FAMILIAR_ROLE_TAGS[id], badgeColor);
+      this.renderPillTag(
+        ctx,
+        vis.x,
+        vis.y + 34,
+        standingBy ? `${FAMILIAR_ROLE_TAGS[id].split(' •')[0]} • watching` : FAMILIAR_ROLE_TAGS[id],
+        badgeColor
+      );
 
       // Non-overlapping speech bubble (offset away from Hero's face!)
       if (vis.callout) {

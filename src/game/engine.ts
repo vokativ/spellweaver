@@ -290,6 +290,7 @@ export class GameEngine implements IGameEngine {
           deliver(0);
         });
       },
+      isVoiceBusy: () => this.sfx.isVoiceBusy(),
       onRewind: (kind) => this.handleBattleRewind(kind),
       onPlayerDamage: (amount) => {
         this.resolve = Math.max(0, this.resolve - amount);

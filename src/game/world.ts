@@ -39,6 +39,8 @@ export interface ZoneLayout {
   archwayNext?: { x: number; y: number; r: number; targetZone: ZoneId; label: string };
   archwayPrev?: { x: number; y: number; r: number; targetZone: ZoneId; label: string };
   shrinePos?: { x: number; y: number; r: number };
+  /** Zone 2: a signpost where the paths to the three helper posts meet (nothing to press). */
+  gladeHubPos?: { x: number; y: number; r: number };
   tutorialCircle?: { x: number; y: number; r: number };
   archmagePos?: { x: number; y: number };
   dummyPos?: { x: number; y: number };
@@ -323,7 +325,7 @@ export const ZONE_LAYOUTS: Record<ZoneId, ZoneLayout> = {
       { x: 920, y: 355, r: 135 },
       { x: 880, y: 505, r: 135 },
     ],
-    shrinePos: { x: 470, y: 355, r: 46 },
+    gladeHubPos: { x: 470, y: 355, r: 46 },
     dojoStations: {
       scoutDummy: { x: 880, y: 205 },
       wardLauncher: { x: 920, y: 355 },
@@ -877,9 +879,12 @@ export function renderWorld(
     ctx.restore();
   }
 
-  // 9. Summoning Shrine (Zones 2 & 3)
+  // 9. Summoning Shrine (Zone 3) / helper signpost (Zone 2)
   if (layout.shrinePos) {
     drawSummoningShrine(ctx, layout.shrinePos, time, options.shrineHighlighted, options.reducedMotion);
+  }
+  if (layout.gladeHubPos && layout.dojoStations) {
+    drawHelperSignpost(ctx, layout.gladeHubPos, layout.dojoStations, options.dojoTrained);
   }
 
   // 10. Ivy-Wrapped Ancient Carved Stone Temple Pillars with Flickering Braziers (Zones 3 & 4)
@@ -1307,9 +1312,9 @@ function renderZoneFloorMarkings(
       ctx.stroke();
     }
     ctx.restore();
-  } else if (layout.id === 2 && layout.shrinePos && layout.dojoStations) {
-    // Zone 2: Woodland Familiar Glade cobblestone paths linking Shrine -> 3 Pads
-    const s = layout.shrinePos;
+  } else if (layout.id === 2 && layout.gladeHubPos && layout.dojoStations) {
+    // Zone 2: Woodland Familiar Glade cobblestone paths linking the signpost -> 3 Pads
+    const s = layout.gladeHubPos;
     const st = layout.dojoStations;
     const links: Array<{ to: { x: number; y: number }; accent: string }> = [
       { to: st.scoutDummy, accent: 'rgba(46, 139, 192, 0.5)' },
@@ -1848,6 +1853,66 @@ function drawSummoningShrine(
   ctx.strokeText('SUMMONING SHRINE [E]', s.x, s.y + 50);
   ctx.fillStyle = PALETTE.parchment;
   ctx.fillText('SUMMONING SHRINE [E]', s.x, s.y + 50);
+  ctx.restore();
+}
+
+/**
+ * Zone 2 crossroads: a wooden signpost whose three arms point down the paths to the
+ * Scout, Ward and Critic posts, each ticked once that helper has learned its job.
+ */
+function drawHelperSignpost(
+  ctx: CanvasRenderingContext2D,
+  s: { x: number; y: number; r: number },
+  st: DojoStations,
+  trained?: Record<'scout_sprite' | 'ward_golem' | 'critic_wisp', boolean>
+): void {
+  const ink = '#1B1626';
+  ctx.save();
+  // ground shadow + post
+  ctx.fillStyle = 'rgba(26, 40, 22, 0.3)';
+  ctx.beginPath();
+  ctx.ellipse(s.x + 4, s.y + 30, 26, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#7A4E2A';
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.5;
+  ctx.fillRect(s.x - 6, s.y - 70, 12, 100);
+  ctx.strokeRect(s.x - 6, s.y - 70, 12, 100);
+
+  const arms: Array<{ label: string; done: boolean; y: number; tilt: number }> = [
+    { label: 'SCOUT', done: Boolean(trained?.scout_sprite), y: s.y - 58, tilt: Math.sign(st.scoutDummy.y - s.y) * 0.12 },
+    { label: 'WARD', done: Boolean(trained?.ward_golem), y: s.y - 34, tilt: Math.sign(st.wardLauncher.y - s.y) * 0.12 },
+    { label: 'CRITIC', done: Boolean(trained?.critic_wisp), y: s.y - 10, tilt: Math.sign(st.criticPedestal.y - s.y) * 0.12 },
+  ];
+  ctx.font = '800 11px Georgia, Inter, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const arm of arms) {
+    ctx.save();
+    ctx.translate(s.x, arm.y);
+    ctx.rotate(arm.tilt);
+    ctx.fillStyle = arm.done ? '#C9A86A' : '#B8864E';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-8, -9);
+    ctx.lineTo(58, -9);
+    ctx.lineTo(70, 0);
+    ctx.lineTo(58, 9);
+    ctx.lineTo(-8, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.fillText(arm.done ? `${arm.label} ✓` : arm.label, 29, 1);
+    ctx.restore();
+  }
+  ctx.font = '800 12px Georgia, Inter, serif';
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3.8;
+  ctx.strokeText('HELPER POSTS', s.x, s.y + 48);
+  ctx.fillStyle = PALETTE.parchment;
+  ctx.fillText('HELPER POSTS', s.x, s.y + 48);
   ctx.restore();
 }
 

@@ -126,9 +126,48 @@ function mapCaptionTone(
   return "neutral";
 }
 
+/** Below this width the 1280×720 scene (and the text drawn in it) gets hard to read. */
+const SMALL_WINDOW_PX = 1000;
+const WINDOW_HINT_KEY = "gg_window_hint_dismissed";
+
+function windowShape(): "small" | "tall" | null {
+  if (typeof window === "undefined") return null;
+  const { innerWidth: w, innerHeight: h } = window;
+  if (w < h) return "tall";
+  if (w < SMALL_WINDOW_PX) return "small";
+  return null;
+}
+
+/** Suggest a bigger window while it's small or tall; dismissible for this session. */
+function useWindowHint(): ["small" | "tall" | null, () => void] {
+  const [shape, setShape] = useState(windowShape);
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem(WINDOW_HINT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const onResize = () => setShape(windowShape());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const dismiss = useCallback(() => {
+    setDismissed(true);
+    try {
+      sessionStorage.setItem(WINDOW_HINT_KEY, "1");
+    } catch {
+      // private mode: the tip just comes back next visit
+    }
+  }, []);
+  return [dismissed ? null : shape, dismiss];
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
+  const [windowHint, dismissWindowHint] = useWindowHint();
 
   const {
     settings,
@@ -588,9 +627,18 @@ export default function App() {
         className="gg-canvas"
         aria-label="Spellweaver magical arena canvas"
       />
-      <div className="gg-rotate-hint" aria-hidden="true">
-        Tip: turn your screen sideways or widen the window for a bigger view
-      </div>
+      {windowHint && (
+        <div className="gg-window-hint" role="status">
+          <span>
+            {windowHint === "tall"
+              ? "This window is taller than it is wide, so the game looks small. Turn your screen sideways or make the window wider."
+              : "This window is a bit small. For the best view, maximize the window or make it wider."}
+          </span>
+          <button type="button" aria-label="Dismiss tip" onClick={dismissWindowHint}>
+            ×
+          </button>
+        </div>
+      )}
 
       {/* Arcane Focus Edge Vignette (exploration only — no bullet-time in tactical battle) */}
       <div

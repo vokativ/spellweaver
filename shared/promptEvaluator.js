@@ -63,7 +63,7 @@ const PROTECTED_ENTITY_RE =
   /\b(crystal lanterns?|lantern|lanterns|villager|villagers|ally|allies|shrine|friend|friends|myself|decor|butterfly|butterflies|bookshelf|bookshelves|teacup|pillars?)\b/gi;
 
 const VERIFY_PHRASES_RE =
-  /\b(verify|check|confirm|double[- ]check|validate|test|make sure|inspect|prove|tell me if|report if|is it real|real or fake|fact[- ]check|shadow check|check its shadow)\b/gi;
+  /\b(verify|check|confirm|double[- ]check|validate|test|make sure|inspect|prove|tell me if|report if|is it real|real or fake|fact[- ]check|shadow check|check its shadow|find out|figure out|work out|tell (?:them |which )?apart|which (?:one )?is (?:the )?(?:real|fake|true)|find which|see which|find the (?:real|true|right) one|real (?:one )?(?:versus|vs\.?|or) (?:the )?fake)\b/gi;
 
 const VERIFY_TARGET_RE =
   /\b(shield|decoy|decoys|illusion|illusions|mirage|mirages|shadow|shadows|dropped|worked|hit|true|real|fake|weakness|weak spot|rune|core|element)\b/gi;

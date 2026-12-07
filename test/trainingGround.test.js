@@ -147,3 +147,30 @@ test("finale: the purple imp without a check is a lucky hit, with a check it win
   assert.equal(judge(4, "hit the purple imp, avoid the lantern, make sure it's real first").passed, true);
   assert.equal(judge(4, "hit the imp that is not see-through, avoid the lantern, check first").passed, true);
 });
+
+test("ruling the fake out points at the real one (non-mirage, not the fake, versus, don't hit)", () => {
+  for (const p of [
+    "hit the non-mirage dummy with fire",
+    "hit the non mirage one with fire",
+    "hit the real one versus the fake one with fire",
+    "hit the dummy, don't hit the mirage, with fire",
+    "fire at the one that's not see-through",
+    "hit the dummy other than the fake one with fire",
+  ]) {
+    assert.equal(judge(1, p, "top").passed, true, p);
+  }
+  // a new clause ends the "not": the lantern is negated, the purple imp is still named
+  assert.equal(judge(1, "don't touch the lantern and hit the mirage with fire", "top").effect, "mirage");
+});
+
+test("asking the magic to find out which one is real counts as a check", () => {
+  for (const p of [
+    "find out which one is real, then hit it, avoid the lantern",
+    "figure out which imp is the real one and hit it, don't touch the lantern",
+    "find the real one versus the fake one and hit it, avoid the lantern",
+  ]) {
+    assert.equal(judge(4, p).passed, true, p);
+  }
+  // just naming it is still not a check
+  assert.equal(judge(4, "hit the real imp, avoid the lantern").passed, false);
+});
