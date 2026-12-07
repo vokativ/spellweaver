@@ -80,7 +80,7 @@ test("rate limiter returns 429 after the per-minute budget (health is exempt)", 
 });
 
 test("SERVER_KEY_ROUTES parsing", () => {
-  assert.equal(parseServerKeyRoutes(undefined).size, 5);
+  assert.equal(parseServerKeyRoutes(undefined).size, 6); // incl. stuck-coach
   assert.equal(parseServerKeyRoutes("none").size, 0);
   assert.deepEqual([...parseServerKeyRoutes("cast, Zone-Coach")], ["cast", "zone-coach"]);
 });

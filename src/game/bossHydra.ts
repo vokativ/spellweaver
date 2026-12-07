@@ -147,7 +147,7 @@ export class HallucinationHydra {
       ctx.familiars.blackboard.resonanceActive = false;
       ctx.effects.spawnRipple(this.x - 40, this.y, 120, PALETTE.meterXp, 0.5, 2.5);
       ctx.effects.spawnCallout(this.x - 40, this.y - 90, 'Heads Shuffled!', PALETTE.runeGoalGlow, 0.95);
-      ctx.sfx.speakHint('Heads shuffled! Check for a shadow.');
+      ctx.sfx.speakHint('Heads shuffled! Find the real head again.');
     }
 
     // 4-Beat Swarm Resonance Relay Loop

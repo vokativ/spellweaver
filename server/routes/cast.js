@@ -18,12 +18,13 @@ import {
 } from "../services/decisionsService.js";
 import { synthesizeWizardSpeech } from "../services/ttsService.js";
 import { generateZoneCoachReview } from "../services/coachService.js";
+import { generateStuckCoaching } from "../services/stuckCoachService.js";
 import { generateWizardAvatar } from "../services/avatarService.js";
 import { createRateLimiter, readLimit } from "../middleware/rateLimit.js";
 
 const router = Router();
 
-const ALL_KEYED_ROUTES = ["cast", "familiar-eval", "tts", "zone-coach", "avatar"];
+const ALL_KEYED_ROUTES = ["cast", "familiar-eval", "tts", "zone-coach", "stuck-coach", "avatar"];
 
 /**
  * Which routes may spend the SERVER's GEMINI_API_KEY (BYOK header keys are
@@ -195,6 +196,15 @@ router.post("/tts", safe(async (req, res) => {
   res.setHeader("Cache-Control", "private, max-age=3600");
   res.setHeader("X-TTS-Cache", result.cached ? "HIT" : "MISS");
   res.send(result.buffer);
+}));
+
+router.post("/stuck-coach", safe(async (req, res) => {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  // Simulator Mode never spends a key: it gets the local hint
+  const apiKey = resolveCastMode(req) === "simulator" ? "" : resolveApiKey(req, "stuck-coach");
+  const result = await generateStuckCoaching({ body, apiKey });
+  console.info(JSON.stringify({ route: "/api/stuck-coach", engine: result.engine, latencyMs: result.latencyMs }));
+  res.json(result);
 }));
 
 router.post("/zone-coach", safe(async (req, res) => {

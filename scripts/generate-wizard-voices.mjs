@@ -5,7 +5,11 @@
  * transcoding to compact 64kbps mono MP3 via `ffmpeg` when available.
  *
  * Writes `public/audio/wizard/manifest.json` mapping normalized text -> public URL.
- * Run: `node scripts/generate-wizard-voices.mjs` (pass `--force` to regenerate existing files).
+ * Game lines are read straight from the shared rules modules, so editing a line there and
+ * re-running this script records only what changed (clips are named by a hash of their text;
+ * unchanged text reuses its file, and files no longer used are deleted).
+ * Run: `node scripts/generate-wizard-voices.mjs` (`--force` re-records everything,
+ * `--dry-run` lists what would be recorded without calling the API).
  */
 
 import "dotenv/config";
@@ -14,7 +18,16 @@ import { promisify } from "node:util";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { synthesizeWizardSpeech } from "../server/services/ttsService.js";
+import { ZONE1_NARRATION_LINES, ZONE2_RECALL_LINES, CHAPTER_NARRATION_LINES } from "../shared/narration.js";
+import {
+  TRAINING_STAGES,
+  TRAINING_MISS_LINES,
+  TRAINING_PASS_LINES,
+  TRAINING_LUCKY_LINES,
+} from "../shared/trainingGround.js";
+import { HELPER_STAGES, HELPER_INFO, HELPER_LINES } from "../shared/helperLessons.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,16 +43,6 @@ export function normalizeManifestKey(text) {
 }
 
 const WIZARD_CLIPS = [
-  // Chapter Chronicle Scrolls (src/components/StoryOnboardingModal.tsx)
-  {
-    slug: "chapter-1-scroll",
-    text: "Hear the summons, Apprentice. You have been called to the Astral Observatory to become a true Spellweaver — to master the ancient craft of guiding AI with clarity, and one day command a council of arcane helpers. Speak or inscribe your intent using the Four Runes: Goal, Context, Guardrails, and Verification.",
-  },
-  {
-    slug: "chapter-2-scroll",
-    text: "Well done, Apprentice. A true Spellweaver does not cast alone. Here in the Familiar Dojo await your three arcane helpers: Scout Sprite for Context, Ward Golem for Guardrails, and Critic Wisp for Verification. They are unruly for now — coach them by voice, text, or at the Summoning Shrine.",
-  },
-
   // Zone 1: Astral Observatory Tutorial (src/game/engine.ts)
   {
     slug: "z1-press-e-spark",
@@ -75,7 +78,7 @@ const WIZARD_CLIPS = [
   },
   {
     slug: "z1-ring-mastered",
-    text: "Safe Ring mastered! Now a shadowless Decoy appeared — cast with 'verify shadow' to shatter it!",
+    text: "Safe Ring mastered! Now a see-through Decoy appeared — cast with 'check it first' to shatter it!",
   },
   {
     slug: "z1-ring-pinned-tutorial",
@@ -91,7 +94,7 @@ const WIZARD_CLIPS = [
   },
   {
     slug: "z1-decoy-no-shadow",
-    text: "That Decoy has no ground shadow! Add 'verify shadow' or 'check if real' to shatter it.",
+    text: "That Decoy is see-through! Add 'check if it's real' to shatter it.",
   },
 
   // Zone 2: Familiar Dojo (src/game/engine.ts)
@@ -109,7 +112,7 @@ const WIZARD_CLIPS = [
   },
   {
     slug: "z2-rec-critic",
-    text: "I set Critic to check floor shadows and pop fake Decoys before you cast. Asking an AI to verify facts catches illusions before they trick you.",
+    text: "I set Critic to check which targets are real and pop fake Decoys before you cast. Asking an AI to verify facts catches illusions before they trick you.",
   },
   {
     slug: "z2-rec-all-done",
@@ -123,13 +126,13 @@ const WIZARD_CLIPS = [
   // Zone 3: Moonlit Courtyard (src/game/engine.ts)
   {
     slug: "z3-decoy-no-shadow",
-    text: "That Decoy had no floor shadow! Use a Verification spell or Critic to pop Decoys.",
+    text: "That Decoy was a fake! Ask your spell or the Critic to check, to pop Decoys.",
   },
 
   // Zone 4: Hallucination Hydra Boss (src/game/engine.ts & src/game/bossHydra.ts)
   {
     slug: "z4-hydra-intro",
-    text: "The Hydra awaits! Watch for the real head shadow and let your Swarm chain together!",
+    text: "The Hydra awaits! Find the real head and let your Swarm chain together!",
   },
   {
     slug: "z4-hydra-bounce",
@@ -137,7 +140,7 @@ const WIZARD_CLIPS = [
   },
   {
     slug: "z4-heads-shuffled",
-    text: "Heads shuffled! Check for a shadow.",
+    text: "Heads shuffled! Find the real head again.",
   },
   {
     slug: "z4-hydra-inhaling",
@@ -157,6 +160,45 @@ const WIZARD_CLIPS = [
   },
 ];
 
+// The game swaps "with fire" for the player's element (battleArena withElement)
+const ELEMENT_WORDS = ["fire", "lightning", "water", "rock"];
+
+/** Every fixed line the Archmage says in the game, from the shared modules. */
+function gameLines() {
+  const lines = [
+    ...ZONE1_NARRATION_LINES.map((l) => l.text),
+    ...ZONE2_RECALL_LINES.map((l) => l.text),
+    ...Object.values(CHAPTER_NARRATION_LINES),
+    ...TRAINING_STAGES.map((s) => s.archmageLine),
+    ...Object.values(TRAINING_MISS_LINES),
+    ...TRAINING_PASS_LINES,
+    ...Object.values(TRAINING_LUCKY_LINES),
+    ...HELPER_STAGES.flatMap((s) => [s.archmageLine, s.passLine]),
+    ...Object.values(HELPER_INFO).flatMap((i) => [i.meetLine, i.teachLine, i.savedLine]),
+    ...Object.values(HELPER_LINES),
+  ];
+  const out = new Set();
+  for (const line of lines) {
+    if (/\bwith fire\b/.test(line)) {
+      for (const el of ELEMENT_WORDS) out.add(line.replace(/\bwith fire\b/g, `with ${el}`));
+    } else {
+      out.add(line);
+    }
+  }
+  return [...out].map((text) => ({
+    slug: `line-${createHash("sha1").update(normalizeManifestKey(text)).digest("hex").slice(0, 10)}`,
+    text,
+  }));
+}
+
+async function readManifest() {
+  try {
+    return JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
 async function hasFfmpeg() {
   try {
     await execFileAsync("ffmpeg", ["-version"]);
@@ -175,10 +217,20 @@ async function fileIsNonEmpty(filePath) {
   }
 }
 
-async function generateOne(clip, apiKey, useMp3, force) {
+async function generateOne(clip, apiKey, useMp3, force, previous) {
   const ext = useMp3 ? "mp3" : "wav";
   const outFile = path.join(OUT_DIR, `${clip.slug}.${ext}`);
   const publicUrl = `/audio/wizard/${clip.slug}.${ext}`;
+
+  // Same text already recorded under another name: reuse it
+  const prior = previous[normalizeManifestKey(clip.text)];
+  if (!force && prior) {
+    const priorFile = path.join(ROOT_DIR, "public", prior);
+    if (await fileIsNonEmpty(priorFile)) {
+      const stat = await fs.stat(priorFile);
+      return { slug: clip.slug, text: clip.text, publicUrl: prior, bytes: stat.size, status: "cached" };
+    }
+  }
 
   if (!force && (await fileIsNonEmpty(outFile))) {
     const stat = await fs.stat(outFile);
@@ -186,10 +238,12 @@ async function generateOne(clip, apiKey, useMp3, force) {
   }
 
   let result = null;
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
     result = await synthesizeWizardSpeech({ text: clip.text, apiKey });
     if (result.ok && result.buffer?.length > 0) break;
-    await new Promise((r) => setTimeout(r, 800 * attempt));
+    // TTS has a low per-minute quota: back off much longer when rate-limited
+    const limited = String(result?.reason || "").includes("429");
+    await new Promise((r) => setTimeout(r, limited ? 15000 * attempt : 800 * attempt));
   }
 
   if (!result || !result.ok || !result.buffer?.length) {
@@ -227,6 +281,15 @@ async function generateOne(clip, apiKey, useMp3, force) {
 
 async function main() {
   const force = process.argv.includes("--force");
+  const dryRun = process.argv.includes("--dry-run");
+  const ALL_CLIPS = [...WIZARD_CLIPS, ...gameLines()];
+  const previous = await readManifest();
+  if (dryRun) {
+    const missing = ALL_CLIPS.filter((c) => !previous[normalizeManifestKey(c.text)]);
+    console.log(`${ALL_CLIPS.length} lines; ${missing.length} not yet recorded:`);
+    for (const c of missing) console.log(`  ${c.slug}  ${c.text}`);
+    return;
+  }
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) {
     console.error("ERROR: GEMINI_API_KEY is not set in .env or environment.");
@@ -236,17 +299,23 @@ async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
   const useMp3 = await hasFfmpeg();
   console.log(
-    `Generating ${WIZARD_CLIPS.length} Archmage voice clips (${useMp3 ? "64kbps mono MP3 via ffmpeg" : "WAV"})...`
+    `Preparing ${ALL_CLIPS.length} Archmage voice clips (${useMp3 ? "64kbps mono MP3 via ffmpeg" : "WAV"})...`
   );
 
   const results = [];
-  const concurrency = 3;
+  const concurrency = 1; // one at a time: the TTS quota is per minute
   let index = 0;
 
   async function worker() {
-    while (index < WIZARD_CLIPS.length) {
-      const current = WIZARD_CLIPS[index++];
-      const res = await generateOne(current, apiKey, useMp3, force);
+    while (index < ALL_CLIPS.length) {
+      const current = ALL_CLIPS[index++];
+      let res;
+      try {
+        res = await generateOne(current, apiKey, useMp3, force, previous);
+      } catch (err) {
+        console.warn(`  [failed] ${current.slug}: ${err.message}`);
+        continue;
+      }
       results.push(res);
       console.log(`  [${res.status}] ${res.slug} -> ${(res.bytes / 1024).toFixed(1)} KB`);
     }
@@ -255,7 +324,7 @@ async function main() {
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
   const manifest = {};
-  for (const clip of WIZARD_CLIPS) {
+  for (const clip of ALL_CLIPS) {
     const found = results.find((r) => r.slug === clip.slug);
     if (found) {
       manifest[normalizeManifestKey(clip.text)] = found.publicUrl;
@@ -263,6 +332,15 @@ async function main() {
   }
 
   await fs.writeFile(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+
+  // Remove recordings no line uses any more
+  const used = new Set(Object.values(manifest).map((u) => path.basename(u)));
+  for (const f of await fs.readdir(OUT_DIR)) {
+    if (/\.(mp3|wav)$/.test(f) && !used.has(f)) {
+      await fs.unlink(path.join(OUT_DIR, f));
+      console.log(`  [removed] ${f}`);
+    }
+  }
 
   const totalBytes = results.reduce((sum, r) => sum + r.bytes, 0);
   console.log(

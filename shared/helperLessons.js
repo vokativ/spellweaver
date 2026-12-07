@@ -1,17 +1,23 @@
 /**
  * Zone 2 Familiar Dojo: three cumulative helper lessons (Scout, Ward, Critic + team sync).
- * The player directs helpers inside the spell ("Scout, find the imp with a shadow. Hit it with fire").
+ * Each helper is met, taught once (its instruction is saved, like custom instructions for an AI
+ * agent), then fights on its own. A spell can still address a helper by name to change its job.
  * Pure, deterministic rules shared by the battle arena and the engine, so Live and Simulator Mode
  * judge the same way. Spec: docs/superpowers/specs/2026-12-07-zone2-helper-lessons-design.md
  */
 
 import { analyzePromptLocally, extractSpatialSlot } from "./promptEvaluator.js";
+import { describeTarget } from "./targetLooks.js";
 
 const GOAL = "clear_goal";
 const CONTEXT = "context_pointing";
 const GUARD = "constraints_guardrails";
 const CHECK = "verification";
 
+/**
+ * Fight boards, one per lesson (index 2 is the Critic's teach board; the Critic lesson's fight is
+ * the team-sync finale, index 3). Helpers in a fight follow the instructions saved while teaching.
+ */
 export const HELPER_STAGES = [
   {
     id: "scout",
@@ -21,10 +27,10 @@ export const HELPER_STAGES = [
     scoutNeedsWhich: true,
     needsTeam: false,
     realSlot: "top",
-    title: "Lesson 1 · Meet the Scout",
+    title: "Lesson 1 · Fight with your Scout",
     archmageLine:
-      "This is your Scout. It finds the right target, if you tell it which one. Then you strike. Try: Scout, find the imp with a shadow. Hit it with fire.",
-    passLine: "The Scout marked the real imp and your spell followed. That's context, delegated!",
+      "Your Scout remembers its job. You don't have to repeat it. Just cast your own spell, like: hit it with fire.",
+    passLine: "The Scout found the real imp all by itself, and your spell followed. That's a saved instruction at work!",
   },
   {
     id: "ward",
@@ -34,10 +40,9 @@ export const HELPER_STAGES = [
     scoutNeedsWhich: true,
     needsTeam: false,
     realSlot: "top",
-    title: "Lesson 2 · Meet the Ward",
-    archmageLine:
-      "The Ward protects what matters. This imp bites, and the lantern is fragile. Give the Scout its job, and tell the Ward what to protect.",
-    passLine: "Scout found it, Ward kept the lantern safe. Two helpers, two clear jobs!",
+    title: "Lesson 2 · Fight with Scout and Ward",
+    archmageLine: "Both helpers remember their jobs. This imp bites! Just cast your spell.",
+    passLine: "The Scout found it and the Ward kept the lantern safe, and you only said one thing!",
   },
   {
     id: "critic",
@@ -47,11 +52,9 @@ export const HELPER_STAGES = [
     scoutNeedsWhich: false,
     needsTeam: false,
     realSlot: "bottom",
-    hint: "Twins! Give the Critic a job: check which one is real before you strike.",
-    title: "Lesson 3 · Meet the Critic",
-    archmageLine:
-      "Twin imps, and one is a fake that even has a shadow. The Critic checks before you strike. Give all three helpers a job.",
-    passLine: "The Critic caught the fake. Three helpers, three jobs. Now, can they work as a team?",
+    title: "Lesson 3 · The Critic",
+    archmageLine: "Twin imps that look exactly the same. Nobody can tell by looking. Only a check can.",
+    passLine: "The Critic checked and caught the fake.",
   },
   {
     id: "sync",
@@ -62,11 +65,76 @@ export const HELPER_STAGES = [
     needsTeam: true,
     realSlot: "top",
     title: "Finale · Team Sync",
-    archmageLine:
-      "More twins! Helpers who don't share what they know get in each other's way. Give your team a rule, then strike together.",
-    passLine: "Perfect chemistry! Shared rules let the whole team strike as one.",
+    archmageLine: "Your whole team knows its jobs and its team rule. Cast your spell and watch them work together!",
+    passLine: "Perfect chemistry! Saved jobs and a team rule let the whole team strike as one.",
   },
 ];
+
+/** The steps of each dojo lesson: meet the new helper, teach it once, then fight. */
+export const LESSON_STEPS = {
+  z2_dojo_scout: [
+    { kind: "meet", helper: "scout" },
+    { kind: "teach", helper: "scout" },
+    { kind: "fight", stage: 0 },
+  ],
+  z2_dojo_ward: [
+    { kind: "meet", helper: "ward" },
+    { kind: "teach", helper: "ward" },
+    { kind: "fight", stage: 1 },
+  ],
+  z2_dojo_critic: [
+    { kind: "meet", helper: "critic" },
+    { kind: "teach", helper: "critic" },
+    { kind: "meet", helper: "team" },
+    { kind: "teach", helper: "team" },
+    { kind: "fight", stage: 3 },
+  ],
+};
+
+/** Who each helper is, in plain words, and how the player teaches it. */
+export const HELPER_INFO = {
+  scout: {
+    name: "Scout",
+    habit: CONTEXT,
+    job: "finds the right target",
+    meetLine:
+      "Meet your Scout! Its job is to find the RIGHT target for you. Teach it once, and it remembers.",
+    teachLine:
+      "Two imps: one is solid purple, one is a see-through mirage. Tell the Scout how to find the real one. Try: find the solid purple imp.",
+    example: "Find the solid purple imp, not the see-through one",
+    savedLine: "The Scout found the real imp. Its job is saved! It will do this in every fight.",
+  },
+  ward: {
+    name: "Ward",
+    habit: GUARD,
+    job: "protects what matters",
+    meetLine:
+      "Here comes a second helper: the Ward! The Scout finds things. The Ward PROTECTS things. Teach it what to keep safe.",
+    teachLine: "That imp throws bubbles at the glass lantern. Tell the Ward what to protect. Try: protect the lantern.",
+    example: "Protect the lantern",
+    savedLine: "The Ward blocked the bubble. Its job is saved!",
+  },
+  critic: {
+    name: "Critic",
+    habit: CHECK,
+    job: "checks before you strike",
+    meetLine:
+      "Your third helper: the Critic! These twin imps look exactly the same. Nobody can tell by looking, so the Critic CHECKS which one is real.",
+    teachLine: "Tell the Critic to check before you strike. Try: check which imp is real first.",
+    example: "Check which imp is real before we strike",
+    savedLine: "The Critic checked and the fake flickered away. Its job is saved!",
+  },
+  team: {
+    name: "Team rule",
+    habit: GUARD,
+    job: "keeps the helpers from bumping",
+    meetLine:
+      "Watch what happens when three helpers have no plan together: they all rush the same imp and bump! A team needs a rule everyone follows.",
+    teachLine: "Give your team one rule they all follow. Try: take turns and share what you find.",
+    example: "Take turns and share what you find",
+    savedLine: "Now they take turns: find, check, protect. The team rule is saved!",
+  },
+};
 
 const HELPERS = ["scout", "ward", "critic"];
 
@@ -162,29 +230,20 @@ export function splitHelperSpell(text) {
 // Judging each part
 // --------------------------------------------------------------------------
 
-const REAL_LOOK = /\b(shadow|shadowed|solid|real|true|actual|purple|pink|red|magenta|rose|dark)\b/i;
-const FAKE_LOOK = /\b(no shadow|without (a )?shadow|shadowless|see[-\s]?through|transparent|ghost|ghostly|faded|pale|glitchy|flickering|mirage|fake|blue|light blue|cyan|icy)\b/i;
-const NEGATED = /\bnot (a |an |the )?[\w-]+( (one|imp|dummy))?/gi;
 const TARGET_NOUN = /\b(imp|imps|target|enemy|enemies|one|twin|twins|it|them|monster)\b/i;
 const SCOUT_VERB = /\b(find|mark|spot|point|locate|look|search|track|aim|show|tag|highlight|scan|pick|seek|identify|lock)\b/i;
 const WARD_JOB = /\b(protect|shield|guard|avoid|defend|block|cover|save|spare|keep\b.*\bsafe|don'?t|do not|never|watch)\b/i;
 const WARD_PROTECTS_ENEMY = /\b(protect|shield|guard|defend|cover|save|heal)\s+(the\s+|that\s+|this\s+)?(imp|imps|enemy|target|monster)\b/i;
 const CRITIC_JOB = /\b(check|verify|confirm|make sure|test|inspect|double[-\s]?check|prove|real|fake)\b/i;
 const TEAM_RULE =
-  /\b(share|tell each other|one job|own job|each (do|take|stick)|out of (each other'?s|one another'?s) way|in (each other'?s|one another'?s) way|bump|take turns|coordinate|work together|sync|overlap|collide|crowd|wait for|one at a time|stick to)\b/i;
+  /\b(share|tell each other|talk to each other|listen to each other|help each other|one job|own job|each (do|take|stick)|out of (each other'?s|one another'?s) way|in (each other'?s|one another'?s) way|bump|take turns|turns|in order|coordinate|work together|team ?work|together|sync|overlap|collide|crowd|wait for|one at a time|stick to|don'?t fight|no fighting|be nice|plan)\b/i;
 const WIZARD_ACTION = new RegExp(`\\b(${STRIKE_VERB}|defeat|destroy|stop|knock|beat|take down|finish)\\b`, "i");
 
 const slotOf = (text) => extractSpatialSlot(String(text || "").replace(/\bfirst\b(?!\s+(imp|dummy|one))/gi, " "));
 
 /** Which target does this part point at: 'real', 'fake', a slot, or null. */
 function pointsAt(text, lookAlike) {
-  const t = String(text || "").replace(NEGATED, " ");
-  const slot = slotOf(t);
-  if (!lookAlike) {
-    if (FAKE_LOOK.test(t)) return { slot, looks: "fake" };
-    if (REAL_LOOK.test(t)) return { slot, looks: "real" };
-  }
-  return { slot, looks: null };
+  return { slot: slotOf(text), looks: describeTarget(text, { imps: true, lookAlike }) };
 }
 
 const habitsOf = (text, ctx) => {
@@ -193,16 +252,17 @@ const habitsOf = (text, ctx) => {
   return Object.fromEntries(Object.entries(habits).map(([k, v]) => [k, Boolean(v.passed)]));
 };
 
-const LINES = {
+/** Fixed coach lines for helper mistakes (also pre-recorded as voice clips). */
+export const HELPER_LINES = {
   goal: "Your helpers are ready, but what should YOU do? Add your own action, like: hit it with fire.",
-  scoutMissing: "The Scout chased a butterfly! Tell it which one: Scout, find the imp with a shadow.",
-  scoutVague: "The Scout didn't know which one to find. Say which: the one with a shadow, or where it stands.",
-  scoutFake: "The Scout marked the mirage! Point it at the real one: the imp with a shadow.",
-  wardMissing: "Splash! Nobody guarded the lantern. Give the Ward a job: Ward, protect the lantern.",
-  wardProtectsEnemy: "The Ward shielded the imp, right where the Scout was aiming! Ward protects the lantern, not the enemy.",
-  criticMissing: "The look-alike fooled everyone! Give the Critic a job: Critic, check it's the real one first.",
+  scoutMissing: "The Scout doesn't know what to look for, so it chased a butterfly! Tell it which imp to find: the solid purple one.",
+  scoutVague: "There are two imps, so the Scout had to guess. Tell it which one: the solid purple one, not the see-through one.",
+  scoutFake: "The Scout found the see-through mirage! Tell it to find the solid purple one instead.",
+  wardMissing: "Nobody was guarding the lantern, so it cracked! Tell the Ward what to protect, like: protect the lantern.",
+  wardProtectsEnemy: "The Ward protected the imp, the one we're trying to hit! Tell it to protect the lantern instead.",
+  criticMissing: "The twins look the same, and nobody checked, so we hit the fake! Tell the Critic to check which one is real first.",
   scoutCriticClash: "The Scout and the Critic went after different imps and bumped! Point them at the same one.",
-  team: "Too many cooks! All three rushed the same imp and bumped. Give the team a rule: Team, share what you find and stay out of each other's way.",
+  team: "Too many cooks! All three rushed the same imp and bumped. Give the team a rule, like: take turns and share what you find.",
 };
 
 const pairKey = (a, b) => `${a}-${b}`;
@@ -212,14 +272,20 @@ const pairKey = (a, b) => `${a}-${b}`;
  * @param {string} prompt
  * @param {{ teamRule?: boolean }} [memory] shared memory carried between casts in one fight
  * @param {string} [realSlot] slot of the real target on this board
+ * @param {{ scout?: string, ward?: string, critic?: string, team?: string }} [saved] saved instructions
  */
-export function judgeHelperCast(stageIndex, prompt, memory = {}, realSlot) {
+export function judgeHelperCast(stageIndex, prompt, memory = {}, realSlot, saved = {}) {
   const index = Math.max(0, Math.min(HELPER_STAGES.length - 1, stageIndex));
   const stage = HELPER_STAGES[index];
   const real = realSlot || stage.realSlot;
   const lookAlike = index >= 2;
   const ctx = helperEncounterContext(index);
-  const parts = splitHelperSpell(prompt);
+  const spoken = splitHelperSpell(prompt);
+  // A helper named in this spell gets that job; otherwise it follows its saved instruction
+  const parts = { ...spoken };
+  for (const h of [...HELPERS, "team"]) {
+    if (!parts[h].trim() && saved?.[h]) parts[h] = String(saved[h]);
+  }
   const active = stage.helpers;
   const teamRule = Boolean(memory?.teamRule) || TEAM_RULE.test(parts.team) || TEAM_RULE.test(String(prompt || ""));
 
@@ -237,19 +303,19 @@ export function judgeHelperCast(stageIndex, prompt, memory = {}, realSlot) {
     if (!said) clear = false;
     else if (stage.scoutNeedsWhich) clear = hasAim && !onFake;
     else clear = SCOUT_VERB.test(parts.scout) || TARGET_NOUN.test(parts.scout) || Boolean(h[CONTEXT]);
-    jobs.scout = { said, clear, onFake: said && onFake, line: !said ? LINES.scoutMissing : onFake ? LINES.scoutFake : LINES.scoutVague };
+    jobs.scout = { said, clear, onFake: said && onFake, line: !said ? HELPER_LINES.scoutMissing : onFake ? HELPER_LINES.scoutFake : HELPER_LINES.scoutVague };
   }
   {
     const h = habitsOf(parts.ward, ctx);
     const said = parts.ward.trim() !== "";
     const protectsEnemy = WARD_PROTECTS_ENEMY.test(parts.ward);
-    jobs.ward = { said, clear: said && (Boolean(h[GUARD]) || WARD_JOB.test(parts.ward)), protectsEnemy, line: LINES.wardMissing };
+    jobs.ward = { said, clear: said && (Boolean(h[GUARD]) || WARD_JOB.test(parts.ward)), protectsEnemy, line: HELPER_LINES.wardMissing };
   }
   const criticAim = pointsAt(parts.critic, true);
   {
     const h = habitsOf(parts.critic, ctx);
     const said = parts.critic.trim() !== "";
-    jobs.critic = { said, clear: said && (Boolean(h[CHECK]) || CRITIC_JOB.test(parts.critic)), line: LINES.criticMissing };
+    jobs.critic = { said, clear: said && (Boolean(h[CHECK]) || CRITIC_JOB.test(parts.critic)), line: HELPER_LINES.criticMissing };
   }
 
   // --- links between active helpers ---
@@ -294,7 +360,7 @@ export function judgeHelperCast(stageIndex, prompt, memory = {}, realSlot) {
   // --- verdict, in teaching order ---
   const wizardText = parts.wizard;
   const wizardHasGoal = WIZARD_ACTION.test(wizardText) || Boolean(habitsOf(wizardText, ctx)[GOAL]);
-  if (!wizardHasGoal) return result(false, "fizzle", { kind: "goal", line: LINES.goal });
+  if (!wizardHasGoal) return result(false, "fizzle", { kind: "goal", line: HELPER_LINES.goal });
 
   const effectFor = { scout: "butterfly", ward: "splash", critic: "gullible" };
   for (const id of active) {
@@ -302,23 +368,63 @@ export function judgeHelperCast(stageIndex, prompt, memory = {}, realSlot) {
   }
   const red = links.find((l) => l.status === "red");
   if (red) {
-    const line = pairKey(red.a, red.b) === "scout-ward" ? LINES.wardProtectsEnemy : LINES.scoutCriticClash;
+    const line = pairKey(red.a, red.b) === "scout-ward" ? HELPER_LINES.wardProtectsEnemy : HELPER_LINES.scoutCriticClash;
     return result(false, "collision", { kind: "link", pair: [red.a, red.b], line });
   }
-  if (stage.needsTeam && !teamRule) return result(false, "collision", { kind: "team", line: LINES.team });
+  if (stage.needsTeam && !teamRule) return result(false, "collision", { kind: "team", line: HELPER_LINES.team });
 
   return result(true, stage.needsTeam ? "golden" : "hit", null);
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Clickable example spells: full, then partial, then none. */
+/** Clickable example spells in a fight: helpers already know their jobs, so just strike. */
 export function helperChips(stageIndex, element = "fire") {
   const stage = HELPER_STAGES[stageIndex];
   if (!stage) return [];
-  if (stage.help === "full") return [`Scout, find the imp with a shadow. Hit it with ${element}`];
-  if (stage.help === "partial") return [`Scout, find the ___ imp. Ward, protect the ___. Hit it with ${element}`];
+  if (stage.help === "full" || stage.help === "partial") return [`Hit it with ${element}`];
   return [];
+}
+
+/** Example instruction while teaching a helper (full help for the first two, a hint after). */
+export function teachChips(helper) {
+  const info = HELPER_INFO[helper];
+  if (!info) return [];
+  return helper === "scout" || helper === "ward" ? [info.example] : [];
+}
+
+/**
+ * Judge one helper's instruction while teaching it. The whole text is that helper's job
+ * (a leading "Scout," is fine).
+ * @returns {{ clear: boolean, effect: 'saved'|'vague'|'fake'|'enemy', line: string, tip?: string, job: string }}
+ */
+export function judgeHelperInstruction(helper, text, realSlot = "top") {
+  const job = String(text || "")
+    .replace(/^\s*(scout|sprite|ward|golem|critic|wisp|team|everyone|everybody|all of you)\b[\s,:\-–—]*/i, "")
+    .trim();
+  const info = HELPER_INFO[helper];
+  const ok = (tip) => ({ clear: true, effect: "saved", line: info.savedLine, tip, job });
+  const no = (effect, line) => ({ clear: false, effect, line, job });
+  if (helper === "scout") {
+    const { slot, looks } = pointsAt(job, false);
+    if (looks === "fake" || (slot && slot !== realSlot && looks !== "real")) return no("fake", HELPER_LINES.scoutFake);
+    if (looks === "real") return ok();
+    if (slot === realSlot) {
+      return ok(`Saved! Careful: "${slot}" only works while the real imp stays there. "The solid purple one" works anywhere.`);
+    }
+    return no("vague", HELPER_LINES.scoutVague);
+  }
+  if (helper === "ward") {
+    if (WARD_PROTECTS_ENEMY.test(job)) return no("enemy", HELPER_LINES.wardProtectsEnemy);
+    if (WARD_JOB.test(job) || /\blantern|glass|me\b/i.test(job)) return ok();
+    return no("vague", "Tell the Ward what to keep safe, like: protect the lantern.");
+  }
+  if (helper === "critic") {
+    if (CRITIC_JOB.test(job)) return ok();
+    return no("vague", "Tell the Critic to check, like: check which imp is real first.");
+  }
+  if (TEAM_RULE.test(job)) return ok();
+  return no("vague", "Give the team one rule they all follow, like: take turns and share what you find.");
 }
 
 /** What scoring and tips should focus on: the habits the active helpers own, plus the goal. */
@@ -329,7 +435,7 @@ export function helperEncounterContext(stageIndex) {
   if (stage.helpers.includes("ward")) hazards.push("lantern");
   return {
     targetName: "Imp",
-    targetWeakSpot: "floor shadow",
+    targetWeakSpot: "solid purple, not see-through",
     hazards,
     requiredHabits: [GOAL, ...stage.helpers.map((h) => habitByHelper[h])],
   };

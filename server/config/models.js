@@ -15,6 +15,8 @@ export const getModels = () => ({
   //   gemini-4-hydrogen 5.3s · gemini-4-carbon 5.5s · gemini-4-neon 9.4s
   coach: pick("GEMINI_COACH_MODEL", "gemini-3.8-flash"),
   coachFallback: pick("GEMINI_COACH_FALLBACK_MODEL", "gemini-3.5-flash-lite"),
+  // "Stuck" hints after repeated misses: same strong model as the zone coach (low thinking)
+  stuck: pick("GEMINI_STUCK_MODEL", "gemini-3.8-flash"),
   tts: pick("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts"),
   ttsFallback: pick("GEMINI_TTS_FALLBACK_MODEL", "gemini-3.8-flash-tts"),
   // gemini-3.1-flash-image: best likeness/speed trade-off (~7.7s vs ~14s for

@@ -169,3 +169,38 @@ Colour coding is as in Zone 1.
 - The parser's synonym list for helper names and team words.
 - Card visuals, within the rules above.
 - How the existing `too_many_cooks` misbehaviour is reused for collisions.
+
+## Revision (play-test 3, 2026-12-07)
+
+Play-testing with a young child showed three problems: each lesson mixed teaching and fighting;
+the Scout forgot its instruction on the next cast, so a second helper arriving was confusing; and
+the tips talked about shadows, which players don't notice.
+
+Decisions, made by the user:
+
+- **Meet → Teach → Fight.** Each lesson has three steps:
+  - **Meet:** a card introduces the helper by name and job; the player continues with click, E or
+    "continue".
+  - **Teach:** a practice board with no attacks. The player writes the helper's instruction once.
+    The helper tries it, the player sees whether it worked, and a working instruction is
+    **saved** on the helper's card.
+  - **Fight:** the player casts only their own spell, and helpers follow their saved jobs.
+  - In the Critic lesson, the team rule gets its own meet step (a bump demo) and teach step,
+    then the finale fight.
+- Saved jobs carry into later lessons. Naming a helper in a fight re-teaches it.
+- A helper follows the wizard in the dojo only after its lesson is finished.
+- **Lucky guess (Zone 1, look-alikes and finale):** naming the right one without asking to check
+  lands the spell, but the step isn't passed; the coach explains it was luck. A passing check is
+  shown on screen: the fake turns see-through and is stamped before the spell flies.
+
+My calls:
+
+- Targets are described by what is on screen: solid / purple / straw versus see-through / blue /
+  ghostly (`shared/targetLooks.js`). "Shadow" is still accepted, but no tip uses it.
+- The fight boards swap the real imp's position from the teach board, so a saved job that
+  describes the imp works and one that only names a position doesn't (the teach step warns
+  about this).
+- The intro narration waits for each voice line to finish before moving on.
+- Fixed voice lines are read from the shared modules by `scripts/generate-wizard-voices.mjs`.
+  Files are named by a hash of the text, so only changed lines are re-recorded, and unused
+  files are deleted.

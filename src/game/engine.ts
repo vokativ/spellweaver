@@ -11,6 +11,8 @@ import {
   SLOW_MO_SCALES,
   XP_REWARDS,
 } from '../../shared/constants.js';
+import { ZONE1_NARRATION_LINES, ZONE2_RECALL_LINES } from '../../shared/narration.js';
+import { fetchStuckCoaching } from './stuckCoach';
 import {
   detectDojoFamiliarCoaching,
   isRecommendedExplainRequest,
@@ -99,24 +101,8 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 const CONFIRM_RE = /^(yes|yeah|yep|yup|ok|okay|sure|ready|go|let'?s go|let'?s do it|fight|start|begin)\b/i;
 
 type NarrationLine = { habit: HabitKey | null; text: string };
-const ZONE1_NARRATION: NarrationLine[] = [
-  { habit: null, text: 'Welcome, apprentice! Every great spell does four things.' },
-  { habit: 'clear_goal', text: 'One: say WHAT you want.' },
-  { habit: 'context_pointing', text: 'Two: say WHICH one.' },
-  { habit: 'constraints_guardrails', text: 'Three: say what to AVOID.' },
-  { habit: 'verification', text: 'Four: ask it to CHECK it worked.' },
-  { habit: null, text: "You'll practise each one on a dummy. Walk over and press E." },
-];
-
-/** Zone 2 opens with a quick recall of the four habits before meeting the first helper. */
-const ZONE2_RECALL: NarrationLine[] = [
-  { habit: null, text: 'Quick recall! Every great spell does four things.' },
-  { habit: 'clear_goal', text: 'WHAT you want.' },
-  { habit: 'context_pointing', text: 'WHICH one.' },
-  { habit: 'constraints_guardrails', text: 'What to AVOID.' },
-  { habit: 'verification', text: 'CHECK it worked.' },
-  { habit: null, text: "Your helpers each own one of these. Let's meet the Scout!" },
-];
+const ZONE1_NARRATION = ZONE1_NARRATION_LINES as NarrationLine[];
+const ZONE2_RECALL = ZONE2_RECALL_LINES as NarrationLine[];
 
 export class GameEngine implements IGameEngine {
   private canvas: HTMLCanvasElement;
@@ -163,6 +149,7 @@ export class GameEngine implements IGameEngine {
   // Zone 1 four-habit narration (voice + text together), then "walk to the training ground"
   private narrationIndex = -1;
   private narrationTimer = 0;
+  private narrationQuiet = 0; // seconds since the wizard stopped talking
   private zone1NarrationDone = false;
   private zone2RecallDone = false;
   private narrationLines: NarrationLine[] = ZONE1_NARRATION;
@@ -289,6 +276,20 @@ export class GameEngine implements IGameEngine {
       },
       onAudioEvent: (kind) => this.handleBattleAudioEvent(kind),
       onVictory: (kind) => this.handleBattleVictory(kind),
+      onStuck: (payload) => {
+        void fetchStuckCoaching(payload, this.zoneId).then((line) => {
+          // Let the wizard finish the current sentence first (up to ~6s), then give the deeper hint
+          const deliver = (tries: number) => {
+            if (!line || this.mode !== 'battle') return;
+            if (this.sfx.isVoiceBusy() && tries < 30) {
+              window.setTimeout(() => deliver(tries + 1), 200);
+              return;
+            }
+            if (this.battleArena.showDeepCoaching(line, payload.token)) this.emitHudSnapshot();
+          };
+          deliver(0);
+        });
+      },
       onRewind: (kind) => this.handleBattleRewind(kind),
       onPlayerDamage: (amount) => {
         this.resolve = Math.max(0, this.resolve - amount);
@@ -605,8 +606,13 @@ export class GameEngine implements IGameEngine {
     if (this.shrineOpen || this.paused || this.victoryOpen) return;
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const canvasX = ((e.clientX - rect.left) / rect.width) * WORLD_WIDTH;
-    const canvasY = ((e.clientY - rect.top) / rect.height) * WORLD_HEIGHT;
+    // The canvas is letterboxed (object-fit: contain): map through the drawn area, not the box
+    const scale = Math.min(rect.width / WORLD_WIDTH, rect.height / WORLD_HEIGHT);
+    const offX = (rect.width - WORLD_WIDTH * scale) / 2;
+    const offY = (rect.height - WORLD_HEIGHT * scale) / 2;
+    const canvasX = (e.clientX - rect.left - offX) / scale;
+    const canvasY = (e.clientY - rect.top - offY) / scale;
+    if (canvasX < 0 || canvasY < 0 || canvasX > WORLD_WIDTH || canvasY > WORLD_HEIGHT) return;
     if (this.mode === 'exploration') {
       if (this.isNarrating()) {
         this.advanceNarration();
@@ -710,6 +716,7 @@ export class GameEngine implements IGameEngine {
     }
     const minSec = this.narrationLines === ZONE2_RECALL ? 1.7 : 2.4;
     this.narrationTimer = Math.max(minSec, line.text.length * 0.068 + 1.1);
+    this.narrationQuiet = 0;
     this.pushCaption('Archmage', line.text, 'info');
     this.sfx.unlockFromGesture();
     this.sfx.speakHint(line.text, true);
@@ -839,9 +846,10 @@ export class GameEngine implements IGameEngine {
     if (this.zoneId !== 2) return;
     const all = this.isAllDojoTrained();
     const follows: Record<FamiliarId, boolean> = {
-      scout_sprite: all || this.zone2RecallDone || this.dojoTrained.scout_sprite,
-      ward_golem: all || this.dojoTrained.scout_sprite,
-      critic_wisp: all || this.dojoTrained.ward_golem,
+      // a helper follows you only after you've met and taught it
+      scout_sprite: all || this.dojoTrained.scout_sprite,
+      ward_golem: all || this.dojoTrained.ward_golem,
+      critic_wisp: all || this.dojoTrained.critic_wisp,
     };
     for (const id of ['scout_sprite', 'ward_golem', 'critic_wisp'] as FamiliarId[]) {
       const joining = follows[id] && !this.familiars.isUnlocked(id);
@@ -849,8 +857,8 @@ export class GameEngine implements IGameEngine {
       if (follows[id]) this.familiars.trainSingleFamiliar(id); // calm followers, not chaos
       if (joining && announce) {
         const name = id === 'scout_sprite' ? 'Scout' : id === 'ward_golem' ? 'Ward' : 'Critic';
-        this.effects.spawnCallout(this.player.x, this.player.y - 60, `${name} joined you!`, PALETTE.runeGoalGlow, 1.05);
-        this.pushCaption('Archmage', `The ${name} joins you! ${this.getDojoStagePrompt()}`, 'swarm');
+        this.effects.spawnCallout(this.player.x, this.player.y - 60, `${name} follows you now!`, PALETTE.runeGoalGlow, 1.05);
+        this.pushCaption('Archmage', `Your ${name} remembers its job and follows you now. ${this.getDojoStagePrompt()}`, 'swarm');
       }
     }
   }
@@ -875,9 +883,9 @@ export class GameEngine implements IGameEngine {
   }
 
   private getDojoStagePrompt(): string {
-    if (this.activeDojoStage === 0) return 'Walk to a training post and press E to train with the Scout.';
-    if (this.activeDojoStage === 1) return 'Walk to a training post and press E to meet the Ward.';
-    if (this.activeDojoStage === 2) return 'Walk to a training post and press E to meet the Critic.';
+    if (this.activeDojoStage === 0) return 'Walk to the first training post and press E to meet your first helper.';
+    if (this.activeDojoStage === 1) return 'A new helper waits at the next post. Walk there and press E to meet it.';
+    if (this.activeDojoStage === 2) return 'One more helper waits at the last post. Walk there and press E.';
     return 'Your team is in sync! Head east to the Moonlit Courtyard.';
   }
 
@@ -983,7 +991,7 @@ export class GameEngine implements IGameEngine {
       ward_golem:
         'I set Ward to raise a front shield against incoming orbs and save 20% mana. Adding guardrails keeps your AI safe and prevents wasting energy.',
       critic_wisp:
-        'I set Critic to check floor shadows and pop fake Decoys before you cast. Asking an AI to verify facts catches illusions before they trick you.',
+        'I set Critic to check which targets are real and pop fake Decoys before you cast. Asking an AI to verify facts catches illusions before they trick you.',
     };
 
     const explanation = explanations[target];
@@ -1015,7 +1023,7 @@ export class GameEngine implements IGameEngine {
       },
       critic_wisp: {
         title: '▲ CRITIC AWAKENED!',
-        sub: 'Fact-checks shadows & pops Decoys!',
+        sub: 'Checks what is real & pops Decoys!',
         color: PALETTE.runeVerification,
       },
     };
@@ -1161,6 +1169,7 @@ export class GameEngine implements IGameEngine {
       this.dojoTrained = { scout_sprite: false, ward_golem: false, critic_wisp: false };
       this.zone2RecallDone = false;
       this.zone2ArchUnlocked = false;
+      this.battleArena.clearSavedHelperJobs();
       for (const k of ['z2_dojo_scout', 'z2_dojo_ward', 'z2_dojo_critic'] as BattleEncounterKind[]) {
         this.completedEncounters.delete(k);
       }
@@ -1251,7 +1260,7 @@ export class GameEngine implements IGameEngine {
         'Zone 4 Boss: Approach the Hydra altar ahead to enter the final Tactical Battle!',
         'swarm'
       );
-      this.sfx.speakHint('The Hydra awaits! Watch for the real head shadow and let your Swarm chain together!');
+      this.sfx.speakHint('The Hydra awaits! Find the real head and let your Swarm chain together!');
     }
 
     this.familiars.resetPositions(this.player.x, this.player.y);
@@ -1532,7 +1541,7 @@ export class GameEngine implements IGameEngine {
             );
           }
           const nextLine =
-            "Safe Ring mastered! Now a shadowless Decoy appeared — cast with 'verify shadow' to shatter it!";
+            "Safe Ring mastered! Now a see-through Decoy appeared — cast with 'check it first' to shatter it!";
           this.pushCaption('Archmage', nextLine, 'crit');
           this.sfx.speakHint(nextLine, true);
         } else {
@@ -1718,8 +1727,8 @@ export class GameEngine implements IGameEngine {
       } else {
         this.sfx.playMirageSqueak();
         this.effects.spawnConfettiPoof(hx, hy, 6);
-        this.effects.spawnCallout(hx, hy - 26, 'No Shadow! Verify It!', PALETTE.feedbackMiscast, 1.0);
-        const decoyTip = "That Decoy has no ground shadow! Add 'verify shadow' or 'check if real' to shatter it.";
+        this.effects.spawnCallout(hx, hy - 26, 'Fake? Check It!', PALETTE.feedbackMiscast, 1.0);
+        const decoyTip = "That Decoy is see-through! Add 'check if it's real' to shatter it.";
         this.pushCaption('Archmage', decoyTip, 'miscast');
         this.sfx.speakHint(decoyTip, true);
       }
@@ -1840,12 +1849,12 @@ export class GameEngine implements IGameEngine {
         // Verification spell pops Decoy cleanly!
         this.effects.spawnElementalCast(castElement, this.player.x, this.player.y - 8, target.x, target.y, isCrit);
         this.popMirageEnemy(target);
-        this.pushCaption('Critic', 'Verified and poofed the shadowless Decoy!', 'crit');
+        this.pushCaption('Critic', 'Checked it and poofed the fake Decoy!', 'crit');
       } else {
         this.sfx.playMirageSqueak();
         this.effects.spawnConfettiPoof(target.x, target.y, 6);
         this.effects.spawnCallout(target.x, target.y - 26, 'Squeak! Decoy!', PALETTE.feedbackMiscast, 1.0);
-        const decoyTip = 'That Decoy had no floor shadow! Use a Verification spell or Critic to pop Decoys.';
+        const decoyTip = 'That Decoy was a fake! Ask your spell or the Critic to check, to pop Decoys.';
         this.pushCaption('Archmage', decoyTip, 'miscast');
         this.sfx.speakHint(decoyTip, true);
       }
@@ -2005,7 +2014,7 @@ export class GameEngine implements IGameEngine {
       this.spawnImp(750, 450, true, false, 'Pick me!');
       this.pushCaption(
         'Critic',
-        'Wave 2: Watch out for shadowless Decoys! Let Critic verify them first.',
+        'Wave 2: Watch out for fake Decoys! Let Critic check them first.',
         'swarm'
       );
     }
@@ -2107,8 +2116,13 @@ export class GameEngine implements IGameEngine {
     this.transition.update(realDt);
 
     if (this.narrationIndex >= 0 && !this.paused) {
+      // Move on only once the wizard has finished the line (plus a short beat), so speech is
+      // never cut off; the reading-time timer is the floor, and a long cap guards stuck audio.
       this.narrationTimer -= realDt;
-      if (this.narrationTimer <= 0) this.advanceNarration();
+      this.narrationQuiet = this.sfx.isVoiceBusy() ? 0 : this.narrationQuiet + realDt;
+      if ((this.narrationTimer <= 0 && this.narrationQuiet >= 0.7) || this.narrationTimer <= -12) {
+        this.advanceNarration();
+      }
     }
     if (this.encounterTriggerCooldown > 0) {
       this.encounterTriggerCooldown = Math.max(0, this.encounterTriggerCooldown - realDt);
@@ -2690,7 +2704,7 @@ export class GameEngine implements IGameEngine {
                     : this.tutorialStep === 5
                       ? 'Cast a safe ring!'
                       : this.tutorialStep === 6
-                        ? 'Verify its shadow!'
+                        ? 'Check if it is real!'
                         : this.completedEncounters.has('z1_tutorial')
                           ? 'Off to Zone 2 Dojo!'
                           : 'Training ground: by the dummy!';
@@ -2879,7 +2893,7 @@ export class GameEngine implements IGameEngine {
         const st = layout.dojoStations;
         const label =
           nextDojo === 'z2_dojo_scout'
-            ? 'Train with the Scout?'
+            ? 'Meet the Scout?'
             : nextDojo === 'z2_dojo_ward'
               ? 'Meet the Ward?'
               : 'Meet the Critic?';
@@ -3002,9 +3016,9 @@ export class GameEngine implements IGameEngine {
     return {
       active: true,
       step: 6,
-      title: 'Rune 4 — Shadow Check',
-      instruction: 'Verify the shadowless Decoy before striking to shatter it!',
-      suggestedPrompt: 'Verify shadow on the Decoy and shatter it',
+      title: 'Rune 4 — Reality Check',
+      instruction: 'Check which one is fake before striking, to shatter it!',
+      suggestedPrompt: 'Check if the Decoy is real and shatter it',
       highlightHabits: ['clear_goal', 'context_pointing', 'verification'],
     };
   }
@@ -3057,7 +3071,7 @@ export class GameEngine implements IGameEngine {
             zoneId: 'zone3_courtyard',
             lessonId: 'battle_z3_swarm_trial',
             targetName: 'Imp',
-            targetWeakSpot: 'floor shadow',
+            targetWeakSpot: 'solid, not see-through',
             hazards: ['Crystal Lantern', 'Decoy'],
             activeFamiliars,
             requiredHabits: [
@@ -3114,7 +3128,7 @@ export class GameEngine implements IGameEngine {
           zoneId: 'zone1_observatory',
           lessonId: 'tutorial_shadow_check',
           targetName: 'Decoy',
-          targetWeakSpot: 'missing shadow',
+          targetWeakSpot: 'see-through fake',
           hazards: ['lanterns', 'Decoy'],
           activeFamiliars,
           requiredHabits: ['clear_goal', 'context_pointing', 'verification'],
@@ -3146,7 +3160,7 @@ export class GameEngine implements IGameEngine {
         zoneId: 'zone3_courtyard',
         lessonId: this.zone3Wave === 2 ? 'courtyard_mirage_wave' : 'courtyard_imp_wave',
         targetName: 'Imp',
-        targetWeakSpot: this.zone3Wave === 2 ? 'floor shadow' : 'glowing core',
+        targetWeakSpot: this.zone3Wave === 2 ? 'solid, not see-through' : 'glowing core',
         hazards: ['mud bubbles', 'Decoy'],
         activeFamiliars,
         requiredHabits:

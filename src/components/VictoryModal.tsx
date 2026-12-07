@@ -60,7 +60,7 @@ const REAL_WORLD_CHEATSHEET = [
   {
     stage: "Stage 1 · ◆ Goal & Context",
     accent: "#FBBF24",
-    inGame: '"Fire bolt middle dummy, verify shadow."',
+    inGame: '"Fire bolt the real dummy, check it first."',
     realWorld:
       '"Summarize Q3 sales from this PDF in 3 bullets. Quote exact page numbers."',
   },

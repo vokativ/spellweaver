@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   HELPER_STAGES,
+  LESSON_STEPS,
+  judgeHelperInstruction,
+  teachChips,
   splitHelperSpell,
   judgeHelperCast,
   helperChips,
@@ -102,8 +105,10 @@ test("2.3B sync: no team rule collides; with it, golden; the rule is remembered"
 test("chemistry max per lesson and chips fade", () => {
   assert.equal(judgeHelperCast(0, "Hit it").chemistry.max, 1);
   assert.equal(judgeHelperCast(1, "Hit it").chemistry.max, 4);
-  assert.ok(helperChips(0, "fire")[0].includes("Scout"));
+  assert.deepEqual(helperChips(0, "fire"), ["Hit it with fire"]);
   assert.ok(helperChips(1, "fire").length > 0);
+  assert.ok(teachChips("scout")[0].includes("solid purple"));
+  assert.deepEqual(teachChips("critic"), []);
   assert.deepEqual(helperChips(2, "fire"), []);
   assert.deepEqual(helperChips(3, "fire"), []);
 });
@@ -111,4 +116,48 @@ test("chemistry max per lesson and chips fade", () => {
 test("scoring context grows with the helpers", () => {
   assert.deepEqual(helperEncounterContext(0).requiredHabits, ["clear_goal", "context_pointing"]);
   assert.equal(helperEncounterContext(3).requiredHabits.length, 4);
+});
+
+test("each lesson is meet, teach, fight; the Critic lesson also teaches the team rule", () => {
+  assert.deepEqual(LESSON_STEPS.z2_dojo_scout.map((s) => s.kind), ["meet", "teach", "fight"]);
+  assert.deepEqual(
+    LESSON_STEPS.z2_dojo_critic.map((s) => `${s.kind}:${s.helper ?? s.stage}`),
+    ["meet:critic", "teach:critic", "meet:team", "teach:team", "fight:3"]
+  );
+});
+
+test("teaching the Scout: what a kid would say about what's on screen", () => {
+  for (const t of [
+    "find the purple imp",
+    "Scout, find the solid one",
+    "find the real one",
+    "the one that's not see-through",
+    "find the purple one not the blue one",
+  ]) {
+    assert.equal(judgeHelperInstruction("scout", t).clear, true, t);
+  }
+  assert.equal(judgeHelperInstruction("scout", "find the imp").effect, "vague");
+  assert.equal(judgeHelperInstruction("scout", "find the blue imp").effect, "fake");
+  const slotOnly = judgeHelperInstruction("scout", "find the top imp", "top");
+  assert.equal(slotOnly.clear, true);
+  assert.match(slotOnly.tip, /solid purple/);
+});
+
+test("teaching the Ward, Critic and team rule", () => {
+  assert.equal(judgeHelperInstruction("ward", "protect the lantern").clear, true);
+  assert.equal(judgeHelperInstruction("ward", "keep me safe").clear, true);
+  assert.equal(judgeHelperInstruction("ward", "shield the imp").effect, "enemy");
+  assert.equal(judgeHelperInstruction("critic", "check which one is real").clear, true);
+  assert.equal(judgeHelperInstruction("critic", "go fast").clear, false);
+  assert.equal(judgeHelperInstruction("team", "take turns and share what you find").clear, true);
+  assert.equal(judgeHelperInstruction("team", "work together").clear, true);
+});
+
+test("fights use saved instructions: the player only casts their own spell", () => {
+  const saved = { scout: "find the solid purple imp" };
+  assert.equal(judgeHelperCast(0, "Hit it with fire", {}, "top", saved).passed, true);
+  const all = { scout: "find the purple imp", ward: "protect the lantern", critic: "check which is real", team: "take turns" };
+  assert.equal(judgeHelperCast(3, "hit it with fire", {}, "top", all).effect, "golden");
+  // naming a helper in the spell overrides its saved job for that cast
+  assert.equal(judgeHelperCast(1, "Ward, shield the imp. Hit it with fire", {}, "top", all).effect, "collision");
 });

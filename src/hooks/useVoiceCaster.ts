@@ -596,6 +596,7 @@ export function useVoiceCaster({
         }
         if (document.activeElement === inputRef.current) {
           e.preventDefault();
+          if (isSubmitting) return; // still sending the last spell: keep the box focused
           const current = transcriptRef.current.trim();
           if (current) {
             void submitCast(current, "text");
@@ -655,6 +656,7 @@ export function useVoiceCaster({
     disabled,
     isListening,
     isTypingFocused,
+    isSubmitting,
     startVoiceCapture,
     stopRecognition,
     submitCast,

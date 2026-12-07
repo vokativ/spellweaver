@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { CHAPTER_NARRATION_LINES } from "../../shared/narration.js";
 import {
   Mic,
   Keyboard,
@@ -38,10 +39,7 @@ export interface StoryOnboardingModalProps {
   onComplete: () => void;
 }
 
-export const CHAPTER_NARRATIONS: Record<1 | 2, string> = {
-  1: "Hear the summons, Apprentice. You have been called to the Astral Observatory to become a true Spellweaver — to master the ancient craft of guiding AI with clarity, and one day command a council of arcane helpers. Speak or inscribe your intent using the Four Runes: Goal, Context, Guardrails, and Verification.",
-  2: "Well done, Apprentice. A true Spellweaver does not cast alone. Here in the Familiar Dojo you will meet three helpers, one at a time: the Scout finds the right target, the Ward protects what matters, and the Critic checks before you strike. Give each one a job in your spell.",
-};
+export const CHAPTER_NARRATIONS = CHAPTER_NARRATION_LINES as Record<1 | 2, string>;
 
 const FOUR_RUNES_RUBRIC = [
   {
@@ -516,9 +514,9 @@ export function StoryOnboardingModal({
                 </span>
                 ell done, Apprentice. A true <strong>Spellweaver</strong> does
                 not cast alone. Here in the <strong>Familiar Dojo</strong> await
-                three helpers, and you will meet them one at a time. Each owns one
-                habit. Give each a job in your spell, then teach them to work as
-                a <strong>team</strong>.
+                three helpers, and you will meet them one at a time. Teach each
+                one its job <strong>once</strong>, and it remembers, then teach
+                them to work as a <strong>team</strong>.
               </p>
 
               {/* Council of Helpers Manuscript Roster */}
@@ -561,8 +559,9 @@ export function StoryOnboardingModal({
               </div>
 
               <div className="gg-dojo-scroll-note">
-                Name a helper in your spell to give it a job, like:{" "}
-                <em>&ldquo;Scout, find the imp with a shadow. Hit it with fire.&rdquo;</em>
+                Teach a helper by telling it its job, like:{" "}
+                <em>&ldquo;Find the solid purple imp.&rdquo;</em> In fights it
+                does that job by itself.
               </div>
             </>
           )}

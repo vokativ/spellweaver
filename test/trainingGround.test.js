@@ -56,7 +56,7 @@ test("stage 3 (guardrails): no 'avoid' cracks the lanterns", () => {
 });
 
 test("stage 4 (verification): no check gets fooled", () => {
-  const r = judge(3, "Hit the middle dummy with fire, avoid the lanterns");
+  const r = judge(3, "Hit the middle dummy with fire, avoid the lanterns", "bottom");
   assert.equal(r.missing, "verification");
   assert.equal(r.effect, "mirage");
   assert.equal(
@@ -74,6 +74,14 @@ test("stage 4: asking to check rescues a spell aimed at the look-alike", () => {
   const fooled = judge(3, "Hit the top dummy with fire, avoid the lanterns", "bottom");
   assert.equal(fooled.missing, "verification");
   assert.equal(fooled.effect, "mirage");
+  // the right twin without a check: it lands, but that was luck, so the step isn't done
+  const lucky = judge(3, "Hit the bottom dummy with fire, avoid the lanterns", "bottom");
+  assert.equal(lucky.passed, false);
+  assert.equal(lucky.effect, "lucky");
+  // no position and no check: the magic can't tell which
+  assert.equal(judge(3, "Hit the dummy with fire, avoid the lanterns", "bottom").effect, "mirage");
+  // a check with no position is enough
+  assert.equal(judge(3, "Hit the dummy with fire, avoid the lanterns, check which one is real first", "bottom").passed, true);
 });
 
 test("a full spell passes every stage (requirements are minimums)", () => {
@@ -119,4 +127,23 @@ test("stage 2: describing the mirage's look picks the mirage", () => {
   assert.equal(judge(1, "hit the see-through dummy with fire", "top").effect, "mirage");
   assert.equal(judge(1, "hit the solid dummy with fire", "top").passed, true);
   assert.equal(judge(1, "hit the dummy with no shadow", "top").effect, "mirage");
+});
+
+test("kid-friendly descriptions of what's on screen pick the real target", () => {
+  for (const p of [
+    "hit the solid dummy with fire",
+    "hit the real dummy with fire",
+    "hit the dummy that isn't see-through with fire",
+    "hit the straw dummy, not the ghost one, with fire",
+    "hit the right dummy with fire",
+  ]) {
+    assert.equal(judge(1, p, "top").passed, true, p);
+  }
+  assert.equal(judge(1, "hit the ghost dummy with fire", "top").effect, "mirage");
+});
+
+test("finale: the purple imp without a check is a lucky hit, with a check it wins", () => {
+  assert.equal(judge(4, "hit the purple imp, avoid the lantern").effect, "lucky");
+  assert.equal(judge(4, "hit the purple imp, avoid the lantern, make sure it's real first").passed, true);
+  assert.equal(judge(4, "hit the imp that is not see-through, avoid the lantern, check first").passed, true);
 });

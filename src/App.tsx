@@ -588,6 +588,9 @@ export default function App() {
         className="gg-canvas"
         aria-label="Spellweaver magical arena canvas"
       />
+      <div className="gg-rotate-hint" aria-hidden="true">
+        Tip: turn your screen sideways or widen the window for a bigger view
+      </div>
 
       {/* Arcane Focus Edge Vignette (exploration only — no bullet-time in tactical battle) */}
       <div

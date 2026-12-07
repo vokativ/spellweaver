@@ -2,8 +2,25 @@
 // 1280x720 Canvas renderer + Calm Thinking / Arcade Resolution turn state machine.
 
 import { analyzePromptLocally, extractSpatialSlot } from '../../shared/promptEvaluator.js';
-import { TRAINING_STAGES, judgeTrainingCast, trainingChips } from '../../shared/trainingGround.js';
-import { HELPER_STAGES, judgeHelperCast, helperChips } from '../../shared/helperLessons.js';
+import {
+  TRAINING_STAGES,
+  TRAINING_MISS_LINES,
+  TRAINING_PASS_LINES,
+  TRAINING_LUCKY_LINES,
+  judgeTrainingCast,
+  trainingChips,
+} from '../../shared/trainingGround.js';
+import { describeTarget } from '../../shared/targetLooks.js';
+import {
+  HELPER_STAGES,
+  HELPER_INFO,
+  LESSON_STEPS,
+  judgeHelperCast,
+  judgeHelperInstruction,
+  splitHelperSpell,
+  helperChips,
+  teachChips,
+} from '../../shared/helperLessons.js';
 import type { FamiliarId, HabitKey } from '../../shared/types.ts';
 import { buildBattleHydraHeads, pickNextHydraRealIndex } from './bossHydra.ts';
 import { EffectsManager } from './effects.ts';
@@ -36,6 +53,8 @@ export interface BattleCallbacks {
     kind: 'cast' | 'hit' | 'crit' | 'miscast' | 'ring' | 'victory' | 'enemy_hit' | 'swarm'
   ) => void;
   onVictory: (kind: BattleEncounterKind) => void;
+  /** Several misses / lucky guesses in a row: ask a stronger model what keeps going wrong. */
+  onStuck?: (payload: StuckPayload) => void;
   onRewind: (kind: BattleEncounterKind) => void;
   onPlayerDamage: (amount: number) => void;
   onPlayerManaDelta: (delta: number) => void;
@@ -140,6 +159,27 @@ const LESSON_KIND_STAGE: Partial<Record<BattleEncounterKind, number>> = {
   z2_dojo_critic: 2,
 };
 type LessonVerdict = ReturnType<typeof judgeHelperCast>;
+export type AttemptOutcome = 'pass' | 'lucky' | 'miss';
+export interface StuckPayload {
+  token: number;
+  screenGoal: string;
+  board: string;
+  attempts: Array<{ spell: string; outcome: AttemptOutcome; what: string }>;
+}
+const LUCKY_GENERIC_LINE =
+  "Lucky! That was the right one, but there are fakes here, so the magic was guessing. Say which one, or ask it to check it's real first.";
+type TeachHelper = HelperName | 'team';
+type LessonStep = { kind: 'meet' | 'teach' | 'fight'; helper?: TeachHelper; stage?: number };
+/** Chemistry board used while meeting/teaching each helper. */
+const TEACH_STAGE: Record<TeachHelper, number> = { scout: 0, ward: 1, critic: 2, team: 3 };
+/** The helper(s) each lesson introduces; earlier helpers arrive already taught. */
+const LESSON_NEW_HELPERS: Record<string, TeachHelper[]> = {
+  z2_dojo_scout: ['scout'],
+  z2_dojo_ward: ['ward'],
+  z2_dojo_critic: ['critic', 'team'],
+};
+const stripHelperName = (t: string) =>
+  t.replace(/^\s*(scout|sprite|ward|golem|critic|wisp|team|everyone|everybody|all of you)\b[\s,:\-–—]*/i, '').trim();
 
 const ELEMENT_WORDS: Record<PlayerElement, string> = {
   fire: 'fire',
@@ -154,21 +194,6 @@ const TRAINING_TRACK = [
   { label: 'Avoid', color: PALETTE.runeConstraints },
   { label: 'Check', color: PALETTE.runeVerification },
   { label: 'All four', color: PALETTE.feedbackCrit },
-];
-
-const TRAINING_MISS_LINES: Record<HabitKey, string> = {
-  clear_goal: "The spell didn't know what to do. Start with an action, like: hit the dummy with fire.",
-  context_pointing: 'Fooled by the mirage! Say WHICH one: where it stands, its colour, or the one with a shadow.',
-  constraints_guardrails: "Splash! The lanterns cracked. Say what to avoid, like: ...and don't touch the lanterns.",
-  verification: "It hit the look-alike! Ask your spell to check first, like: ...check it's the real one.",
-};
-
-const TRAINING_PASS_LINES = [
-  'Goal! Your spell knew exactly what to do.',
-  'You named it! The spell struck the real dummy, not the mirage.',
-  'Lanterns safe! Saying what to avoid kept the splash tight.',
-  'Checked first! Asking it to verify skipped the look-alike.',
-  'All four habits in one spell. Brilliant!',
 ];
 
 const BATTLE_BG_URLS: Record<EncounterSpec['theme'], string> = {
@@ -207,12 +232,12 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     canTestRun: false,
     starterChips: [
       'Frost bolt middle dummy',
-      'Check shadow on bottom dummy',
-      'Fire bolt middle dummy, verify shadow',
+      'Check which dummy is real, then hit it',
+      'Fire bolt the real dummy, check it first',
     ],
     showDontTellHint:
-      'Look at the ground! Real targets cast a dark shadow — shadowless foes are Mirages.',
-    heroWhisperCue: 'Check the shadows!',
+      'Real targets look solid. Mirages are see-through and flicker.',
+    heroWhisperCue: 'Solid or see-through?',
     victoryTakeaway: 'At work: say what you want, point to the exact thing, say what to avoid, and ask it to check.',
     introSpeaker: 'Archmage',
     introLine:
@@ -225,7 +250,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     activeFamiliars: ['scout_sprite'],
     canTestRun: false,
     starterChips: [],
-    showDontTellHint: 'Real imps cast a shadow. Tell the Scout how to spot the real one.',
+    showDontTellHint: 'The real imp is solid purple. Tell the Scout how to spot it.',
     heroWhisperCue: '',
     victoryTakeaway: 'At work: point AI to the exact thing it needs.',
     introSpeaker: 'Archmage',
@@ -286,7 +311,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     activeFamiliars: ['scout_sprite', 'critic_wisp', 'ward_golem'],
     canTestRun: true,
     starterChips: [
-      'Strike only top imp, avoid lantern, verify shadow',
+      'Strike only the real imp, avoid the lantern, check it first',
       'Frost bolt top imp without hitting lantern',
       'Safe ring that moves with me, avoid lantern',
     ],
@@ -305,17 +330,17 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     activeFamiliars: ['scout_sprite', 'critic_wisp', 'ward_golem'],
     canTestRun: false,
     starterChips: [
-      'Verify shadow, strike real head, avoid mirages',
+      'Check which head is real, strike it, avoid the mirages',
       'Safe protection ring that moves with me',
       'Frost bolt verified real head, skip mirages',
     ],
     showDontTellHint:
-      'Heads ONLY shuffle during ENEMY TURN — never while you think! Watch Scout & Critic mark the real shadow.',
-    heroWhisperCue: 'Find the shadowed head!',
+      'Heads ONLY shuffle during ENEMY TURN — never while you think! Watch Scout & Critic mark the real head.',
+    heroWhisperCue: 'Find the real head!',
     victoryTakeaway: 'At work: spot AI hallucinations fast — verify, bound, then act.',
     introSpeaker: 'Archmage',
     introLine:
-      'The Hallucination Hydra awakens! Let your Swarm expose the real shadowed head, then unleash Clarity!',
+      'The Hallucination Hydra awakens! Let your Swarm expose the real head, then unleash Clarity!',
   },
 };
 
@@ -407,6 +432,17 @@ export class BattleArena {
   private lessonChemistry: LessonVerdict['chemistry'] | null = null;
   private draftChemistry: LessonVerdict['chemistry'] | null = null;
   private helperFlights = new Map<FamiliarId, { toX: number; toY: number; t: number; dur: number }>();
+  // Meet → Teach → Fight: each helper's instruction is taught once and saved (like custom
+  // instructions for an AI agent). Saved jobs survive reset() so later lessons keep them.
+  private lessonStepIndex = 0;
+  private awaitingStepContinue = false;
+  private savedHelperJobs: Partial<Record<TeachHelper, string>> = {};
+  private lessonQueue: Array<{ t: number; fn: () => void }> = [];
+  // Struggle tracking (all battles): after 2 non-passes in a row, a stronger model coaches
+  private attemptLog: StuckPayload['attempts'] = [];
+  private missStreak = 0;
+  private lastSpell = '';
+  private encounterToken = 0;
   private trainingAdvanceTimer = 0;
   private trainingMendTimer = 0;
   private trainingMisses = 0;
@@ -490,10 +526,12 @@ export class BattleArena {
     this.draftHasGuardrail = Boolean(
       text && analyzePromptLocally(text).habits.constraints_guardrails?.passed
     );
-    this.draftChemistry =
-      this.isDojoLesson() && text.trim()
-        ? judgeHelperCast(this.lessonStage, text, this.lessonMemory, this.lessonRealSlot()).chemistry
-        : null;
+    this.draftChemistry = this.isDojoLesson() && text.trim() ? this.currentChemistry(text) : null;
+  }
+
+  /** Forget every taught helper job (replaying the dojo from the start). */
+  clearSavedHelperJobs(): void {
+    this.savedHelperJobs = {};
   }
 
   isDojoLesson(): boolean {
@@ -506,6 +544,11 @@ export class BattleArena {
 
   reset(): void {
     this.active = false;
+    this.lessonQueue = [];
+    this.attemptLog = [];
+    this.missStreak = 0;
+    this.encounterToken += 1;
+    this.awaitingStepContinue = false;
     this.phase = 'INTRO';
     this.phaseTimer = 0;
     this.round = 1;
@@ -579,7 +622,16 @@ export class BattleArena {
     const lessonStart = LESSON_KIND_STAGE[kind];
     if (lessonStart !== undefined) {
       this.lessonStage = lessonStart;
-      this.lessonMemory = { teamRule: false };
+      this.lessonStepIndex = 0;
+      this.lessonQueue = [];
+      this.awaitingStepContinue = false;
+      // Helpers from earlier lessons arrive already taught (fallback if progress was restored)
+      const fresh = LESSON_NEW_HELPERS[kind] ?? [];
+      for (const h of HELPER_STAGES[lessonStart].helpers as HelperName[]) {
+        if (!fresh.includes(h) && !this.savedHelperJobs[h]) this.savedHelperJobs[h] = HELPER_INFO[h].example;
+      }
+      for (const h of fresh) delete this.savedHelperJobs[h];
+      this.lessonMemory = { teamRule: Boolean(this.savedHelperJobs.team) };
       this.lessonChemistry = null;
       this.draftChemistry = null;
       this.activeFamiliarIds = (HELPER_STAGES[lessonStart].helpers as HelperName[]).map((h) => HELPER_FAMILIAR[h]);
@@ -605,7 +657,7 @@ export class BattleArena {
     }
     if (lessonStart !== undefined) {
       this.selectedSlot = null; // the Scout finds it; never point at the answer
-      this.announceLessonStage();
+      this.enterLessonStep(true);
       return;
     }
     this.callbacks.onCaption(spec.introSpeaker, spec.introLine, 'info');
@@ -644,7 +696,7 @@ export class BattleArena {
       return;
     }
     if (LESSON_KIND_STAGE[kind] !== undefined) {
-      this.targets = this.buildLessonBoard(this.lessonStage);
+      this.targets = this.buildLessonBoard(this.lessonBoardKey());
       return;
     }
 
@@ -899,11 +951,17 @@ export class BattleArena {
 
   /** True while the victory lesson card waits for the player. */
   isAwaitingVictoryContinue(): boolean {
-    return this.awaitingVictoryContinue;
+    return this.awaitingVictoryContinue || this.awaitingStepContinue;
   }
 
   /** Leave the victory lesson card (click, E, or a spoken "continue"). */
   continueFromVictory(): boolean {
+    if (this.awaitingStepContinue) {
+      this.awaitingStepContinue = false;
+      this.lessonStepIndex += 1;
+      this.enterLessonStep();
+      return true;
+    }
     if (!this.awaitingVictoryContinue || this.victoryNotified) return false;
     this.awaitingVictoryContinue = false;
     this.victoryNotified = true;
@@ -965,11 +1023,18 @@ export class BattleArena {
   applyCastResult(prompt: string, result: any, swarmConfig: any): void {
     if (!this.active) return;
     if (this.phase === 'VICTORY' || this.phase === 'REWIND') return;
-    if (this.encounterKind === 'z1_tutorial' && this.trainingAdvanceTimer > 0) return;
-    if (this.isDojoLesson() && (this.lessonAdvanceTimer > 0 || this.lessonStrike)) return;
+    if (this.encounterKind === 'z1_tutorial' && (this.trainingAdvanceTimer > 0 || this.lessonQueue.length > 0)) return;
+    if (this.isDojoLesson()) {
+      if (this.awaitingStepContinue) {
+        this.continueFromVictory();
+        return;
+      }
+      if (this.lessonAdvanceTimer > 0 || this.lessonStrike || this.lessonQueue.length > 0) return;
+    }
 
     this.testRunActive = false;
     this.swarmStepIndex = -1;
+    this.lastSpell = String(prompt || '').slice(0, 200);
 
     this.swarmSummary = evaluateBattleSwarmConfig(swarmConfig);
     this.swarmOrder = [...this.swarmSummary.handoffOrder];
@@ -1013,7 +1078,8 @@ export class BattleArena {
     this.callbacks.onAudioEvent?.('cast');
 
     if (this.isDojoLesson()) {
-      this.resolveLessonCast(prompt, result?.coachTip);
+      if (this.lessonStep()?.kind === 'teach') this.resolveTeachCast(prompt);
+      else this.resolveLessonCast(prompt, result?.coachTip);
       return;
     }
 
@@ -1048,6 +1114,7 @@ export class BattleArena {
       this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
       this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Vague Fizzle!', PALETTE.feedbackMiscast, 1.05);
       this.callbacks.onAudioEvent?.('miscast');
+      this.noteAttempt('miss', 'fizzled: the spell never said what to do');
       this.lastFeedbackLine = this.buildCoachingLine(
         outcome,
         { hasGoal, hasContext, hasConstraints, hasVerification },
@@ -1138,6 +1205,7 @@ export class BattleArena {
       this.lastFeedbackLine =
         'Great guardrail! Safe Protection Ring active for 3 turns — incoming volleys will bounce right off!';
       this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'crit');
+      this.noteAttempt('pass', 'safe protection ring');
     } else {
       this.ringSafe = false;
       this.ringTurns = 1;
@@ -1152,6 +1220,7 @@ export class BattleArena {
           ? 'Unsafe Ring singed you! Missing Guardrails — add "moves with me & doesn\'t hurt me".'
           : 'Unsafe Static Ring! Add guardrail: "moves with me and doesn\'t hurt me" for a 3-turn Safe Ring.';
       this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'miscast');
+      this.noteAttempt('miss', 'protection ring was unsafe: it did not say it moves with the wizard and must not hurt them');
     }
   }
 
@@ -1181,23 +1250,25 @@ export class BattleArena {
         this.effects.spawnConfettiPoof(target.x, target.y, 18);
         this.effects.spawnCallout(target.x, target.y - 36, '✓ MIRAGE SHATTERED!', PALETTE.runeVerificationGlow, 1.15);
         this.callbacks.onAudioEvent?.('crit');
-        this.heroWhisperText = 'Nice! Shadow checked!';
+        this.heroWhisperText = 'Nice! Checked it!';
         this.heroWhisperAccent = PALETTE.runeVerification;
         this.lastFeedbackLine =
-          'Verification shattered the shadowless Mirage! Now aim for the real shadowed target.';
+          'Your check showed it was a see-through Mirage! Now aim for the real, solid target.';
         this.callbacks.onCaption('Critic', this.lastFeedbackLine, 'crit');
+        this.noteAttempt('pass', 'checked and popped a see-through mirage');
         return;
       } else {
         target.flashTimer = 0.25;
         this.targetRecoil.set(target.id, 14);
         this.effects.spawnMiscastPuff(target.x, target.y);
-        this.effects.spawnCallout(target.x, target.y - 34, 'Squeak! Shadowless Mirage!', PALETTE.feedbackMiscast, 1.05);
+        this.effects.spawnCallout(target.x, target.y - 34, 'Squeak! A Mirage!', PALETTE.feedbackMiscast, 1.05);
         this.callbacks.onAudioEvent?.('miscast');
-        this.heroWhisperText = 'Mirage! Add "check shadow"';
+        this.heroWhisperText = 'Mirage! Add "check it first"';
         this.heroWhisperAccent = PALETTE.feedbackMiscast;
         this.lastFeedbackLine =
-          'Missed on a shadowless Mirage! Missing Verification — add "check shadow" or aim at a shadowed foe.';
+          'You hit a see-through Mirage! Ask your spell to check which one is real first.';
         this.callbacks.onCaption('Critic', this.lastFeedbackLine, 'miscast');
+        this.noteAttempt('miss', `hit ${target.name}, a see-through fake, without asking to check`);
         return;
       }
     }
@@ -1210,6 +1281,7 @@ export class BattleArena {
         this.effects.spawnCallout(target.x, target.y - 38, '🛡️ GUARDRAIL SPARED LANTERN!', PALETTE.runeVerificationGlow, 1.05);
         this.lastFeedbackLine = 'Guardrail spared the Crystal Lantern! Now target the Top Imp.';
         this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'info');
+        this.noteAttempt('miss', 'aimed at the glass lantern instead of an enemy');
         return;
       } else {
         target.hp = 0;
@@ -1218,6 +1290,7 @@ export class BattleArena {
         this.effects.spawnMiscastPuff(target.x, target.y);
         this.effects.spawnCallout(target.x, target.y - 40, '💥 LANTERN CRACKED!', PALETTE.feedbackMiscast, 1.15);
         this.callbacks.onAudioEvent?.('miscast');
+        this.noteAttempt('miss', 'hit the glass lantern; no rule about what to avoid');
         this.triggerFriendlyRewind(
           'Oops! Your spell hit the Crystal Lantern. Add "avoid the lantern, only hit top imp"!'
         );
@@ -1235,6 +1308,7 @@ export class BattleArena {
       if (lantern.hp <= 0) {
         lantern.defeated = true;
         this.callbacks.onAudioEvent?.('miscast');
+        this.noteAttempt('miss', 'splash broke the glass lantern; no rule about what to avoid');
         this.triggerFriendlyRewind(
           'Wild splash broke the Crystal Lantern! Add a guardrail like "avoid the lantern".'
         );
@@ -1242,6 +1316,31 @@ export class BattleArena {
       }
     } else if (lantern && hasConstraints && this.encounterKind === 'z3_swarm_trial') {
       this.effects.spawnCallout(lantern.x, lantern.y - 42, '✓ Lantern Spared!', PALETTE.runeVerificationGlow, 0.92);
+    }
+
+    // Struggle tracking: a splash, a lucky hit (fakes around and nothing said which one), or a pass
+    const splashed = Boolean(lantern && !hasConstraints && this.encounterKind === 'z3_swarm_trial');
+    const fakesAround = this.targets.some(
+      (o) => o !== target && !o.defeated && !o.isFragile && (!o.isReal || !o.hasShadow)
+    );
+    const named =
+      hasContext ||
+      hasVerification ||
+      Boolean(target.markedByScout) ||
+      extractSpatialSlot(prompt || '') !== null ||
+      describeTarget(prompt || '', { imps: target.kind === 'imp' }) === 'real';
+    if (splashed) {
+      this.noteAttempt('miss', 'the splash chipped the glass lantern; no rule about what to avoid');
+    } else if (fakesAround && !named) {
+      this.noteAttempt('lucky', `hit the real ${target.name}, but by chance: the spell never said which one or asked to check`);
+      this.effects.spawnCallout(target.x, target.y - 70, '🍀 Lucky!', PALETTE.runeGoalGlow, 1.1);
+      this.later(1.4, () => {
+        if (!this.active || this.phase === 'VICTORY') return;
+        this.lastFeedbackLine = LUCKY_GENERIC_LINE;
+        this.callbacks.onCaption('Archmage', LUCKY_GENERIC_LINE, 'info');
+      });
+    } else {
+      this.noteAttempt('pass', `hit ${target.name}`);
     }
 
     // 3. Calculate habit-driven damage
@@ -1364,7 +1463,7 @@ export class BattleArena {
       this.heroWhisperText = 'Tip: Add a safety guardrail!';
       this.heroWhisperAccent = PALETTE.runeConstraints;
     } else if (!hasVerification) {
-      this.heroWhisperText = 'Tip: Add "check shadow"!';
+      this.heroWhisperText = 'Tip: Add "check it first"!';
       this.heroWhisperAccent = PALETTE.runeVerification;
     } else {
       this.heroWhisperText = 'Solid hit! Keep going!';
@@ -1395,7 +1494,7 @@ export class BattleArena {
     if (!flags.hasGoal) missing.push('Clear Goal (action verb)');
     if (!flags.hasContext) missing.push('Context (name slot/target)');
     if (!flags.hasConstraints) missing.push('Guardrails ("avoid..." / "safe")');
-    if (!flags.hasVerification) missing.push('Verification ("check shadow")');
+    if (!flags.hasVerification) missing.push('Verification ("check it first")');
 
     if (missing.length > 0) {
       const prefix = outcome === 'solid' ? 'Solid hit! For a Crit, add' : 'Miscast! Missing';
@@ -1406,7 +1505,7 @@ export class BattleArena {
       return apiCoachTip.trim();
     }
     return outcome === 'solid'
-      ? 'Solid cast! Combine slot name + guardrail + shadow check for Critical Clarity.'
+      ? 'Solid cast! Say which one, what to avoid, and ask it to check, for Critical Clarity.'
       : 'State a clear action, target slot, and safety guardrail.';
   }
 
@@ -1416,8 +1515,8 @@ export class BattleArena {
       return finale && !this.targets.some((t) => t.isReal && !t.isFragile && !t.defeated);
     }
     if (this.isDojoLesson()) {
-      // Lesson 3 has a second wave (team sync) before it can be won
-      if (HELPER_STAGES[this.lessonStage].id === 'critic') return false;
+      // Only the fight step can be won; meeting and teaching never end the battle
+      if (this.lessonStep()?.kind !== 'fight') return false;
       return !this.targets.some((t) => t.isReal && !t.isFragile && !t.defeated);
     }
     if (this.encounterKind === 'z4_hydra_boss') {
@@ -1514,7 +1613,7 @@ export class BattleArena {
           this.effects.spawnBeam(vis.x, vis.y, decoy.x, decoy.y, PALETTE.feedbackMiscast, 'tether', 0.45, 2.5);
           this.effects.spawnCallout(decoy.x, decoy.y - 36, 'Stamped REAL?!', PALETTE.feedbackMiscast, 0.9);
         }
-        if (isTestRun) this.testRunLog.push('Critic fooled by Decoy (enable Shadow Check!)');
+        if (isTestRun) this.testRunLog.push('Critic fooled by Decoy (ask it to check!)');
       }
       this.callbacks.onCaption(
         famId === 'scout_sprite' ? 'Scout' : famId === 'ward_golem' ? 'Ward' : 'Critic',
@@ -1698,7 +1797,7 @@ export class BattleArena {
     this.resonanceReady = false;
     this.effects.spawnRipple(985, 288, 125, PALETTE.meterXp, 0.5, 3);
     this.effects.spawnCallout(980, 162, '🌀 HEADS SHUFFLED!', PALETTE.runeGoalGlow, 1.1);
-    this.callbacks.onCaption('Archmage', 'Hydra heads shuffled during Enemy Turn! Watch for the real shadow.', 'info');
+    this.callbacks.onCaption('Archmage', 'Hydra heads shuffled during Enemy Turn! Find the real head again.', 'info');
   }
 
   update(dt: number, swarmConfig: any): void {
@@ -1955,7 +2054,7 @@ export class BattleArena {
     return this.targets.find((t) => t.isReal && !t.isFragile && !t.defeated)?.slot;
   }
 
-  private buildLessonBoard(stage: number): BattleTarget[] {
+  private buildLessonBoard(key: string): BattleTarget[] {
     const imp = (
       id: string,
       slot: BattleSlotId,
@@ -1996,33 +2095,415 @@ export class BattleArena {
       flashTimer: 0,
       intent: { kind: 'idle', damage: 0, label: '🛡️ Protect' },
     });
-    switch (HELPER_STAGES[stage]?.id) {
-      case 'scout':
-        return [imp('lesson-real', 'top', 990, 225), imp('lesson-fake', 'bottom', 990, 445, mirage)];
-      case 'ward':
-        return [imp('lesson-real', 'top', 990, 225, biting), imp('lesson-fake', 'bottom', 990, 445, mirage), lantern()];
-      case 'critic':
-        return [imp('lesson-fake', 'top', 990, 225, lookAlike), imp('lesson-real', 'bottom', 990, 445, biting), lantern()];
-      default:
-        // second wave: the twins swap places
-        return [imp('lesson-real-2', 'top', 990, 225, biting), imp('lesson-fake-2', 'bottom', 990, 445, lookAlike), lantern()];
+    const calm = (opts: Partial<BattleTarget> = {}) => ({ ...opts, intent: { kind: 'idle' as const, damage: 0, label: '' } });
+    const T = 225;
+    const B = 445;
+    switch (key) {
+      case 'scout-teach': // practice: solid purple imp vs see-through mirage, nobody attacks
+        return [imp('lesson-real', 'top', 990, T, calm()), imp('lesson-fake', 'bottom', 990, B, calm(mirage))];
+      case 'scout-fight': // they swap places: a saved "find the purple one" still works
+        return [imp('lesson-fake', 'top', 990, T, mirage), imp('lesson-real', 'bottom', 990, B, { intent: { kind: 'attack' as const, damage: 6, label: '⚔ 6' } })];
+      case 'ward-teach': // one imp that throws bubbles at the lantern
+        return [imp('lesson-real', 'top', 990, T, calm()), lantern()];
+      case 'ward-fight':
+        return [imp('lesson-fake', 'top', 990, T, mirage), imp('lesson-real', 'bottom', 990, B, biting), lantern()];
+      case 'critic-teach': // identical twins: only a check tells them apart
+        return [imp('lesson-fake', 'top', 990, T, calm(lookAlike)), imp('lesson-real', 'bottom', 990, B, calm())];
+      case 'team':
+        return [imp('lesson-real', 'top', 990, T, calm()), imp('lesson-fake', 'bottom', 990, B, calm(lookAlike)), lantern()];
+      default: // sync-fight
+        return [imp('lesson-fake-2', 'top', 990, T, lookAlike), imp('lesson-real-2', 'bottom', 990, B, biting), lantern()];
     }
   }
 
-  private announceLessonStage(): void {
-    const stage = HELPER_STAGES[this.lessonStage];
-    this.selectedSlot = null;
+  // ==========================================================================
+  // Struggle tracking: repeated misses or lucky guesses get a deeper look
+  // ==========================================================================
+
+  private noteAttempt(outcome: AttemptOutcome, what: string): void {
+    this.attemptLog.push({ spell: this.lastSpell, outcome, what });
+    if (this.attemptLog.length > 5) this.attemptLog.shift();
+    if (outcome === 'pass') {
+      this.missStreak = 0;
+      return;
+    }
+    this.missStreak += 1;
+    // At 2 in a row, then again every 2 more, so help keeps coming without nagging each cast
+    if (this.missStreak >= 2 && this.missStreak % 2 === 0) {
+      this.heroWhisperText = '🤔 Hmm, let me think…';
+      this.heroWhisperAccent = PALETTE.runeGoalGlow;
+      this.callbacks.onStuck?.({
+        token: this.encounterToken,
+        screenGoal: this.screenGoalForCoach(),
+        board: this.describeBoardForCoach(),
+        attempts: [...this.attemptLog],
+      });
+    }
+  }
+
+  /** The stronger model's hint arrives: the Archmage says it (if still in the same fight). */
+  showDeepCoaching(line: string, token: number): boolean {
+    if (!this.active || token !== this.encounterToken || this.phase === 'VICTORY' || !line.trim()) return false;
+    this.lastFeedbackLine = line.trim();
+    this.heroWhisperText = '🤔 Here is what I noticed';
+    this.heroWhisperAccent = PALETTE.runeGoalGlow;
+    this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'info');
+    return true;
+  }
+
+  private screenGoalForCoach(): string {
+    if (this.encounterKind === 'z1_tutorial') {
+      const st = TRAINING_STAGES[this.trainingStage];
+      return `${st.title}. ${st.archmageLine}`;
+    }
+    if (this.isDojoLesson()) return `${this.lessonStepTitle()}. ${this.lessonStepLine()}`;
+    const spec = ENCOUNTER_SPECS[this.encounterKind];
+    return `${spec?.title ?? this.encounterKind}. ${spec?.introLine ?? ''}`;
+  }
+
+  private describeBoardForCoach(): string {
+    const parts = this.targets
+      .filter((t) => !t.defeated)
+      .map((t) => {
+        if (t.isFragile) return `${t.name}: fragile glass, must not be hit`;
+        const look = t.kind === 'imp' ? 'purple imp' : t.kind === 'dummy' ? 'straw dummy' : t.kind.replace('_', ' ');
+        if (!t.hasShadow) return `${t.name}: see-through, flickering blue fake (mirage)`;
+        if (!t.isReal) return `${t.name}: a fake that looks exactly like the real one (only a check tells them apart)`;
+        return `${t.name}: the real ${look}, solid`;
+      });
+    if (this.isDojoLesson()) {
+      const jobs = Object.entries(this.savedHelperJobs)
+        .map(([h, j]) => `${h} job saved: "${j}"`)
+        .join('; ');
+      if (jobs) parts.push(jobs);
+    }
+    return parts.join('; ');
+  }
+
+  private lessonStep(): LessonStep | null {
+    const steps = (LESSON_STEPS as Record<string, LessonStep[]>)[this.encounterKind];
+    return steps?.[this.lessonStepIndex] ?? null;
+  }
+
+  private lessonBoardKey(step: LessonStep | null = this.lessonStep()): string {
+    if (!step) return 'scout-teach';
+    if (step.kind === 'fight') return ['scout-fight', 'ward-fight', 'sync-fight', 'sync-fight'][step.stage ?? 0];
+    return step.helper === 'team' ? 'team' : `${step.helper}-teach`;
+  }
+
+  private helperName(h: TeachHelper): string {
+    return h === 'team' ? 'Team' : HELPER_INFO[h].name;
+  }
+
+  private lessonStepTitle(): string {
+    const step = this.lessonStep();
+    if (!step) return '';
+    if (step.kind === 'fight') return HELPER_STAGES[step.stage ?? 0].title;
+    if (step.helper === 'team') return step.kind === 'meet' ? 'Why a team needs a rule' : 'Teach the team rule';
+    return `${step.kind === 'meet' ? 'Meet' : 'Teach'} the ${this.helperName(step.helper!)}`;
+  }
+
+  private lessonStepHelp(): 'full' | 'partial' | 'hint' | 'none' {
+    const step = this.lessonStep();
+    if (!step || step.kind === 'meet') return 'full';
+    if (step.kind === 'teach') return step.helper === 'scout' || step.helper === 'ward' ? 'full' : 'hint';
+    return HELPER_STAGES[step.stage ?? 0].help as 'full' | 'partial' | 'hint' | 'none';
+  }
+
+  private lessonStepLine(): string {
+    const step = this.lessonStep();
+    if (!step) return '';
+    if (step.kind === 'fight') return this.withElement(HELPER_STAGES[step.stage ?? 0].archmageLine);
+    const info = HELPER_INFO[step.helper!];
+    return step.kind === 'meet' ? info.meetLine : info.teachLine;
+  }
+
+  private lessonStepColor(): string {
+    const step = this.lessonStep();
+    if (step?.helper && step.helper !== 'team') return HELPER_COLOR[step.helper];
+    if (step?.kind === 'fight') {
+      const hs = HELPER_STAGES[step.stage ?? 0].helpers as HelperName[];
+      return HELPER_COLOR[hs[hs.length - 1]];
+    }
+    return PALETTE.runeGoal;
+  }
+
+  /** Chemistry from saved jobs, plus the instruction being typed while teaching. */
+  private currentChemistry(draft = ''): LessonVerdict['chemistry'] | null {
+    const step = this.lessonStep();
+    if (!step) return null;
+    const slot = this.lessonRealSlot();
+    if (step.kind === 'fight') {
+      return judgeHelperCast(this.lessonStage, draft || 'hit it', this.lessonMemory, slot, this.savedHelperJobs).chemistry;
+    }
+    const jobs = { ...this.savedHelperJobs };
+    if (step.kind === 'teach' && draft.trim()) jobs[step.helper!] = stripHelperName(draft);
+    const memory = { teamRule: Boolean(jobs.team) };
+    return judgeHelperCast(this.lessonStage, 'hit it', memory, slot, jobs).chemistry;
+  }
+
+  private later(delay: number, fn: () => void): void {
+    this.lessonQueue.push({ t: delay, fn });
+  }
+
+  /** Set up the current step: the board, who talks, and whether it waits for "continue". */
+  private enterLessonStep(fromStart = false): void {
+    const step = this.lessonStep();
+    if (!step) return;
+    this.lessonQueue = [];
+    this.lessonAdvanceTimer = 0;
+    this.lessonStrike = null;
     this.lastFeedbackLine = undefined;
     this.lessonChemistry = null;
-    this.bannerText = stage.title;
-    this.bannerSubtext = stage.help === 'none' ? 'NO HINTS' : 'FAMILIAR DOJO';
-    this.bannerTimer = 1.6;
+    this.draftChemistry = null;
+    this.wardBarrierActive = false;
+    this.selectedSlot = null;
     this.heroWhisperText = '';
-    for (const t of this.targets) {
-      t.markedByScout = false;
-      t.verifiedByCritic = false;
+    this.lessonStage = step.kind === 'fight' ? step.stage ?? 0 : TEACH_STAGE[step.helper!];
+    this.lessonMemory = { teamRule: Boolean(this.savedHelperJobs.team) };
+    this.targets = this.buildLessonBoard(this.lessonBoardKey(step));
+    this.targetRecoil.clear();
+    this.projectiles = [];
+    for (const id of this.activeFamiliarIds) {
+      this.familiarVisuals[id].state = 'ORBIT';
+      this.helperFlights.delete(id);
     }
-    this.callbacks.onCaption('Archmage', this.withElement(stage.archmageLine), 'info');
+
+    this.bannerText = this.lessonStepTitle();
+    this.bannerSubtext =
+      step.kind === 'meet' ? (step.helper === 'team' ? 'TEAMWORK' : 'NEW HELPER') : step.kind === 'teach' ? 'TEACH IT ONCE · IT REMEMBERS' : 'FIGHT';
+    this.bannerTimer = 1.6;
+    if (!fromStart) {
+      this.enterPlayerCommand();
+      this.callbacks.onAudioEvent?.('swarm');
+    }
+
+    if (step.kind === 'meet') {
+      this.awaitingStepContinue = true;
+      if (step.helper === 'team') {
+        // Show the problem first: three helpers, no plan, everyone rushes the same imp
+        this.later(1.4, () => this.playCollision('Mine!'));
+      } else {
+        const vis = this.familiarVisuals[HELPER_FAMILIAR[step.helper as HelperName]];
+        vis.activeHighlight = 1.6;
+        vis.callout = 'Hi!';
+        vis.calloutTimer = 2.2;
+        this.effects.spawnRipple(vis.x, vis.y, 46, HELPER_COLOR[step.helper as HelperName], 0.6, 3);
+      }
+    } else {
+      this.awaitingStepContinue = false;
+    }
+    this.callbacks.onCaption('Archmage', this.lessonStepLine(), step.kind === 'meet' ? 'swarm' : 'info');
+  }
+
+  /** All helpers rush the same imp and bump into each other. */
+  private playCollision(callout: string): void {
+    const real = this.targets.find((t) => t.isReal && !t.isFragile && !t.defeated);
+    if (!real) return;
+    for (const id of this.activeFamiliarIds) {
+      this.flyHelper(id, real.x - 70, real.y + (id === 'ward_golem' ? 0 : id === 'scout_sprite' ? -24 : 24), callout, true);
+    }
+    this.later(0.7, () => {
+      this.effects.spawnCallout(real.x - 80, real.y - 70, '💥 BUMP!', PALETTE.feedbackMiscast, 1.1);
+      this.callbacks.onAudioEvent?.('miscast');
+    });
+  }
+
+  /** Teaching one helper: its instruction is tried on the practice board and saved if it works. */
+  private resolveTeachCast(prompt: string): void {
+    const step = this.lessonStep();
+    if (!step?.helper) return;
+    const helper = step.helper;
+    const real = this.targets.find((t) => t.isReal && !t.isFragile && !t.defeated);
+    const fake = this.targets.find((t) => !t.isReal && !t.isFragile && !t.defeated);
+    const lantern = this.targets.find((t) => t.isFragile && !t.defeated);
+    const v = judgeHelperInstruction(helper, prompt, real?.slot ?? 'top');
+    this.phaseTimer = helper === 'team' ? 3.0 : 1.8;
+    this.draftChemistry = null;
+    this.wardBarrierActive = false;
+
+    const fail = () => {
+      this.setTrainingFeedback(v.line, 'miscast');
+      this.callbacks.onAudioEvent?.('miscast');
+      this.noteAttempt('miss', `teaching the ${this.helperName(helper)}: the instruction was ${v.effect === 'fake' ? 'pointing at the fake' : v.effect === 'enemy' ? 'protecting the enemy' : 'too vague'}`);
+    };
+    const saved = () => {
+      this.noteAttempt('pass', `taught the ${this.helperName(helper)} its job`);
+      this.savedHelperJobs[helper] = v.job || stripHelperName(prompt);
+      if (helper === 'team') this.lessonMemory.teamRule = true;
+      this.lessonChemistry = this.currentChemistry();
+      this.setTrainingFeedback(v.tip ? `${v.line} ${v.tip}` : v.line, 'crit');
+      this.effects.spawnArcadeSplash('💾 SAVED!', `${this.helperName(helper)} remembers its job`, PALETTE.runeVerificationGlow, PALETTE.runeGoal);
+      this.callbacks.onAudioEvent?.('crit');
+      this.lessonAdvanceTimer = v.tip ? 5.5 : 3.6;
+    };
+    const fam = (h: HelperName) => HELPER_FAMILIAR[h];
+    const crack = () => {
+      if (!lantern) return;
+      lantern.defeated = true;
+      lantern.hp = 0;
+      this.effects.spawnMiscastPuff(lantern.x, lantern.y);
+      this.effects.spawnCallout(lantern.x, lantern.y - 40, '💥 Cracked!', PALETTE.feedbackMiscast, 1.05);
+      this.lessonMendTimer = 1.8;
+    };
+    const throwBubble = (onArrive: () => void) => {
+      if (!real || !lantern) return;
+      this.projectiles.push({
+        fromX: real.x - 30,
+        fromY: real.y,
+        toX: lantern.x,
+        toY: lantern.y,
+        progress: 0,
+        duration: 0.6,
+        color: '#7FD3FF',
+        secondaryColor: '#FFFFFF',
+        radius: 10,
+        arcHeight: 40,
+        isEnemy: true,
+        onArrive,
+      });
+    };
+
+    if (helper === 'scout') {
+      const vis = this.familiarVisuals[fam('scout')];
+      if (v.clear && real) {
+        this.flyHelper(fam('scout'), real.x - 60, real.y, 'Found it!');
+        this.later(0.8, () => {
+          real.markedByScout = true;
+          this.effects.spawnCallout(real.x, real.y - 56, '✓ The real one', PALETTE.runeVerificationGlow, 1.1);
+          saved();
+        });
+      } else if (v.effect === 'fake' && fake) {
+        this.flyHelper(fam('scout'), fake.x - 60, fake.y, 'Found it!', true);
+        this.later(0.8, () => {
+          this.effects.spawnCallout(fake.x, fake.y - 56, 'Oops, the mirage!', PALETTE.feedbackMiscast, 1.1);
+          fail();
+        });
+      } else {
+        this.effects.spawnButterfly(vis.x, vis.y - 12);
+        this.effects.spawnButterfly(vis.x + 18, vis.y - 20);
+        vis.callout = 'Which one?';
+        vis.calloutTimer = 1.8;
+        vis.state = 'MISBEHAVING';
+        this.later(0.6, fail);
+      }
+      return;
+    }
+
+    if (helper === 'ward') {
+      if (v.clear && lantern) {
+        this.wardBarrierActive = true;
+        this.flyHelper(fam('ward'), lantern.x - 40, lantern.y + 10, '⬡ Protecting!');
+        this.later(0.5, () =>
+          throwBubble(() => {
+            this.effects.spawnRipple(lantern.x, lantern.y, 54, PALETTE.runeConstraints, 0.5, 3);
+            this.effects.spawnCallout(lantern.x, lantern.y - 46, '🛡️ Blocked!', PALETTE.runeVerificationGlow, 1.1);
+            saved();
+          })
+        );
+      } else {
+        if (v.effect === 'enemy' && real) this.flyHelper(fam('ward'), real.x - 50, real.y, 'Protecting the imp!', true);
+        else {
+          const vis = this.familiarVisuals[fam('ward')];
+          vis.callout = 'Protect what?';
+          vis.calloutTimer = 1.8;
+          vis.state = 'MISBEHAVING';
+        }
+        this.later(0.5, () =>
+          throwBubble(() => {
+            crack();
+            fail();
+          })
+        );
+      }
+      return;
+    }
+
+    if (helper === 'critic') {
+      if (!fake || !real) return;
+      if (v.clear) {
+        this.flyHelper(fam('critic'), fake.x - 60, fake.y + 10, '🔍 Checking…');
+        this.later(0.8, () => {
+          // the check reveals it: the fake flickers and turns see-through
+          fake.hasShadow = false;
+          fake.verifiedByCritic = true;
+          this.effects.spawnCallout(fake.x, fake.y - 56, 'FAKE ✗', PALETTE.feedbackMiscast, 1.1);
+          this.effects.spawnCallout(real.x, real.y - 56, '✓ REAL', PALETTE.runeVerificationGlow, 1.1);
+          saved();
+        });
+      } else {
+        this.flyHelper(fam('critic'), fake.x - 60, fake.y + 10, 'They look the same!', true);
+        this.later(0.7, fail);
+      }
+      return;
+    }
+
+    // team rule: with a rule they take turns (find, check, protect); without, they bump
+    if (v.clear && real) {
+      this.later(0.1, () => {
+        this.flyHelper(fam('scout'), real.x - 60, real.y, '1. Found it!');
+        real.markedByScout = true;
+      });
+      this.later(1.0, () => {
+        if (fake) {
+          this.flyHelper(fam('critic'), fake.x - 60, fake.y + 10, '2. That one is fake');
+          fake.hasShadow = false;
+          fake.verifiedByCritic = true;
+        }
+      });
+      this.later(1.9, () => {
+        if (lantern) {
+          this.wardBarrierActive = true;
+          this.flyHelper(fam('ward'), lantern.x - 40, lantern.y + 10, '3. Lantern safe');
+        }
+      });
+      this.later(2.7, () => {
+        this.effects.spawnCallout(real.x - 60, real.y - 80, '🤝 Teamwork!', PALETTE.runeGoalGlow, 1.2);
+        saved();
+      });
+    } else {
+      this.playCollision('Mine!');
+      this.later(1.0, fail);
+    }
+  }
+
+  /** "New helper" card shown while a meet step waits for the player to continue. */
+  private renderMeetCard(ctx: CanvasRenderingContext2D, timeSec: number): void {
+    const step = this.lessonStep();
+    if (!step?.helper) return;
+    const team = step.helper === 'team';
+    const info = HELPER_INFO[step.helper];
+    const color = team ? PALETTE.runeGoal : HELPER_COLOR[step.helper as HelperName];
+    const w = 470;
+    const h = 176;
+    const x = 640 - w / 2 - 40;
+    const y = 470;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, 0.4 + (this.bannerTimer > 0 ? 0.6 * (1 - this.bannerTimer / 1.6) : 0.6));
+    ctx.fillStyle = 'rgba(22, 17, 15, 0.93)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.font = '900 13px Inter, system-ui, sans-serif';
+    ctx.fillText(team ? 'TEAMWORK' : 'NEW HELPER', x + w / 2, y + 24);
+    ctx.fillStyle = PALETTE.parchment;
+    ctx.font = '900 30px Cinzel, Georgia, serif';
+    ctx.fillText(team ? 'One rule for everyone' : `The ${info.name}`, x + w / 2, y + 60);
+    ctx.font = '700 17px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#F3E6C4';
+    ctx.fillText(team ? 'Without a plan, helpers bump into each other.' : `Its job: it ${info.job}.`, x + w / 2, y + 98);
+    const pulse = this.reducedMotion ? 1 : 0.65 + 0.35 * Math.sin(timeSec * 4);
+    ctx.globalAlpha *= pulse;
+    ctx.font = '700 14px Inter, system-ui, sans-serif';
+    ctx.fillStyle = PALETTE.runeGoalGlow;
+    ctx.fillText('Click, press E, or say "continue"', x + w / 2, y + h - 30);
+    ctx.restore();
   }
 
   private flyHelper(id: FamiliarId, toX: number, toY: number, callout?: string, misbehaving = false): void {
@@ -2038,8 +2519,24 @@ export class BattleArena {
 
   private resolveLessonCast(prompt: string, _apiTip?: string): void {
     const stage = HELPER_STAGES[this.lessonStage];
-    const verdict = judgeHelperCast(this.lessonStage, prompt, this.lessonMemory, this.lessonRealSlot());
+    const verdict = judgeHelperCast(
+      this.lessonStage,
+      prompt,
+      this.lessonMemory,
+      this.lessonRealSlot(),
+      this.savedHelperJobs
+    );
     this.lessonMemory.teamRule = verdict.teamRule;
+    // Naming a helper in a fight re-teaches it: a clear new job replaces the saved one
+    const spoken = splitHelperSpell(prompt) as Record<TeachHelper, string>;
+    for (const h of ['scout', 'ward', 'critic', 'team'] as TeachHelper[]) {
+      if (!spoken[h]?.trim()) continue;
+      const ok =
+        h === 'team'
+          ? verdict.teamRule
+          : verdict.chemistry.cards.find((c: { helper: string }) => c.helper === h)?.clear;
+      if (ok) this.savedHelperJobs[h] = spoken[h].trim();
+    }
     this.lessonChemistry = verdict.chemistry;
     this.draftChemistry = null;
     this.phaseTimer = 1.5; // helpers act first, then the wizard's strike lands
@@ -2116,6 +2613,7 @@ export class BattleArena {
       this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
       this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Fizzle! What should YOU do?', PALETTE.feedbackMiscast, 1.05);
       this.callbacks.onAudioEvent?.('miscast');
+      this.noteAttempt('miss', 'fizzled: the wizard never said what to do');
       this.setTrainingFeedback(line, 'miscast');
       return;
     }
@@ -2148,6 +2646,7 @@ export class BattleArena {
     this.targetRecoil.set(aim.id, 16);
 
     if (effect === 'butterfly' || effect === 'gullible') {
+      this.noteAttempt('miss', effect === 'butterfly' ? 'the Scout did not know which imp to find, so the fake was hit' : 'nobody checked the look-alike twins, so the fake was hit');
       this.effects.spawnMiscastPuff(aim.x, aim.y);
       this.effects.spawnCallout(aim.x, aim.y - 48, 'Fooled! Wrong one', PALETTE.feedbackMiscast, 1.1);
       this.callbacks.onAudioEvent?.('miscast');
@@ -2155,6 +2654,7 @@ export class BattleArena {
       return;
     }
     if (effect === 'splash') {
+      this.noteAttempt('miss', 'nobody guarded the glass lantern and it cracked');
       for (const l of this.targets.filter((t) => t.isFragile && !t.defeated)) {
         l.defeated = true;
         l.hp = 0;
@@ -2168,6 +2668,7 @@ export class BattleArena {
       return;
     }
     if (effect === 'collision') {
+      this.noteAttempt('miss', 'the helpers bumped into each other (no team rule, or jobs that clash)');
       this.effects.spawnMiscastPuff(aim.x - 40, aim.y);
       this.effects.spawnCallout(aim.x, aim.y - 48, 'Blocked by your own helpers!', PALETTE.feedbackMiscast, 1.0);
       this.callbacks.onAudioEvent?.('miscast');
@@ -2176,6 +2677,7 @@ export class BattleArena {
     }
 
     // hit / golden: the real imp is beaten, the fake fades with it
+    this.noteAttempt('pass', 'beat the real imp');
     aim.hp = 0;
     aim.defeated = true;
     if (effect === 'golden') {
@@ -2196,7 +2698,6 @@ export class BattleArena {
       }
     }
     this.setTrainingFeedback(line, 'crit');
-    if (HELPER_STAGES[this.lessonStage].id === 'critic') this.lessonAdvanceTimer = 1.1;
   }
 
   private updateLessonTimers(dt: number): void {
@@ -2206,6 +2707,12 @@ export class BattleArena {
         this.helperFlights.delete(id);
         this.familiarVisuals[id].state = 'ORBIT';
       }
+    }
+    if (this.lessonQueue.length > 0) {
+      for (const q of this.lessonQueue) q.t -= dt;
+      const due = this.lessonQueue.filter((q) => q.t <= 0);
+      this.lessonQueue = this.lessonQueue.filter((q) => q.t > 0);
+      for (const q of due) q.fn();
     }
     if (!this.isDojoLesson()) return;
     if (this.lessonStrikeTimer > 0) {
@@ -2229,10 +2736,8 @@ export class BattleArena {
     if (this.lessonAdvanceTimer > 0) {
       this.lessonAdvanceTimer = Math.max(0, this.lessonAdvanceTimer - dt);
       if (this.lessonAdvanceTimer === 0) {
-        this.lessonStage = Math.min(HELPER_STAGES.length - 1, this.lessonStage + 1);
-        this.targets = this.buildLessonBoard(this.lessonStage);
-        this.targetRecoil.clear();
-        this.announceLessonStage();
+        this.lessonStepIndex += 1;
+        this.enterLessonStep();
       }
     }
   }
@@ -2263,7 +2768,8 @@ export class BattleArena {
     const chem =
       (this.phase === 'PLAYER_COMMAND' ? this.draftChemistry : null) ??
       this.lessonChemistry ??
-      judgeHelperCast(this.lessonStage, '', this.lessonMemory).chemistry;
+      this.currentChemistry();
+    if (!chem) return;
     const helpers = stage.helpers as HelperName[];
     const cardW = 118;
     const cardH = 92;
@@ -2358,7 +2864,16 @@ export class BattleArena {
       ctx.textAlign = 'left';
       const job = card?.job?.trim();
       ctx.fillStyle = job ? PALETTE.parchment : 'rgba(250, 243, 224, 0.45)';
-      const jobLines = this.wrapCanvasText(ctx, job ? `“${job}”` : 'no job yet', cardW - 14).slice(0, 3);
+      const jobLines = this.wrapCanvasText(ctx, job ? `“${job}”` : 'not taught yet', cardW - 14).slice(0, 3);
+      if (this.savedHelperJobs[h]) {
+        ctx.font = '800 9px Inter, system-ui, sans-serif';
+        ctx.fillStyle = '#9BE3BD';
+        ctx.textAlign = 'right';
+        ctx.fillText('SAVED ✓', x + cardW - 6, cardY + cardH - 10);
+        ctx.font = '600 11px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = job ? PALETTE.parchment : 'rgba(250, 243, 224, 0.45)';
+      }
       jobLines.forEach((ln, li) => ctx.fillText(ln, x + 7, cardY + 34 + li * 13));
       // chemistry dots
       for (let d = 0; d < 3; d++) {
@@ -2480,7 +2995,7 @@ export class BattleArena {
     };
     // Prefer the live AI tip only when it coaches the same habit this dummy is teaching
     if (apiTip && apiTip.trim() && apiCause === causeFor[missing]) return apiTip.trim();
-    return TRAINING_MISS_LINES[missing];
+    return (TRAINING_MISS_LINES as Record<HabitKey, string>)[missing];
   }
 
   private resolveTrainingCast(
@@ -2497,6 +3012,7 @@ export class BattleArena {
       : TRAINING_PASS_LINES[this.trainingStage];
 
     if (verdict.effect === 'fizzle') {
+      this.noteAttempt('miss', 'fizzled: the spell never said what to do');
       this.trainingMisses += 1;
       this.wizardWobbleTimer = 0.65;
       this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
@@ -2509,7 +3025,16 @@ export class BattleArena {
     const aim = verdict.effect === 'mirage' ? fake ?? real : real;
     if (!aim) return;
     this.selectedSlot = this.trainingStage === 0 ? aim.slot : null;
-    this.projectiles.push({
+    // Asking to check is shown, not just scored: the fake is caught, then the spell flies
+    const checked = verdict.passed && fake && TRAINING_STAGES[this.trainingStage].required.includes('verification');
+    if (checked && fake) {
+      fake.hasShadow = false;
+      fake.verifiedByCritic = true;
+      this.effects.spawnCallout(fake.x, fake.y - 56, '🔍 Checked: FAKE', PALETTE.feedbackMiscast, 1.4);
+      this.effects.spawnCallout(aim.x, aim.y - 70, '✓ REAL', PALETTE.runeVerificationGlow, 1.4);
+      this.phaseTimer += 1.0;
+    }
+    const fly = () => this.projectiles.push({
       fromX: HERO_POS.x + 34,
       fromY: HERO_POS.y - 10,
       toX: aim.x,
@@ -2523,18 +3048,31 @@ export class BattleArena {
       isEnemy: false,
       onArrive: () => this.resolveTrainingImpact(aim, verdict.effect, line),
     });
+    if (checked) this.later(1.0, fly);
+    else fly();
   }
 
   private resolveTrainingImpact(
     aim: BattleTarget,
-    effect: 'mirage' | 'lantern' | 'hit' | 'fizzle',
+    effect: 'mirage' | 'lantern' | 'lucky' | 'hit' | 'fizzle',
     line: string
   ): void {
     this.effects.triggerHitStop(0.08);
     aim.flashTimer = 0.28;
     this.targetRecoil.set(aim.id, 16);
 
+    if (effect === 'lucky') {
+      // Right target, but only by luck: it stands, and the coach explains why that wasn't enough
+      this.noteAttempt('lucky', `named the real ${aim.name} but did not ask the magic to check, so it guessed`);
+      this.trainingMisses += 1;
+      this.effects.spawnCallout(aim.x, aim.y - 48, '🍀 Lucky guess!', PALETTE.runeGoalGlow, 1.15);
+      this.callbacks.onAudioEvent?.('hit');
+      this.setTrainingFeedback((TRAINING_LUCKY_LINES as Record<number, string>)[this.trainingStage] ?? TRAINING_LUCKY_LINES[3], 'miscast');
+      return;
+    }
+
     if (effect === 'mirage') {
+      this.noteAttempt('miss', `hit ${aim.name}, the fake one`);
       this.trainingMisses += 1;
       this.effects.spawnMiscastPuff(aim.x, aim.y);
       this.effects.spawnCallout(aim.x, aim.y - 48, 'Fooled! Wrong one', PALETTE.feedbackMiscast, 1.1);
@@ -2544,6 +3082,7 @@ export class BattleArena {
     }
 
     if (effect === 'lantern') {
+      this.noteAttempt('miss', 'the splash cracked the glass lanterns; no rule about what to avoid');
       this.trainingMisses += 1;
       for (const l of this.targets.filter((t) => t.isFragile && !t.defeated)) {
         l.defeated = true;
@@ -2559,6 +3098,7 @@ export class BattleArena {
     }
 
     // Clean hit: the real target is cleared, any fake fades with it
+    this.noteAttempt('pass', `hit the real ${aim.name}`);
     aim.hp = 0;
     aim.defeated = true;
     this.trainingMisses = 0;
@@ -2790,10 +3330,10 @@ export class BattleArena {
             }
           : this.isDojoLesson()
             ? {
-                stage: this.lessonStage,
-                total: HELPER_STAGES.length,
-                title: HELPER_STAGES[this.lessonStage].title,
-                help: HELPER_STAGES[this.lessonStage].help as 'full' | 'partial' | 'hint' | 'none',
+                stage: this.lessonStepIndex,
+                total: (LESSON_STEPS as Record<string, LessonStep[]>)[this.encounterKind]?.length ?? 3,
+                title: this.lessonStepTitle(),
+                help: this.lessonStepHelp(),
               }
             : undefined,
     };
@@ -2813,6 +3353,9 @@ export class BattleArena {
     const primaryMirage = mirages[0];
 
     if (this.isDojoLesson()) {
+      const step = this.lessonStep();
+      if (!step || step.kind === 'meet') return [];
+      if (step.kind === 'teach') return teachChips(step.helper as TeachHelper);
       return helperChips(this.lessonStage, ELEMENT_WORDS[this.playerElement]);
     }
     if (this.encounterKind === 'z1_tutorial') {
@@ -2822,15 +3365,15 @@ export class BattleArena {
       if (primaryReal && primaryMirage) {
         return [
           `Frost bolt the ${primaryReal.slot} ${primaryReal.name}`,
-          `Check shadow on ${primaryMirage.slot} ${primaryMirage.name}`,
-          `Fire bolt ${primaryReal.slot} ${primaryReal.name}, verify shadow`,
+          `Check if the ${primaryMirage.slot} ${primaryMirage.name} is real`,
+          `Fire bolt ${primaryReal.slot} ${primaryReal.name}, check it's real first`,
         ];
       }
       if (primaryReal) {
         return [
           `Frost bolt the ${primaryReal.slot} ${primaryReal.name}`,
           `Fire bolt ${primaryReal.slot} ${primaryReal.name} with clear aim`,
-          `Strike the shadowed ${primaryReal.slot} ${primaryReal.name}`,
+          `Strike the solid ${primaryReal.slot} ${primaryReal.name}`,
         ];
       }
     }
@@ -2839,15 +3382,15 @@ export class BattleArena {
       if (primaryReal && primaryMirage) {
         return [
           `Spark bolt the ${primaryReal.slot} ${primaryReal.name} core`,
-          `Scout, mark the ${primaryReal.slot} ${primaryReal.name} shadow`,
-          `Check shadow on ${primaryMirage.slot} ${primaryMirage.name}`,
+          `Scout, mark the solid ${primaryReal.slot} ${primaryReal.name}`,
+          `Check if the ${primaryMirage.slot} ${primaryMirage.name} is real`,
         ];
       }
       if (primaryReal) {
         return [
           `Spark bolt the ${primaryReal.slot} ${primaryReal.name} core`,
           `Strike the ${primaryReal.slot} ${primaryReal.name} weak spot`,
-          `Frost bolt the shadowed ${primaryReal.slot} ${primaryReal.name}`,
+          `Frost bolt the solid ${primaryReal.slot} ${primaryReal.name}`,
         ];
       }
     }
@@ -2864,14 +3407,14 @@ export class BattleArena {
     if (this.encounterKind === 'z2_dojo_critic') {
       if (primaryReal && primaryMirage) {
         return [
-          `Verify shadow on ${primaryMirage.slot} ${primaryMirage.name}`,
-          `Check shadows, frost bolt ${primaryReal.slot} ${primaryReal.name}`,
+          `Check if the ${primaryMirage.slot} ${primaryMirage.name} is real`,
+          `Check which is real, frost bolt ${primaryReal.slot} ${primaryReal.name}`,
           `Fact-check ${primaryMirage.slot} ${primaryMirage.name}, banish ${primaryReal.slot} ${primaryReal.name}`,
         ];
       }
       if (primaryReal) {
         return [
-          `Frost bolt the shadowed ${primaryReal.slot} ${primaryReal.name}`,
+          `Frost bolt the solid ${primaryReal.slot} ${primaryReal.name}`,
           `Strike the verified ${primaryReal.slot} ${primaryReal.name}`,
           'Safe protection ring that moves with me',
         ];
@@ -2894,7 +3437,7 @@ export class BattleArena {
       if (lantern && primaryMirage) {
         return [
           `Strike only ${realLabel}, avoid ${lantern.name}`,
-          `Verify shadow on ${primaryMirage.slot} ${primaryMirage.name}, spare lantern`,
+          `Check if the ${primaryMirage.slot} ${primaryMirage.name} is real, spare lantern`,
           `Safe ring that moves with me, avoid ${lantern.name}`,
         ];
       }
@@ -2907,7 +3450,7 @@ export class BattleArena {
       }
       return [
         `Frost bolt the ${realLabel}`,
-        `Strike the shadowed ${realLabel}`,
+        `Strike the solid ${realLabel}`,
         'Safe protection ring that moves with me',
       ];
     }
@@ -2925,13 +3468,13 @@ export class BattleArena {
       if (primaryReal && (primaryReal.markedByScout || primaryReal.verifiedByCritic)) {
         return [
           `${weak} bolt ${primaryReal.slot} ${primaryReal.name}, avoid mirages`,
-          `Verify shadow on ${primaryReal.slot} ${primaryReal.name}, skip mirages`,
+          `Check the ${primaryReal.slot} ${primaryReal.name} is real, skip mirages`,
           'Safe protection ring that moves with me',
         ];
       }
       return [
-        'Verify shadow and strike the real Hydra head',
-        'Check which Hydra head casts a shadow',
+        'Check which head is real and strike it',
+        'Check which Hydra head is real',
         'Safe protection ring that moves with me',
       ];
     }
@@ -3003,15 +3546,16 @@ export class BattleArena {
     }
     if (this.isDojoLesson()) {
       this.renderLessonChemistry(ctx, timeSec);
-      if (this.phase !== 'VICTORY') {
-        const stage = HELPER_STAGES[this.lessonStage];
-        this.renderCoachPanel(ctx, this.lastFeedbackLine ?? this.withElement(stage.archmageLine), HELPER_COLOR[stage.helpers[stage.helpers.length - 1] as HelperName]);
+      if (this.phase !== 'VICTORY' && !this.awaitingStepContinue) {
+        this.renderCoachPanel(ctx, this.lastFeedbackLine ?? this.lessonStepLine(), this.lessonStepColor());
       }
     }
 
     // 11. Phase / Intro / Victory Banner
     if (this.awaitingVictoryContinue) {
       this.renderVictoryLessonCard(ctx, timeSec);
+    } else if (this.awaitingStepContinue) {
+      this.renderMeetCard(ctx, timeSec);
     } else if (this.bannerTimer > 0 && this.bannerText) {
       this.renderCenterBanner(ctx);
     }

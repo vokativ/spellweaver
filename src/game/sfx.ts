@@ -979,6 +979,15 @@ export class SoundEffects {
     this.fetchDynamicTts(clean, cacheKey, seq);
   }
 
+  /** True while a voice line is loading or playing (pre-recorded, Gemini TTS, or Web Speech). */
+  isVoiceBusy(): boolean {
+    if (this.muted || !this.voiceCoachEnabled) return false;
+    if (this.activeTtsAbort || this.pendingAutoplayVoice) return true;
+    const a = this.activeTtsAudio;
+    if (a && !a.paused && !a.ended) return true;
+    return typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.speaking;
+  }
+
   cancelVoiceCoach(): void {
     this.voiceRequestSeq += 1;
     this.pendingAutoplayVoice = null;

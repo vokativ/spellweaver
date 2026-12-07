@@ -176,10 +176,10 @@ Everything is optional. All settings are listed with explanations in [`.env.exam
 | :--- | :--- | :--- |
 | `GEMINI_API_KEY` | *(empty → Simulator Mode)* | Server-side Gemini key |
 | `PORT` / `HOST` | dev `3001` / `127.0.0.1`, prod `8080` / `0.0.0.0` | Where the server listens |
-| `SERVER_KEY_ROUTES` | all | Which routes may spend the server key (`cast,familiar-eval,zone-coach,tts,avatar` or `none`) |
+| `SERVER_KEY_ROUTES` | all | Which routes may spend the server key (`cast,familiar-eval,zone-coach,stuck-coach,tts,avatar` or `none`) |
 | `RATE_LIMIT_PER_MINUTE` / `AVATAR_RATE_LIMIT_PER_HOUR` | `120` / `10` | Per-IP limits (`0` disables) |
 | `TRUST_PROXY` | off | Set `1` behind Cloud Run/nginx so limits see real client IPs |
-| `GEMINI_DECISIONS_MODEL`, `GEMINI_TIP_MODEL`, `GEMINI_COACH_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_AVATAR_MODEL` | see `.env.example` | Swap models without code changes |
+| `GEMINI_DECISIONS_MODEL`, `GEMINI_TIP_MODEL`, `GEMINI_COACH_MODEL`, `GEMINI_STUCK_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_AVATAR_MODEL` | see `.env.example` | Swap models without code changes |
 
 ---
 
