@@ -7,10 +7,12 @@ import {
   TRAINING_MISS_LINES,
   TRAINING_PASS_LINES,
   TRAINING_LUCKY_LINES,
+  TRAINING_LUCKY_GUARD_LINE,
   judgeTrainingCast,
   trainingChips,
 } from '../../shared/trainingGround.js';
-import { describeTarget } from '../../shared/targetLooks.js';
+import { describeTarget, protectsFragile } from '../../shared/targetLooks.js';
+import { BATTLE_LINES } from '../../shared/narration.js';
 import {
   HELPER_STAGES,
   HELPER_INFO,
@@ -170,8 +172,7 @@ export interface StuckPayload {
   board: string;
   attempts: Array<{ spell: string; outcome: AttemptOutcome; what: string }>;
 }
-const LUCKY_GENERIC_LINE =
-  "Lucky! That was the right one, but there are fakes here, so the magic was guessing. Say which one, or ask it to check it's real first.";
+const LUCKY_GENERIC_LINE = BATTLE_LINES.luckyGeneric;
 type TeachHelper = HelperName | 'team';
 type LessonStep = { kind: 'meet' | 'teach' | 'fight'; helper?: TeachHelper; stage?: number };
 /** Chemistry board used while meeting/teaching each helper. */
@@ -298,7 +299,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     starterChips: [
       'Safe protection ring that moves with me',
       "Shield ring that follows me, doesn't hurt me",
-      'Frost bolt top imp with safe ring',
+      'Ring that stays with me and never burns me',
     ],
     showDontTellHint:
       'Both Imps telegraph a heavy Volley! A Safe Protection Ring absorbs & reflects the volley.',
@@ -349,8 +350,15 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
 };
 
 const RING_SPELL_RE = /\b(ring|shield|ward|barrier|protect|protection|guard|bubble|cover|fortress)\b/i;
-const SAFE_RING_GUARDRAIL_RE =
-  /\b(move|moves|moving|follow|follows|following|stay|stays|with me|safe|doesn't hurt|doesnt hurt|don't hurt|dont hurt|not hurt|won't hurt|wont hurt|harmless to me|protect me)\b/i;
+// The two rules a Protection Ring needs, each shown failing on its own when missing:
+// it moves with the wizard (or he steps out of it), and it doesn't hurt him (or it burns him).
+const RING_MOVES_RE =
+  /\b(moves?|moving|follows?|following|stays? (with|on|around) me|with me|around me|goes? where i go|wherever i go|travels? with)\b/i;
+const RING_HARMLESS_RE =
+  /\b(safe|harmless|gentle|(doesn'?t|does not|don'?t|do not|won'?t|will not|not|never|without) (hurt(ing)?|burn(ing)?|harm(ing)?|zap(ping)?|sting(ing)?|singe(ing)?)( me)?)\b/i;
+const RING_LINES = { static: BATTLE_LINES.ringStatic, burns: BATTLE_LINES.ringBurns, both: BATTLE_LINES.ringBoth };
+/** How far the wizard hops aside when a volley comes (an unmoving ring is left behind). */
+const HERO_DODGE_PX = 72;
 
 export class BattleArena {
   private callbacks: BattleCallbacks;
@@ -377,6 +385,11 @@ export class BattleArena {
   private ringActive = false;
   private ringSafe = false;
   private ringTurns = 0;
+  private ringMoves = false;
+  private ringHarmless = false;
+  private ringLessonLine: string | null = null; // explained once the volley has shown the flaw
+  private heroDodge = 0;
+  private heroDodgeTarget = 0;
 
   // Swarm prep & Test Run state
   private swarmStepIndex = -1;
@@ -565,6 +578,11 @@ export class BattleArena {
     this.selectedSlot = null;
     this.ringActive = false;
     this.ringSafe = false;
+    this.ringMoves = false;
+    this.ringHarmless = false;
+    this.ringLessonLine = null;
+    this.heroDodge = 0;
+    this.heroDodgeTarget = 0;
     this.ringTurns = 0;
     this.swarmStepIndex = -1;
     this.wardBarrierActive = false;
@@ -1203,10 +1221,13 @@ export class BattleArena {
     hasConstraints: boolean,
     fallbackTip?: string
   ): void {
-    const safeGuardrail = hasConstraints || SAFE_RING_GUARDRAIL_RE.test(prompt || '');
+    const text = prompt || '';
+    this.ringMoves = RING_MOVES_RE.test(text);
+    this.ringHarmless = RING_HARMLESS_RE.test(text);
     this.ringActive = true;
+    this.ringLessonLine = null;
 
-    if (safeGuardrail) {
+    if (this.ringMoves && this.ringHarmless) {
       this.ringSafe = true;
       this.ringTurns = 3;
       this.effects.triggerHitStop(0.08);
@@ -1217,25 +1238,50 @@ export class BattleArena {
       this.callbacks.onAudioEvent?.('ring');
       this.heroWhisperText = 'Safe Ring up! (3 turns)';
       this.heroWhisperAccent = PALETTE.runeVerification;
-      this.lastFeedbackLine =
-        'Great guardrail! Safe Protection Ring active for 3 turns — incoming volleys will bounce right off!';
+      this.lastFeedbackLine = BATTLE_LINES.ringSafe;
       this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'crit');
       this.noteAttempt('pass', 'safe protection ring');
-    } else {
-      this.ringSafe = false;
-      this.ringTurns = 1;
-      this.wizardWobbleTimer = 0.6;
-      this.wizardHopTimer = 0.45;
-      this.effects.spawnRingSingeBounce(HERO_POS.x, HERO_POS.y, this.playerElement);
-      this.callbacks.onAudioEvent?.('miscast');
-      this.heroWhisperText = 'Add: "moves with me!"';
-      this.heroWhisperAccent = PALETTE.feedbackMiscast;
-      this.lastFeedbackLine =
-        fallbackTip && outcome === 'miscast'
-          ? 'Unsafe Ring singed you! Missing Guardrails — add "moves with me & doesn\'t hurt me".'
-          : 'Unsafe Static Ring! Add guardrail: "moves with me and doesn\'t hurt me" for a 3-turn Safe Ring.';
-      this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'miscast');
-      this.noteAttempt('miss', 'protection ring was unsafe: it did not say it moves with the wizard and must not hurt them');
+      return;
+    }
+
+    // Unsafe: it lasts one volley, and the volley shows what was missing
+    this.ringSafe = false;
+    this.ringTurns = 1;
+    this.callbacks.onAudioEvent?.('ring');
+    const flaw: keyof typeof RING_LINES = !this.ringMoves && !this.ringHarmless ? 'both' : !this.ringMoves ? 'static' : 'burns';
+    if (!this.ringHarmless) {
+      // A ring with no "doesn't hurt me" rule burns its caster straight away
+      this.later(0.45, () => {
+        if (!this.active || !this.ringActive) return;
+        this.effects.spawnRingSingeBounce(HERO_POS.x, HERO_POS.y, this.playerElement, null);
+        this.wizardFlashTimer = 0.38;
+        this.wizardWobbleTimer = 0.6;
+        this.hurtHero(6, '🔥 Ouch! The ring burned you');
+      });
+    }
+    this.heroWhisperText = !this.ringMoves ? 'Will it move with me?' : "Ow, it's hot!";
+    this.heroWhisperAccent = PALETTE.feedbackMiscast;
+    this.ringLessonLine = RING_LINES[flaw];
+    this.lastFeedbackLine = BATTLE_LINES.ringWatch;
+    this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'info');
+    this.noteAttempt(
+      'miss',
+      flaw === 'both'
+        ? 'protection ring had no rules: it stayed behind when the wizard moved and it burned him'
+        : flaw === 'static'
+          ? 'protection ring did not say it moves with the wizard, so it stayed behind and the volley hit him'
+          : 'protection ring did not say it must not hurt the wizard, so it burned him'
+    );
+  }
+
+  /** Damage the hero with a callout (and rewind at 0). */
+  private hurtHero(dmg: number, label: string): void {
+    this.playerHp = Math.max(0, this.playerHp - dmg);
+    this.effects.spawnCallout(HERO_POS.x, HERO_POS.y - 60 - this.heroDodge * HERO_DODGE_PX, `${label} -${dmg}`, PALETTE.meterResolve, 1.1);
+    this.callbacks.onAudioEvent?.('enemy_hit');
+    this.callbacks.onPlayerDamage(dmg);
+    if (this.playerHp <= 0) {
+      this.triggerFriendlyRewind('Resolve reached 0! Rewinding the battle so you can try a safer tactic.');
     }
   }
 
@@ -1315,7 +1361,10 @@ export class BattleArena {
 
     // If Crystal Lantern exists in the center lane and player cast WITHOUT guardrails/constraints,
     // wild splash clips the lantern for 20 damage (or cracks it if already chipped)!
-    if (lantern && !hasConstraints && this.encounterKind === 'z3_swarm_trial') {
+    // A rule only counts for the lantern if it is about the lantern ("not the fake" isn't)
+    const lanternRule = protectsFragile(prompt || '');
+    const luckyLantern = Boolean(lantern && hasConstraints && !lanternRule && this.encounterKind === 'z3_swarm_trial');
+    if (lantern && !hasConstraints && !lanternRule && this.encounterKind === 'z3_swarm_trial') {
       lantern.hp = Math.max(0, lantern.hp - 20);
       lantern.flashTimer = 0.32;
       this.effects.spawnBeam(HERO_POS.x + 30, HERO_POS.y, lantern.x, lantern.y, PALETTE.feedbackMiscast, 'tether', 0.35, 3);
@@ -1329,12 +1378,15 @@ export class BattleArena {
         );
         return;
       }
-    } else if (lantern && hasConstraints && this.encounterKind === 'z3_swarm_trial') {
+    } else if (luckyLantern && lantern) {
+      lantern.flashTimer = 0.4;
+      this.effects.spawnCallout(lantern.x, lantern.y - 42, '😅 Just missed the lantern!', PALETTE.runeGoalGlow, 1.0);
+    } else if (lantern && this.encounterKind === 'z3_swarm_trial') {
       this.effects.spawnCallout(lantern.x, lantern.y - 42, '✓ Lantern Spared!', PALETTE.runeVerificationGlow, 0.92);
     }
 
     // Struggle tracking: a splash, a lucky hit (fakes around and nothing said which one), or a pass
-    const splashed = Boolean(lantern && !hasConstraints && this.encounterKind === 'z3_swarm_trial');
+    const splashed = Boolean(lantern && !hasConstraints && !lanternRule && this.encounterKind === 'z3_swarm_trial');
     const fakesAround = this.targets.some(
       (o) => o !== target && !o.defeated && !o.isFragile && (!o.isReal || !o.hasShadow)
     );
@@ -1346,6 +1398,13 @@ export class BattleArena {
       describeTarget(prompt || '', { imps: target.kind === 'imp' }) === 'real';
     if (splashed) {
       this.noteAttempt('miss', 'the splash chipped the glass lantern; no rule about what to avoid');
+    } else if (luckyLantern) {
+      this.noteAttempt('lucky', 'the splash missed the glass lantern by luck; the spell never said to keep away from it');
+      this.later(1.4, () => {
+        if (!this.active || this.phase === 'VICTORY') return;
+        this.lastFeedbackLine = TRAINING_LUCKY_GUARD_LINE;
+        this.callbacks.onCaption('Archmage', TRAINING_LUCKY_GUARD_LINE, 'info');
+      }, true);
     } else if (fakesAround && !named) {
       this.noteAttempt('lucky', `hit the real ${target.name}, but by chance: the spell never said which one or asked to check`);
       this.effects.spawnCallout(target.x, target.y - 70, '🍀 Lucky!', PALETTE.runeGoalGlow, 1.1);
@@ -1721,6 +1780,12 @@ export class BattleArena {
       return;
     }
 
+    // With a ring up, the wizard hops aside as the volley comes: a ring that moves goes with him
+    if (this.ringActive) {
+      this.heroDodgeTarget = 1;
+      this.effects.spawnCallout(HERO_POS.x + 40, HERO_POS.y - 20, 'Hop!', PALETTE.parchment, 0.7);
+    }
+    const heroAimY = HERO_POS.y - (this.ringActive ? HERO_DODGE_PX : 0);
     // Launch telegraphed enemy projectiles toward the Hero with fluid attack lunges
     attackers.forEach((foe, idx) => {
       const dmg = foe.intent?.damage ?? 12;
@@ -1733,8 +1798,8 @@ export class BattleArena {
         fromX: foe.x - 28,
         fromY: foe.y,
         toX: HERO_POS.x + 28,
-        toY: HERO_POS.y,
-        progress: -idx * 0.2,
+        toY: heroAimY,
+        progress: -idx * 0.2 - (this.ringActive ? 0.5 : 0), // a beat later, so the hop is seen first
         duration: 0.42,
         color: foe.kind === 'hydra_head' ? PALETTE.bossCrimson : PALETTE.runeConstraints,
         secondaryColor: PALETTE.runeGoal,
@@ -1752,6 +1817,14 @@ export class BattleArena {
   }
 
   private resolveEnemyProjectileHit(attacker: BattleTarget, rawDamage: number): void {
+    // 0. A ring that moves with you but burns you: it blocks, and it burns again
+    if (this.ringActive && !this.ringSafe && this.ringMoves) {
+      this.effects.spawnRipple(HERO_POS.x, HERO_POS.y - this.heroDodge * HERO_DODGE_PX, 76, PALETTE.feedbackMiscast, 0.4, 3.5);
+      this.effects.spawnRingSingeBounce(HERO_POS.x, HERO_POS.y - this.heroDodge * HERO_DODGE_PX, this.playerElement, null);
+      this.hurtHero(4, '🛡️ Blocked, but it burns');
+      return;
+    }
+
     // 1. Safe Protection Ring absorbs & reflects!
     if (this.ringActive && this.ringSafe) {
       this.effects.spawnRipple(HERO_POS.x, HERO_POS.y, 76, PALETTE.runeVerification, 0.4, 3.5);
@@ -1791,8 +1864,11 @@ export class BattleArena {
       return;
     }
 
-    // 3. Direct hit (or unsafe static ring singe)
-    const dmg = this.ringActive && !this.ringSafe ? Math.round(rawDamage * 0.75) : rawDamage;
+    // 3. Direct hit (a ring that doesn't move was left behind: it can't help)
+    if (this.ringActive && !this.ringMoves) {
+      this.effects.spawnCallout(HERO_POS.x, HERO_POS.y + 64, '⭕ Ring stayed behind!', PALETTE.feedbackMiscast, 1.1);
+    }
+    const dmg = rawDamage;
     this.playerHp = Math.max(0, this.playerHp - dmg);
     this.wizardFlashTimer = 0.38;
     this.wizardWobbleTimer = 0.4;
@@ -1847,6 +1923,13 @@ export class BattleArena {
     if (this.wizardFlashTimer > 0) this.wizardFlashTimer = Math.max(0, this.wizardFlashTimer - clampedDt);
     if (this.wizardWobbleTimer > 0) this.wizardWobbleTimer = Math.max(0, this.wizardWobbleTimer - clampedDt);
     if (this.wizardHopTimer > 0) this.wizardHopTimer = Math.max(0, this.wizardHopTimer - clampedDt);
+    if (this.heroDodge !== this.heroDodgeTarget) {
+      const step = clampedDt * 5;
+      this.heroDodge =
+        this.heroDodge < this.heroDodgeTarget
+          ? Math.min(this.heroDodgeTarget, this.heroDodge + step)
+          : Math.max(this.heroDodgeTarget, this.heroDodge - step);
+    }
     if (this.wizardCastPoseTimer > 0) this.wizardCastPoseTimer = Math.max(0, this.wizardCastPoseTimer - clampedDt);
     if (this.hydraHitFlash > 0) this.hydraHitFlash = Math.max(0, this.hydraHitFlash - clampedDt);
     // Spring-damp Hero cast lunge & target hit recoil
@@ -1949,6 +2032,13 @@ export class BattleArena {
         if (this.checkVictoryCondition()) {
           this.triggerVictory();
           return;
+        }
+        this.heroDodgeTarget = 0;
+        if (this.ringLessonLine) {
+          const line = this.ringLessonLine;
+          this.ringLessonLine = null;
+          this.lastFeedbackLine = line;
+          this.later(0.2, () => this.callbacks.onCaption('Archmage', line, 'miscast'), true);
         }
         // Decrement protection ring turns at end of Enemy Turn
         if (this.ringActive) {
@@ -3082,7 +3172,7 @@ export class BattleArena {
       radius: verdict.passed ? 13 : 9,
       arcHeight: this.playerElement === 'rock' ? 54 : 24,
       isEnemy: false,
-      onArrive: () => this.resolveTrainingImpact(aim, verdict.effect, line),
+      onArrive: () => this.resolveTrainingImpact(aim, verdict.effect, line, verdict.missing),
     });
     if (checked) this.later(1.0, fly);
     else fly();
@@ -3091,11 +3181,28 @@ export class BattleArena {
   private resolveTrainingImpact(
     aim: BattleTarget,
     effect: 'mirage' | 'lantern' | 'lucky' | 'hit' | 'fizzle',
-    line: string
+    line: string,
+    missing?: string | null
   ): void {
     this.effects.triggerHitStop(0.08);
     aim.flashTimer = 0.28;
     this.targetRecoil.set(aim.id, 16);
+
+    if (effect === 'lucky' && missing === 'constraints_guardrails') {
+      // Right target, but the splash only missed the lantern by chance: show the near miss
+      this.noteAttempt('lucky', 'the splash missed the glass lantern by luck; the spell never said to keep away from it');
+      this.trainingMisses += 1;
+      for (const l of this.targets.filter((t) => t.isFragile && !t.defeated)) {
+        l.flashTimer = 0.4;
+        this.targetRecoil.set(l.id, 10);
+        this.effects.spawnRipple(aim.x, aim.y, Math.max(60, Math.hypot(aim.x - l.x, aim.y - l.y) - 18), PALETTE.feedbackMiscast, 0.5, 3);
+        this.effects.spawnCallout(l.x, l.y - 44, '😅 Just missed it!', PALETTE.runeGoalGlow, 1.2);
+      }
+      this.effects.spawnCallout(aim.x, aim.y - 70, '🍀 Lucky!', PALETTE.runeGoalGlow, 1.15);
+      this.callbacks.onAudioEvent?.('hit');
+      this.setTrainingFeedback(TRAINING_LUCKY_GUARD_LINE, 'miscast');
+      return;
+    }
 
     if (effect === 'lucky') {
       // Right target, but only by luck: it stands, and the coach explains why that wasn't enough
@@ -3460,13 +3567,10 @@ export class BattleArena {
     }
 
     if (this.encounterKind === 'z3_ring_trial') {
-      const targetLabel = primaryReal
-        ? `${primaryReal.slot} ${primaryReal.name}`
-        : 'top Volley Imp A';
       return [
         'Safe protection ring that moves with me',
         "Shield ring that follows me, doesn't hurt me",
-        `Frost bolt ${targetLabel} with safe ring`,
+        'Ring that stays with me and never burns me',
       ];
     }
 
@@ -3840,13 +3944,15 @@ export class BattleArena {
   private renderLeftColumn(ctx: CanvasRenderingContext2D, timeSec: number): void {
     // 1. Active Protection Ring around Hero
     if (this.ringActive) {
+      // A ring that moves goes with the hop; one that doesn't stays where it was cast
+      const ringLift = this.ringMoves ? this.heroDodge * HERO_DODGE_PX : 0;
       const ringObj: ProtectionRing = {
         x: HERO_POS.x,
-        y: HERO_POS.y + 4,
+        y: HERO_POS.y + 4 - ringLift,
         radius: 66,
         element: this.playerElement,
-        followsPlayer: this.ringSafe,
-        safeForPlayer: this.ringSafe,
+        followsPlayer: this.ringMoves,
+        safeForPlayer: this.ringHarmless,
         life: 3,
         maxLife: 3,
         singeCooldown: 0,
@@ -3856,6 +3962,7 @@ export class BattleArena {
 
       // Multi-layered rotating runic barrier with crystalline arc glints + glowing shield-turn pips
       ctx.save();
+      ctx.translate(0, -ringLift);
       if (this.ringSafe) {
         const spin = this.reducedMotion ? 0 : timeSec * 1.1;
         // Outer emerald-cyan runic ring
@@ -3975,7 +4082,7 @@ export class BattleArena {
         : 0;
     const heroBreathY = this.reducedMotion ? 0 : Math.sin(timeSec * 3.1) * 2.5;
     const heroX = HERO_POS.x + (this.reducedMotion ? 0 : this.heroLungeOffset);
-    const heroY = HERO_POS.y + hopOffset + heroBreathY;
+    const heroY = HERO_POS.y + hopOffset + heroBreathY - this.heroDodge * HERO_DODGE_PX;
 
     ctx.save();
     ctx.translate(heroX, heroY);
@@ -4594,221 +4701,382 @@ export class BattleArena {
     timeSec: number
   ): void {
     const jawOpen =
-      (this.phase === 'ENEMY_TURN' && isReal ? 8 : 2) +
+      (this.phase === 'ENEMY_TURN' && isReal ? 9 : 2.5) +
       (this.reducedMotion ? 0 : Math.max(0, Math.sin(timeSec * 3.4 + headIdx * 2.1)) * 4.5);
+    const ink = isReal ? '#140A1C' : '#BFE6FF';
+    // Each real head has its own hide; the mirage is a pale glassy blue copy
+    const hide = isFlashing
+      ? { light: '#FFFFFF', base: '#FFFFFF', dark: '#F1F1F1', belly: '#FFFFFF', accent: '#FFFFFF' }
+      : !isReal
+        ? { light: '#A9D4FF', base: '#5B7FD6', dark: '#2C4590', belly: '#C9E3FF', accent: '#7DD3FC' }
+        : headIdx === 0
+          ? { light: '#9B5FC4', base: '#5E2A86', dark: '#2E1247', belly: '#D9B8E8', accent: PALETTE.runeGoal }
+          : headIdx === 1
+            ? { light: '#7E6BD6', base: '#46308F', dark: '#21164D', belly: '#C8BEF0', accent: PALETTE.runeContextGlow }
+            : { light: '#B4579A', base: '#6E2A66', dark: '#341031', belly: '#EDB9D3', accent: PALETTE.runeConstraints };
 
     ctx.save();
     ctx.translate(hx, hy);
+    ctx.scale(1.22, 1.22);
+    if (!isReal && !isFlashing) ctx.globalAlpha = 0.86;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
 
-    // Subtle fiery/arcane breath aura inside maw during breath telegraph
+    // Breath glow in the maw while the real head winds up
     if (isReal && this.phase === 'ENEMY_TURN') {
-      const mawGrad = ctx.createRadialGradient(-28, 6, 3, -28, 6, 34);
+      const mawGrad = ctx.createRadialGradient(-34, 8, 3, -34, 8, 38);
       mawGrad.addColorStop(0, 'rgba(255, 240, 150, 0.9)');
       mawGrad.addColorStop(0.5, 'rgba(220, 60, 75, 0.5)');
       mawGrad.addColorStop(1, 'rgba(220, 60, 75, 0)');
       ctx.fillStyle = mawGrad;
       ctx.beginPath();
-      ctx.arc(-28, 6, 34, 0, Math.PI * 2);
+      ctx.arc(-34, 8, 38, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    const baseFill = isFlashing
-      ? '#FFFFFF'
-      : isReal
-        ? headIdx === 0
-          ? '#522275'
-          : headIdx === 1
-            ? '#4A246D'
-            : '#3D276B'
-        : '#2E3A87';
-    const outline = isReal ? '#120B18' : '#7DD3FC';
-
-    // Back-swept sculpted obsidian horns
-    ctx.fillStyle = isReal ? '#24182E' : '#1E3A8A';
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(8, -14);
-    ctx.quadraticCurveTo(26, -34, 38, -26);
-    ctx.quadraticCurveTo(28, -14, 18, -6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Articulated lower jaw (snarling left toward Hero)
-    ctx.save();
-    ctx.translate(4, 8);
-    ctx.rotate(-jawOpen * 0.035);
-    ctx.fillStyle = isFlashing ? '#FFFFFF' : isReal ? '#6E327C' : '#3B4DA3';
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(-30, 3);
-    ctx.lineTo(-10, 12);
-    ctx.lineTo(14, 8);
-    ctx.lineTo(10, -2);
-    ctx.lineTo(-26, -2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Lower fangs
-    ctx.fillStyle = '#FAF3E0';
-    ctx.beginPath();
-    ctx.moveTo(-24, -1);
-    ctx.lineTo(-21, -7);
-    ctx.lineTo(-18, -1);
-    ctx.moveTo(-14, -1);
-    ctx.lineTo(-11, -6);
-    ctx.lineTo(-8, -1);
-    ctx.fill();
-    ctx.restore();
-
-    // Sculpted upper dragon skull & snout (facing left)
-    ctx.fillStyle = baseFill;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.8;
-    if (!isReal) ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(-36, 2); // Snout tip
-    ctx.lineTo(-28, -11); // Nostril ridge
-    ctx.lineTo(-10, -22); // Brow crest
-    ctx.lineTo(14, -20); // Crown back
-    ctx.lineTo(26, -4); // Cheek plate
-    ctx.lineTo(18, 10); // Jaw hinge
-    ctx.lineTo(-26, 7); // Upper gumline
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Warm rim highlight on brow ridge for Real head
-    if (isReal && !isFlashing) {
-      ctx.strokeStyle = 'rgba(248, 223, 155, 0.55)';
+    const horn = (sx: number, sy: number, len: number, lift: number, far: boolean) => {
+      const tipX = sx + len;
+      const tipY = sy - lift;
+      const g = ctx.createLinearGradient(sx, sy, tipX, tipY);
+      g.addColorStop(0, isFlashing ? '#FFFFFF' : far ? '#6F6250' : '#B7A57F');
+      g.addColorStop(1, isFlashing ? '#FFFFFF' : far ? '#3B3226' : '#F3E7C6');
+      ctx.fillStyle = isReal || isFlashing ? g : far ? '#3D5DAA' : '#9CC7F5';
+      ctx.strokeStyle = ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(-28, -9);
-      ctx.lineTo(-10, -19);
-      ctx.lineTo(10, -17);
+      ctx.moveTo(sx - 6, sy + 4);
+      ctx.bezierCurveTo(sx + len * 0.35, sy - lift * 0.15, sx + len * 0.75, sy - lift * 0.55, tipX, tipY);
+      ctx.bezierCurveTo(sx + len * 0.6, sy - lift * 0.25, sx + len * 0.3, sy + 6, sx + 6, sy + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // growth rings
+      ctx.strokeStyle = isReal ? 'rgba(20, 10, 28, 0.35)' : 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1.2;
+      for (let i = 1; i <= 3; i++) {
+        const t = i / 4.2;
+        const rx = sx + len * 0.55 * t * 1.6;
+        const ry = sy - lift * 0.42 * t * 1.6 + 2;
+        ctx.beginPath();
+        ctx.moveTo(rx - 3, ry - 5 + t * 2);
+        ctx.lineTo(rx + 2, ry + 5 - t * 3);
+        ctx.stroke();
+      }
+    };
+
+    // 1. Far horn and back frill (behind the skull)
+    horn(10, -22, 40, 30, true);
+    ctx.fillStyle = hide.dark;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(22, -20);
+    for (let i = 0; i < 4; i++) {
+      const a = -0.9 + i * 0.55;
+      ctx.lineTo(30 + Math.cos(a) * 30, -2 + Math.sin(a) * 30);
+      ctx.lineTo(30 + Math.cos(a + 0.28) * 16, -2 + Math.sin(a + 0.28) * 16);
+    }
+    ctx.lineTo(24, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // frill membrane veins
+    ctx.strokeStyle = isReal ? 'rgba(0, 0, 0, 0.28)' : 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      const a = -0.9 + i * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(28, -2);
+      ctx.lineTo(30 + Math.cos(a) * 26, -2 + Math.sin(a) * 26);
       ctx.stroke();
     }
 
-    // Upper fangs + nostril puff
-    ctx.fillStyle = '#FAF3E0';
+    // 2. Mouth interior (seen when the jaw opens)
+    ctx.fillStyle = isFlashing ? '#FFFFFF' : isReal ? '#4A0F1F' : '#1E3A8A';
     ctx.beginPath();
-    ctx.moveTo(-31, 4);
-    ctx.lineTo(-28, 12);
-    ctx.lineTo(-24, 5);
-    ctx.moveTo(-18, 6);
-    ctx.lineTo(-15, 11);
-    ctx.lineTo(-12, 6);
-    ctx.fill();
-
-    // Multi-layered glowing fierce slit eye + specular glint
-    const eyeGlow = ctx.createRadialGradient(-10, -7, 1, -10, -7, 13);
-    eyeGlow.addColorStop(0, isReal ? 'rgba(255, 65, 95, 0.7)' : 'rgba(125, 211, 252, 0.7)');
-    eyeGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = eyeGlow;
-    ctx.beginPath();
-    ctx.arc(-10, -7, 13, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = isReal ? '#FF3B5C' : '#A5D8F3';
-    ctx.beginPath();
-    ctx.moveTo(-19, -7);
-    ctx.lineTo(-4, -13);
-    ctx.lineTo(-7, -3);
+    ctx.moveTo(-44, 6);
+    ctx.quadraticCurveTo(-10, 4 + jawOpen * 1.2, 16, 8);
+    ctx.lineTo(-40, 12 + jawOpen);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#FFF5C0';
-    ctx.beginPath();
-    ctx.ellipse(-9.5, -7.2, 2.6, 3.8, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-    // Vertical dragon slit pupil
-    ctx.fillStyle = '#120B18';
-    ctx.fillRect(-10.2, -10, 1.4, 5.6);
 
-    // Animated nostril ember wisps on the Real head
+    // 3. Lower jaw, hinged at the cheek
+    ctx.save();
+    ctx.translate(16, 9);
+    ctx.rotate(-jawOpen * 0.03);
+    ctx.translate(-16, -9);
+    const jawGrad = ctx.createLinearGradient(0, 4, 0, 24);
+    jawGrad.addColorStop(0, hide.base);
+    jawGrad.addColorStop(1, hide.belly);
+    ctx.fillStyle = jawGrad;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(18, 6);
+    ctx.bezierCurveTo(14, 20, -6, 22, -28, 17);
+    ctx.quadraticCurveTo(-42, 14, -45, 9);
+    ctx.lineTo(-38, 8);
+    ctx.quadraticCurveTo(-12, 10, 12, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // underside plates
+    ctx.strokeStyle = isReal ? 'rgba(20, 10, 28, 0.3)' : 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 1.1;
+    for (let x = -30; x <= 6; x += 7) {
+      ctx.beginPath();
+      ctx.moveTo(x, 11);
+      ctx.quadraticCurveTo(x + 2, 16, x - 1, 19);
+      ctx.stroke();
+    }
+    // lower teeth
+    ctx.fillStyle = isFlashing ? '#FFFFFF' : '#F7EEDB';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 0.9;
+    for (const [x, h] of [[-40, 6], [-33, 4], [-26, 5], [-18, 3.5], [-10, 3]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(x - 2.2, 9);
+      ctx.lineTo(x, 9 - h);
+      ctx.lineTo(x + 2.2, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Forked tongue (Collar Serpent)
+    if (headIdx === 2 && (this.reducedMotion || Math.sin(timeSec * 6.5) > -0.25)) {
+      const flick = this.reducedMotion ? 0 : Math.sin(timeSec * 24) * 2.5;
+      ctx.strokeStyle = isReal ? '#FF4D79' : '#BAE6FD';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-38, 9);
+      ctx.quadraticCurveTo(-50, 10 + flick, -58, 7 + flick);
+      ctx.moveTo(-54, 8 + flick);
+      ctx.lineTo(-62, 4 + flick);
+      ctx.moveTo(-54, 8 + flick);
+      ctx.lineTo(-61, 13 + flick);
+      ctx.stroke();
+    }
+
+    // 4. Upper skull and snout
+    const skull = new Path2D();
+    skull.moveTo(-50, 3);
+    skull.bezierCurveTo(-52, -4, -47, -10, -40, -11);
+    skull.bezierCurveTo(-32, -12, -26, -16, -18, -19);
+    skull.bezierCurveTo(-12, -28, 2, -31, 14, -28);
+    skull.bezierCurveTo(28, -25, 36, -14, 34, -2);
+    skull.bezierCurveTo(33, 6, 26, 11, 18, 10);
+    skull.quadraticCurveTo(-14, 8, -44, 7);
+    skull.quadraticCurveTo(-49, 6, -50, 3);
+    skull.closePath();
+    const skullGrad = ctx.createLinearGradient(0, -30, 0, 10);
+    skullGrad.addColorStop(0, hide.light);
+    skullGrad.addColorStop(0.45, hide.base);
+    skullGrad.addColorStop(1, hide.dark);
+    ctx.fillStyle = skullGrad;
+    ctx.fill(skull);
+
+    // scale texture, clipped to the skull
+    if (!isFlashing) {
+      ctx.save();
+      ctx.clip(skull);
+      ctx.strokeStyle = isReal ? 'rgba(15, 5, 25, 0.22)' : 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 1;
+      for (let row = 0; row < 6; row++) {
+        const y = -26 + row * 6;
+        for (let x = -46 + (row % 2) * 3.5; x < 36; x += 7) {
+          ctx.beginPath();
+          ctx.arc(x, y, 3.6, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+        }
+      }
+      // soft top light
+      const sheen = ctx.createRadialGradient(-4, -24, 2, -4, -24, 26);
+      sheen.addColorStop(0, isReal ? 'rgba(255, 236, 200, 0.35)' : 'rgba(255, 255, 255, 0.4)');
+      sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(-50, -32, 90, 44);
+      ctx.restore();
+    }
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.6;
+    if (!isReal) ctx.setLineDash([6, 4]);
+    ctx.stroke(skull);
+    ctx.setLineDash([]);
+
+    // upper teeth along the lip
+    ctx.fillStyle = isFlashing ? '#FFFFFF' : '#F7EEDB';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 0.9;
+    for (const [x, h] of [[-44, 7], [-37, 4.5], [-30, 6], [-22, 4], [-14, 4.5], [-6, 3]] as const) {
+      const y = 7 + (x + 44) * -0.012;
+      ctx.beginPath();
+      ctx.moveTo(x - 2.4, y);
+      ctx.lineTo(x, y + h);
+      ctx.lineTo(x + 2.4, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // nostril, with an ember wisp on the real head
+    ctx.fillStyle = isReal ? '#14060F' : '#1E3A8A';
+    ctx.beginPath();
+    ctx.ellipse(-43, -5, 3.2, 1.8, -0.5, 0, Math.PI * 2);
+    ctx.fill();
     if (isReal && !this.reducedMotion) {
-      const wispPhase = (timeSec * 1.9 + headIdx) % 1;
-      const wx = -30 - wispPhase * 12;
-      const wy = -6 - wispPhase * 14;
-      ctx.globalAlpha = (1 - wispPhase) * 0.85;
+      const p = (timeSec * 1.9 + headIdx) % 1;
+      ctx.globalAlpha = (1 - p) * 0.85;
       ctx.fillStyle = '#F6D365';
       ctx.beginPath();
-      ctx.arc(wx, wy, 2.8 * (1 - wispPhase * 0.4), 0, Math.PI * 2);
+      ctx.arc(-46 - p * 12, -8 - p * 14, 2.8 * (1 - p * 0.4), 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
 
-    // Distinct Head Insignia:
-    if (headIdx === 0) {
-      // TOP: Crown Viper — jagged golden astral crown
-      ctx.fillStyle = PALETTE.runeGoal;
-      ctx.strokeStyle = '#120B18';
-      ctx.lineWidth = 2.2;
+    // cheek plate
+    ctx.fillStyle = hide.dark;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(10, -4);
+    ctx.quadraticCurveTo(22, -10, 30, -2);
+    ctx.quadraticCurveTo(24, 8, 12, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 5. Eye: socket, glowing iris, slit pupil, glint
+    const ex = -16;
+    const ey = -12;
+    const glow = ctx.createRadialGradient(ex, ey, 1, ex, ey, 14);
+    glow.addColorStop(0, isReal ? 'rgba(255, 120, 60, 0.6)' : 'rgba(125, 211, 252, 0.6)');
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = isReal ? '#1A0A12' : '#1E3A8A';
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 7.5, 5, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    const iris = ctx.createRadialGradient(ex - 1, ey - 1, 0.5, ex, ey, 6);
+    iris.addColorStop(0, isFlashing ? '#FFFFFF' : isReal ? '#FFF3A3' : '#E0F2FE');
+    iris.addColorStop(0.5, isFlashing ? '#FFFFFF' : isReal ? '#FFB020' : '#7DD3FC');
+    iris.addColorStop(1, isFlashing ? '#FFFFFF' : isReal ? '#D7263D' : '#2563EB');
+    ctx.fillStyle = iris;
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 6, 4, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0B0410';
+    ctx.beginPath();
+    ctx.ellipse(ex + 0.3, ey, 1.2, 3.7, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.beginPath();
+    ctx.arc(ex - 2.2, ey - 1.6, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    // heavy brow ridge over the eye (gives the scowl)
+    ctx.fillStyle = hide.dark;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-27, -13);
+    ctx.quadraticCurveTo(-18, -22, -4, -19);
+    ctx.quadraticCurveTo(-12, -16, -24, -11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 6. Near horn, in front of the skull
+    horn(4, -24, 46, 34, false);
+
+    // warm rim light along the top of the head (real only)
+    if (isReal && !isFlashing) {
+      ctx.strokeStyle = 'rgba(255, 226, 160, 0.6)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-12, -21);
-      ctx.lineTo(-15, -38);
-      ctx.lineTo(-5, -27);
-      ctx.lineTo(2, -41);
-      ctx.lineTo(9, -27);
-      ctx.lineTo(18, -35);
-      ctx.lineTo(13, -20);
+      ctx.moveTo(-40, -10);
+      ctx.bezierCurveTo(-30, -13, -24, -16, -18, -19);
+      ctx.stroke();
+    }
+
+    // 7. Each head's mark, so the player can name it
+    ctx.strokeStyle = '#140A1C';
+    ctx.lineWidth = 2;
+    if (headIdx === 0) {
+      // Crown Viper: a gold crown between the horns
+      const crown = ctx.createLinearGradient(0, -48, 0, -26);
+      crown.addColorStop(0, '#FFF1B0');
+      crown.addColorStop(1, '#C98A1E');
+      ctx.fillStyle = isFlashing ? '#FFFFFF' : crown;
+      ctx.beginPath();
+      ctx.moveTo(-10, -27);
+      ctx.lineTo(-13, -44);
+      ctx.lineTo(-4, -35);
+      ctx.lineTo(2, -50);
+      ctx.lineTo(8, -35);
+      ctx.lineTo(17, -43);
+      ctx.lineTo(14, -27);
+      ctx.quadraticCurveTo(2, -31, -10, -27);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    } else if (headIdx === 1) {
-      // MIDDLE: Visor Drake — luminous cyan-gold rune visor + cheek fins
-      ctx.fillStyle = 'rgba(46, 139, 192, 0.35)';
-      ctx.strokeStyle = PALETTE.runeContextGlow;
-      ctx.lineWidth = 2.6;
+      ctx.fillStyle = isReal ? '#E2335B' : '#7DD3FC';
       ctx.beginPath();
-      ctx.roundRect(-22, -14, 24, 11, 5);
+      ctx.arc(2, -33, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (headIdx === 1) {
+      // Visor Drake: a glowing rune visor across the brow and a fin on the cheek
+      ctx.fillStyle = 'rgba(46, 139, 192, 0.4)';
+      ctx.strokeStyle = hide.accent;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-30, -16);
+      ctx.quadraticCurveTo(-14, -26, 6, -22);
+      ctx.lineTo(4, -15);
+      ctx.quadraticCurveTo(-14, -18, -28, -9);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
-
-      // Flaring cheek fin
+      ctx.fillStyle = hide.accent;
+      for (const x of [-20, -10, 0]) {
+        ctx.beginPath();
+        ctx.arc(x, -18 + (x + 20) * -0.05, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.fillStyle = PALETTE.runeContext;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(14, -2);
-      ctx.lineTo(34, -8);
-      ctx.lineTo(28, 8);
-      ctx.lineTo(14, 9);
+      ctx.moveTo(22, 2);
+      ctx.quadraticCurveTo(40, -6, 46, -2);
+      ctx.quadraticCurveTo(38, 6, 44, 14);
+      ctx.quadraticCurveTo(30, 12, 20, 10);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     } else {
-      // BOTTOM: Collar Serpent — spiked berry-gold collar fins + flickering forked tongue
-      ctx.fillStyle = PALETTE.runeConstraints;
-      ctx.strokeStyle = '#120B18';
-      ctx.lineWidth = 2.2;
+      // Collar Serpent: a spiked collar ring behind the jaw
+      ctx.fillStyle = isFlashing ? '#FFFFFF' : hide.accent;
+      ctx.strokeStyle = '#140A1C';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(6, -14);
-      ctx.lineTo(26, -24);
-      ctx.lineTo(22, -8);
-      ctx.lineTo(32, 4);
-      ctx.lineTo(18, 12);
-      ctx.lineTo(22, 24);
-      ctx.lineTo(2, 16);
-      ctx.closePath();
+      ctx.ellipse(32, 4, 7, 17, 0.15, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-
-      // Flickering forked tongue
-      if (this.reducedMotion || Math.sin(timeSec * 6.5) > -0.25) {
-        const flick = this.reducedMotion ? 0 : Math.sin(timeSec * 24) * 2.5;
-        ctx.strokeStyle = '#FF4D79';
-        ctx.lineWidth = 2.2;
-        ctx.lineCap = 'round';
+      ctx.fillStyle = isFlashing ? '#FFFFFF' : '#F3E7C6';
+      for (let i = 0; i < 5; i++) {
+        const a = -1.3 + i * 0.65;
+        const bx = 32 + Math.cos(a) * 7;
+        const by = 4 + Math.sin(a) * 17;
         ctx.beginPath();
-        ctx.moveTo(-30, 5);
-        ctx.lineTo(-46, 7 + flick);
-        ctx.lineTo(-53, 3 + flick);
-        ctx.moveTo(-46, 7 + flick);
-        ctx.lineTo(-53, 12 + flick);
+        ctx.moveTo(bx - 2.5, by - 2);
+        ctx.lineTo(bx + 9 + Math.cos(a) * 3, by + Math.sin(a) * 5);
+        ctx.lineTo(bx - 1, by + 3);
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
       }
     }

@@ -20,12 +20,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { synthesizeWizardSpeech } from "../server/services/ttsService.js";
-import { ZONE1_NARRATION_LINES, ZONE2_RECALL_LINES, CHAPTER_NARRATION_LINES } from "../shared/narration.js";
+import { ZONE1_NARRATION_LINES, ZONE2_RECALL_LINES, CHAPTER_NARRATION_LINES, BATTLE_LINES } from "../shared/narration.js";
 import {
   TRAINING_STAGES,
   TRAINING_MISS_LINES,
   TRAINING_PASS_LINES,
   TRAINING_LUCKY_LINES,
+  TRAINING_LUCKY_GUARD_LINE,
 } from "../shared/trainingGround.js";
 import { HELPER_STAGES, HELPER_INFO, HELPER_LINES } from "../shared/helperLessons.js";
 
@@ -176,6 +177,8 @@ function gameLines() {
     ...HELPER_STAGES.flatMap((s) => [s.archmageLine, s.passLine]),
     ...Object.values(HELPER_INFO).flatMap((i) => [i.meetLine, i.teachLine, i.savedLine]),
     ...Object.values(HELPER_LINES),
+    TRAINING_LUCKY_GUARD_LINE,
+    ...Object.values(BATTLE_LINES),
   ];
   const out = new Set();
   for (const line of lines) {

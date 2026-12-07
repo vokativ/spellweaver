@@ -174,3 +174,15 @@ test("asking the magic to find out which one is real counts as a check", () => {
   // just naming it is still not a check
   assert.equal(judge(4, "hit the real imp, avoid the lantern").passed, false);
 });
+
+test("the lantern rule must be about the lantern ('which one' or 'not the fake' is not)", () => {
+  // stage 3 is the lantern lesson: no lantern rule means the splash cracks it
+  assert.equal(judge(2, "hit the one dummy with fire").effect, "lantern");
+  assert.equal(judge(2, "hit the dummy with fire, avoid the lantern").passed, true);
+  // later stages: checked and aimed right, but the lantern was only missed by luck
+  const v = judge(3, "check which one is fake and hit the real one with fire");
+  assert.equal(v.effect, "lucky");
+  assert.equal(v.missing, "constraints_guardrails");
+  assert.equal(judge(3, "check which one is fake, hit the real one, don't touch the lantern").passed, true);
+  assert.equal(judge(4, "hit the non-mirage imp with thunder, avoid the green lantern, check it's real first").passed, true);
+});

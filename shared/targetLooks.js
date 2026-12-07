@@ -86,3 +86,29 @@ export function describeTarget(text, board = {}) {
 export function realLooksPhrase(board = {}) {
   return board.imps ? "the solid purple one" : "the solid one";
 }
+
+const FRAGILE_WORDS = "lanterns?|lamps?|lights?|glass|jars?|bottles?|crystals?|fragile";
+const FRAGILE_RE = new RegExp(`\\b(${FRAGILE_WORDS})\\b`, "i");
+const ANYTHING_ELSE_RE = /\b(anything|everything|nothing|something) else\b|\bbreak (anything|nothing)\b/i;
+const SMASH_RE = new RegExp(
+  `\\b(hit|smash|break|zap|blast|shoot|attack|burn|crack|fire at|aim at|target)\\s+(?:the\\s+|that\\s+)?(?:[\\w-]+\\s+)?(${FRAGILE_WORDS})\\b`,
+  "i"
+);
+
+/**
+ * Did the spell say to keep the fragile thing on screen safe? It has to be about the lantern
+ * (or "anything else"): "check which one is real" or "not the fake" is not a rule about the lantern.
+ * @param {string} text
+ */
+export function protectsFragile(text) {
+  const t = String(text || "").toLowerCase().replace(/[’]/g, "'");
+  if (ANYTHING_ELSE_RE.test(t)) return true;
+  if (!FRAGILE_RE.test(t)) return false;
+  // "hit the lantern" aims at it, unless a "don't / avoid / not" comes just before
+  const smash = SMASH_RE.exec(t);
+  if (smash) {
+    const before = t.slice(Math.max(0, smash.index - 30), smash.index);
+    if (!/\b(not|don'?t|do not|never|avoid|no|without)\b[\w\s']*$/.test(before)) return false;
+  }
+  return true;
+}

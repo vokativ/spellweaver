@@ -6,7 +6,7 @@
  */
 
 import { extractSpatialSlot } from "./promptEvaluator.js";
-import { describeTarget } from "./targetLooks.js";
+import { describeTarget, protectsFragile } from "./targetLooks.js";
 
 const GOAL = "clear_goal";
 const CONTEXT = "context_pointing";
@@ -25,6 +25,10 @@ export const TRAINING_LUCKY_LINES = {
   3: "You picked the right one, but only by luck! They look exactly the same, so the magic was guessing. Ask it to check which one is real first.",
   4: "Good aim, but the magic just took your word for it. Ask it to check it's the real one first, so it never has to guess.",
 };
+
+/** The splash missed the lantern, but the spell never said to keep away from it. */
+export const TRAINING_LUCKY_GUARD_LINE =
+  "Phew, the splash missed the lantern, but only by luck! Your spell never said to keep away from it. Add: don't touch the lantern.";
 
 export const TRAINING_PASS_LINES = [
   'Goal! Your spell knew exactly what to do.',
@@ -126,7 +130,11 @@ export function judgeTrainingCast(stageIndex, prompt, passed, realSlot) {
       return { passed: false, missing: CONTEXT, effect: "mirage" };
     }
   }
-  if (needs(GUARD) && !passed?.[GUARD]) return { passed: false, missing: GUARD, effect: "lantern" };
+  // The rule has to be about the lantern ("not the fake" or "which one" isn't): judged on the words
+  const guarded = protectsFragile(text);
+  if (needs(GUARD) && !guarded && stage.habit === GUARD) {
+    return { passed: false, missing: GUARD, effect: "lantern" }; // the lesson: the splash cracks it
+  }
   if (needs(CHECK) && !passed?.[CHECK]) {
     // No check: if they happened to name the real one, the spell lands, but it was luck
     const slot = extractSpatialSlot(text.replace(/\bfirst\b(?!\s+(dummy|imp|one))/gi, " "));
@@ -134,6 +142,8 @@ export function judgeTrainingCast(stageIndex, prompt, passed, realSlot) {
     const namedReal = (slot && slot === realSlot && looks !== "fake") || looks === "real";
     return { passed: false, missing: CHECK, effect: namedReal ? "lucky" : "mirage" };
   }
+  // After the lantern lesson, forgetting it isn't a crack every time: the splash misses, by luck
+  if (needs(GUARD) && !guarded) return { passed: false, missing: GUARD, effect: "lucky" };
 
   return { passed: true, missing: null, effect: "hit" };
 }

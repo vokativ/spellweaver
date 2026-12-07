@@ -418,29 +418,55 @@ export class GameEngine implements IGameEngine {
     this.emitHudSnapshot();
 
     this.transition.start(
-      () => {
-        this.mode = 'battle';
-        this.enemies = [];
-        this.hazards = [];
-        this.protectionRing = null;
-        this.battleArena.startEncounter(
-          kind,
-          {
-            hp: this.resolve,
-            maxHp: this.maxResolve,
-            mp: Math.round(this.mana),
-            maxMp: this.maxMana,
-            avatarStyle: this.getAvatarStyle(),
-          },
-          this.familiars.config,
-          this.familiars.getHudStates()
-        );
-        this.emitHudSnapshot();
-      },
+      () => this.enterArena(kind),
       () => {
         this.emitHudSnapshot();
       }
     );
+  }
+
+  private enterArena(kind: BattleEncounterKind): void {
+    this.mode = 'battle';
+    this.enemies = [];
+    this.hazards = [];
+    this.protectionRing = null;
+    this.battleArena.startEncounter(
+      kind,
+      {
+        hp: this.resolve,
+        maxHp: this.maxResolve,
+        mp: Math.round(this.mana),
+        maxMp: this.maxMana,
+        avatarStyle: this.getAvatarStyle(),
+      },
+      this.familiars.config,
+      this.familiars.getHudStates()
+    );
+    this.emitHudSnapshot();
+  }
+
+  /** Battle straight into the next battle (the dojo lessons run back to back, no walking). */
+  private chainBattleEncounter(kind: BattleEncounterKind, between?: () => void): void {
+    if (this.transition.active) return;
+    this.keys.clear();
+    this.player.arcaneFocus = false;
+    this.mode = 'battle_transition_in';
+    this.emitHudSnapshot();
+    this.transition.start(
+      () => {
+        this.battleArena.reset();
+        between?.();
+        this.enterArena(kind);
+      },
+      () => this.emitHudSnapshot()
+    );
+  }
+
+  /** Zone 2 has no walking: once the recall is over, the next helper lesson simply begins. */
+  private startNextDojoLesson(): void {
+    if (this.zoneId !== 2 || this.mode !== 'exploration') return;
+    const next = this.getNextDojoEncounterKind();
+    if (next) this.startBattleEncounter(next);
   }
 
   public selectBattleSlot(slot: BattleSlotId | null): void {
@@ -523,9 +549,20 @@ export class GameEngine implements IGameEngine {
           : kind === 'z2_dojo_ward'
             ? 'ward_golem'
             : 'critic_wisp';
+      const nextLesson: BattleEncounterKind | null =
+        kind === 'z2_dojo_scout' ? 'z2_dojo_ward' : kind === 'z2_dojo_ward' ? 'z2_dojo_critic' : null;
+      if (nextLesson && !this.completedEncounters.has(nextLesson)) {
+        this.chainBattleEncounter(nextLesson, () => {
+          this.trainDojoFamiliar(famId, true);
+          this.syncDojoFollowers();
+        });
+        return;
+      }
+      // The whole team is taught: on to the Garden Ruins
       this.exitBattleToExploration(() => {
         this.trainDojoFamiliar(famId, true);
-        this.syncDojoFollowers(true);
+        this.syncDojoFollowers();
+        this.jumpToZone(3);
         this.emitHudSnapshot();
       });
       return;
@@ -708,7 +745,8 @@ export class GameEngine implements IGameEngine {
       this.narrationIndex = -1;
       if (this.narrationLines === ZONE2_RECALL) {
         this.zone2RecallDone = true;
-        this.syncDojoFollowers(true);
+        this.syncDojoFollowers();
+        this.startNextDojoLesson();
       } else {
         this.zone1NarrationDone = true;
       }
@@ -1224,6 +1262,8 @@ export class GameEngine implements IGameEngine {
       this.spawnDojoProps();
       if (!this.isAllDojoTrained() && !this.zone2RecallDone) {
         this.startZone2Recall();
+      } else if (!this.isAllDojoTrained()) {
+        this.startNextDojoLesson();
       } else {
         this.pushCaption(
           'Archmage',
@@ -1327,6 +1367,13 @@ export class GameEngine implements IGameEngine {
     return null;
   }
 
+  /** Zone 3 trials start when you walk up to one of the imps on the map, not at a map line. */
+  private nearZone3Enemy(): boolean {
+    const alive = this.enemies.filter((e) => e.hp > 0 && e.poofTimer <= 0);
+    if (alive.length === 0) return this.player.x >= 690; // nothing on the map: the old east trigger
+    return alive.some((e) => Math.hypot(e.x - this.player.x, e.y - this.player.y) < 120);
+  }
+
   private getNextZone3EncounterKind(): BattleEncounterKind | null {
     if (!this.completedEncounters.has('z3_ring_trial')) return 'z3_ring_trial';
     if (!this.completedEncounters.has('z3_swarm_trial')) return 'z3_swarm_trial';
@@ -1361,7 +1408,7 @@ export class GameEngine implements IGameEngine {
 
     if (this.zoneId === 3) {
       const nextZ3 = this.getNextZone3EncounterKind();
-      if (nextZ3 && this.player.x >= 690) {
+      if (nextZ3 && this.nearZone3Enemy()) {
         this.startBattleEncounter(nextZ3);
         return true;
       }
@@ -2907,7 +2954,7 @@ export class GameEngine implements IGameEngine {
         }
       }
     }
-    if (this.zoneId === 3 && this.player.x >= 690) {
+    if (this.zoneId === 3 && this.nearZone3Enemy()) {
       const nextZ3 = this.getNextZone3EncounterKind();
       if (nextZ3) {
         return {

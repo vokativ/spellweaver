@@ -568,7 +568,7 @@ export class EffectsManager {
   }
 
   /** Comic harmless singe-hop spark puff when walking onto an unguarded stationary Protection Ring */
-  spawnRingSingeBounce(x: number, y: number, element: PlayerElement): void {
+  spawnRingSingeBounce(x: number, y: number, element: PlayerElement, label: string | null = "Oops! Didn't say 'move with me'!"): void {
     const colorMap: Record<PlayerElement, string> = {
       fire: '#DC6B24',
       thunder: '#E6A82E',
@@ -598,7 +598,7 @@ export class EffectsManager {
         glow: true,
       });
     }
-    this.spawnCallout(x, y - 42, "Oops! Didn't say 'move with me'!", PALETTE.feedbackMiscast, 0.96);
+    if (label) this.spawnCallout(x, y - 42, label, PALETTE.feedbackMiscast, 0.96);
   }
 
   /** Sparkle dash trail for Arcane Hop */
