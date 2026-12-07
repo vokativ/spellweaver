@@ -48,6 +48,9 @@ import {
 } from "./components/ZoneReviewModal";
 import { AvatarCreatorModal } from "./components/AvatarCreatorModal";
 
+// Webcam avatar creator is parked: the camera stream closed immediately in play-testing (2026-12-07).
+const AVATAR_CREATOR_ENABLED = false;
+
 const AVATAR_STORAGE_KEY = "gg_wizard_avatar_v1";
 
 function loadSavedAvatar(): string | null {
@@ -224,6 +227,8 @@ export default function App() {
     } as ConstructorParameters<typeof GameEngine>[1]);
 
     engineRef.current = engine;
+    // Dev-only handle for play-testing from the browser console (stripped from production builds)
+    if (import.meta.env.DEV) (window as unknown as { __spellweaver?: GameEngine }).__spellweaver = engine;
     engine.setClassroomSettings({
       classroomSilentMode: settings.classroomSilentMode,
       reducedMotion: settings.reducedMotion,
@@ -335,6 +340,11 @@ export default function App() {
     [showTransientToast]
   );
 
+  const handleBeforeCast = useCallback(
+    (text: string) => engineRef.current?.tryConfirmEncounter(text) ?? false,
+    []
+  );
+
   const voice = useVoiceCaster({
     encounter: activeEncounter,
     byokApiKey,
@@ -347,7 +357,13 @@ export default function App() {
     onMicHot: handleMicHot,
     onCastResult: handleCastResult,
     onFallbackNotice: handleFallbackNotice,
+    onBeforeCast: handleBeforeCast,
   });
+
+  // Live splash-circle preview in the Training Ground follows what the player is typing
+  useEffect(() => {
+    engineRef.current?.setDraftPrompt(voice.transcript);
+  }, [voice.transcript]);
 
   // Cancel any Archmage TTS voice coach immediately when player opens mic
   useEffect(() => {
@@ -607,7 +623,7 @@ export default function App() {
         musicEnabled={settings.musicEnabled}
         avatarDataUrl={avatarDataUrl}
         spiritAnimal={settings.spiritAnimal}
-        onOpenAvatarCreator={() => setAvatarCreatorOpen(true)}
+        onOpenAvatarCreator={AVATAR_CREATOR_ENABLED ? () => setAvatarCreatorOpen(true) : undefined}
         onOpenShrine={handleOpenShrine}
         onJumpZone={handleJumpZone}
         onToggleMusic={() => toggleSetting("musicEnabled")}
@@ -712,16 +728,16 @@ export default function App() {
         </aside>
       )}
 
-      {/* Interact Prompt Pill — exploration only, dynamically offset below Boss bar */}
+      {/* Interact prompts are drawn on the canvas above the player's wizard; this keeps them
+          available to screen readers and keyboard users (E key / Enter on the focused button). */}
       {!battleActive && hud?.interactPrompt && !anyModalOpen && (
         <button
           type="button"
-          className="gg-interact-prompt"
-          style={{ top: hud?.boss?.active ? 116 : 62 }}
+          className="gg-sr-only"
+          aria-live="polite"
           onClick={() => engineRef.current?.triggerInteract()}
         >
-          <kbd className="gg-kbd">E</kbd>
-          <span>{hud.interactPrompt.label}</span>
+          {hud.interactPrompt.label} Press E.
         </button>
       )}
 
@@ -764,7 +780,7 @@ export default function App() {
             : undefined
         }
       >
-        {!battleActive && (
+        {!battleActive && !hud?.narration && (
           <CaptionToast
             visible={settings.captionsAlwaysOn}
             speaker={activeCaption.speaker}
@@ -831,7 +847,7 @@ export default function App() {
         avatarDataUrl={avatarDataUrl}
         onSelectElement={(el) => updateSetting("playerElement", el)}
         onSelectAnimal={(animal) => updateSetting("spiritAnimal", animal)}
-        onOpenAvatarCreator={() => setAvatarCreatorOpen(true)}
+        onOpenAvatarCreator={AVATAR_CREATOR_ENABLED ? () => setAvatarCreatorOpen(true) : undefined}
         onEnableMic={handleEnableMicFromIntro}
         onPlaySilent={handlePlaySilentFromIntro}
         onSpeakNarration={handleSpeakStoryNarration}

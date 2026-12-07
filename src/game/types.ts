@@ -98,6 +98,13 @@ export interface BattleHudState {
   starterChips: string[];
   lastFeedbackLine?: string;
   showDontTellHint?: string;
+  /** Zone 1 Training Ground progress (absent in other encounters) */
+  training?: {
+    stage: number;
+    total: number;
+    title: string;
+    help: 'full' | 'partial' | 'hint' | 'none';
+  };
 }
 
 export type PlayerElement = 'fire' | 'thunder' | 'water' | 'rock';
@@ -166,7 +173,7 @@ export interface DojoStatus {
 
 export interface InteractPrompt {
   label: string;
-  kind: 'shrine' | 'pedestal' | 'archway_next' | 'archway_prev' | 'archmage' | 'spark';
+  kind: 'shrine' | 'pedestal' | 'archway_next' | 'archway_prev' | 'archmage' | 'spark' | 'battle';
 }
 
 export interface HabitMasteryEntry {
@@ -244,6 +251,8 @@ export interface HudSnapshot {
   boss: BossHudState;
   caption: CaptionMessage | null;
   interactPrompt: InteractPrompt | null;
+  /** Zone 1 four-habit narration currently playing (null when not narrating) */
+  narration: { habit: HabitKey | null; text: string } | null;
   tutorial: TutorialHint;
   encounter: EncounterContext;
   shrineOpen: boolean;

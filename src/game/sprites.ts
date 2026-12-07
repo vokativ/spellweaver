@@ -1795,6 +1795,21 @@ export function drawFamiliar(
   ctx.translate(fx, fy);
   ctx.scale(puffScale, puffScale);
 
+  // Role halo: whatever the spirit animal, Scout (blue), Ward (rose) and Critic (green)
+  // must be tellable apart at a glance (play-test feedback 2026-12-07).
+  ctx.save();
+  const haloR = 20 + (reducedMotion ? 0 : Math.sin(time * 3 + f.phase) * 1.2);
+  ctx.globalAlpha = 0.38;
+  ctx.fillStyle = roleGlow;
+  ctx.beginPath();
+  ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.95;
+  ctx.strokeStyle = roleColor;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
+
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.2;
 

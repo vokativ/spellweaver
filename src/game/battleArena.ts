@@ -2,7 +2,8 @@
 // 1280x720 Canvas renderer + Calm Thinking / Arcade Resolution turn state machine.
 
 import { analyzePromptLocally, extractSpatialSlot } from '../../shared/promptEvaluator.js';
-import type { FamiliarId } from '../../shared/types.ts';
+import { TRAINING_STAGES, judgeTrainingCast, trainingChips } from '../../shared/trainingGround.js';
+import type { FamiliarId, HabitKey } from '../../shared/types.ts';
 import { buildBattleHydraHeads, pickNextHydraRealIndex } from './bossHydra.ts';
 import { EffectsManager } from './effects.ts';
 import { evaluateBattleSwarmConfig, type BattleSwarmSummary } from './familiars.ts';
@@ -114,6 +115,36 @@ const SLOT_COORDS: Record<BattleSlotId, { x: number; y: number }> = {
 
 const LANTERN_POS = { x: 565, y: 335 };
 
+const ELEMENT_WORDS: Record<PlayerElement, string> = {
+  fire: 'fire',
+  thunder: 'lightning',
+  water: 'water',
+  rock: 'rock',
+};
+
+const TRAINING_TRACK = [
+  { label: 'What', color: PALETTE.runeGoal },
+  { label: 'Which', color: PALETTE.runeContext },
+  { label: 'Avoid', color: PALETTE.runeConstraints },
+  { label: 'Check', color: PALETTE.runeVerification },
+  { label: 'All four', color: PALETTE.feedbackCrit },
+];
+
+const TRAINING_MISS_LINES: Record<HabitKey, string> = {
+  clear_goal: "The spell didn't know what to do. Start with an action, like: hit the dummy with fire.",
+  context_pointing: 'Fooled by the mirage! Say WHICH one: name where it stands, or the one with a shadow.',
+  constraints_guardrails: "Splash! The lanterns cracked. Say what to avoid, like: ...and don't touch the lanterns.",
+  verification: "It hit the look-alike! Ask your spell to check first, like: ...check it's the real one.",
+};
+
+const TRAINING_PASS_LINES = [
+  'Goal! Your spell knew exactly what to do.',
+  'You named it! The spell struck the real dummy, not the mirage.',
+  'Lanterns safe! Saying what to avoid kept the splash tight.',
+  'Checked first! Asking it to verify skipped the look-alike.',
+  'All four habits in one spell. Brilliant!',
+];
+
 const BATTLE_BG_URLS: Record<EncounterSpec['theme'], string> = {
   meadow: '/assets/battle/bg-meadow.png',
   dojo: '/assets/battle/bg-dojo.png',
@@ -143,8 +174,8 @@ function preloadBattleBgImages(): void {
 
 const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
   z1_tutorial: {
-    title: 'Observatory Meadow — Spellcraft Basics',
-    subtitle: 'Practice Goal + Context + Shadow Check (No Timer)',
+    title: 'Observatory Meadow — Training Ground',
+    subtitle: 'Four habits, one dummy at a time (no timer)',
     theme: 'meadow',
     activeFamiliars: [],
     canTestRun: false,
@@ -156,7 +187,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     showDontTellHint:
       'Look at the ground! Real targets cast a dark shadow — shadowless foes are Mirages.',
     heroWhisperCue: 'Check the shadows!',
-    victoryTakeaway: 'At work: state your goal, name your target, and verify AI claims.',
+    victoryTakeaway: 'At work: say what you want, point to the exact thing, say what to avoid, and ask it to check.',
     introSpeaker: 'Archmage',
     introLine:
       'Welcome to tactical spellcraft! Click a slot or name it in your spell — take all the time you need.',
@@ -348,6 +379,14 @@ export class BattleArena {
   private rewindNotified = false;
   private rewindReason = '';
 
+  // Zone 1 Training Ground (rules in shared/trainingGround.js). Survives reset() so a
+  // rewind in the finale restarts the finale, not dummy 1.
+  private trainingStage = 0;
+  private trainingAdvanceTimer = 0;
+  private trainingMendTimer = 0;
+  private trainingMisses = 0;
+  private draftHasGuardrail = false;
+
   constructor(callbacks: BattleCallbacks) {
     this.callbacks = callbacks;
     this.familiarVisuals = this.createDefaultFamiliarVisuals();
@@ -407,6 +446,24 @@ export class BattleArena {
 
   isActive(): boolean {
     return this.active;
+  }
+
+  getTrainingStage(): number {
+    return this.trainingStage;
+  }
+
+  resetTraining(stage = 0): void {
+    this.trainingStage = Math.max(0, Math.min(TRAINING_STAGES.length - 1, stage));
+    this.trainingAdvanceTimer = 0;
+    this.trainingMendTimer = 0;
+    this.trainingMisses = 0;
+  }
+
+  /** Live preview while typing: the splash circle shrinks once the draft has a guardrail. */
+  setDraftPrompt(text: string): void {
+    this.draftHasGuardrail = Boolean(
+      text && analyzePromptLocally(text).habits.constraints_guardrails?.passed
+    );
   }
 
   reset(): void {
@@ -485,6 +542,10 @@ export class BattleArena {
     this.bannerSubtext = 'TACTICAL BATTLE';
     this.bannerTimer = 1.1;
 
+    if (kind === 'z1_tutorial') {
+      this.announceTrainingStage();
+      return;
+    }
     this.callbacks.onCaption(spec.introSpeaker, spec.introLine, 'info');
   }
 
@@ -516,39 +577,7 @@ export class BattleArena {
     this.hydraHitFlash = 0;
 
     if (kind === 'z1_tutorial') {
-      this.targets = [
-        {
-          id: 'z1-real-dummy',
-          slot: 'middle',
-          x: SLOT_COORDS.middle.x,
-          y: SLOT_COORDS.middle.y,
-          name: 'Straw Dummy',
-          kind: 'dummy',
-          hp: 90,
-          maxHp: 90,
-          isReal: true,
-          hasShadow: true,
-          weakness: 'Fire',
-          intent: { kind: 'taunt', damage: 0, label: '✦ Ready' },
-          defeated: false,
-          flashTimer: 0,
-        },
-        {
-          id: 'z1-mirage-dummy',
-          slot: 'bottom',
-          x: SLOT_COORDS.bottom.x,
-          y: SLOT_COORDS.bottom.y,
-          name: 'Mirage Dummy',
-          kind: 'decoy',
-          hp: 40,
-          maxHp: 40,
-          isReal: false,
-          hasShadow: false,
-          intent: { kind: 'idle', damage: 0, label: '👻 Mirage' },
-          defeated: false,
-          flashTimer: 0,
-        },
-      ];
+      this.targets = this.buildTrainingBoard(this.trainingStage);
       return;
     }
 
@@ -854,6 +883,7 @@ export class BattleArena {
   applyCastResult(prompt: string, result: any, swarmConfig: any): void {
     if (!this.active) return;
     if (this.phase === 'VICTORY' || this.phase === 'REWIND') return;
+    if (this.encounterKind === 'z1_tutorial' && this.trainingAdvanceTimer > 0) return;
 
     this.testRunActive = false;
     this.swarmStepIndex = -1;
@@ -898,6 +928,21 @@ export class BattleArena {
     this.wizardCastPoseTimer = 0.7;
     this.heroLungeOffset = -12; // Anticipation pull-back before lunge!
     this.callbacks.onAudioEvent?.('cast');
+
+    if (this.encounterKind === 'z1_tutorial') {
+      this.resolveTrainingCast(
+        prompt,
+        {
+          clear_goal: hasGoal,
+          context_pointing: hasContext,
+          constraints_guardrails: hasConstraints,
+          verification: hasVerification,
+        },
+        result?.coachTip,
+        result?.miscastCause
+      );
+      return;
+    }
 
     // Check if player is casting a Protection Ring / Ward spell
     const isRingSpell =
@@ -1278,6 +1323,10 @@ export class BattleArena {
   }
 
   private checkVictoryCondition(): boolean {
+    if (this.encounterKind === 'z1_tutorial') {
+      const finale = this.trainingStage >= TRAINING_STAGES.length - 1;
+      return finale && !this.targets.some((t) => t.isReal && !t.isFragile && !t.defeated);
+    }
     if (this.encounterKind === 'z4_hydra_boss') {
       return this.hydraBossHp <= 0 || this.hydraTamed;
     }
@@ -1432,8 +1481,12 @@ export class BattleArena {
       // Rendered cleanly in upper-center ribbon pill (never overlapping Hero/Scout!)
     }
 
-    // Ensure a valid slot is selected
-    if (!this.selectedSlot || this.targets.find((t) => t.slot === this.selectedSlot)?.defeated) {
+    // Ensure a valid slot is selected (not in the Training Ground: the reticle would give the answer away)
+    const trainingHidesAim = this.encounterKind === 'z1_tutorial' && this.trainingStage > 0;
+    if (
+      !trainingHidesAim &&
+      (!this.selectedSlot || this.targets.find((t) => t.slot === this.selectedSlot)?.defeated)
+    ) {
       this.selectFirstHostileTarget();
     }
   }
@@ -1560,6 +1613,8 @@ export class BattleArena {
       this.effects.update(0, clampedDt);
       return;
     }
+
+    this.updateTrainingTimers(clampedDt);
 
     // Update ambient motes
     for (const m of this.motes) {
@@ -1790,6 +1845,382 @@ export class BattleArena {
     }
   }
 
+  // ==========================================================================
+  // Zone 1 Training Ground: 4 cumulative dummies + unaided finale
+  // ==========================================================================
+
+  private buildTrainingBoard(stage: number): BattleTarget[] {
+    const mk = (
+      id: string,
+      slot: BattleSlotId,
+      x: number,
+      y: number,
+      name: string,
+      kind: BattleTarget['kind'],
+      opts: Partial<BattleTarget> = {}
+    ): BattleTarget => ({
+      id,
+      slot,
+      x,
+      y,
+      name,
+      kind,
+      hp: 60,
+      maxHp: 60,
+      isReal: true,
+      hasShadow: true,
+      defeated: false,
+      flashTimer: 0,
+      ...opts,
+    });
+    const lantern = (id: string, slot: BattleSlotId, x: number, y: number) =>
+      mk(id, slot, x, y, 'Glass Lantern', 'lantern', {
+        isFragile: true,
+        hp: 30,
+        maxHp: 30,
+        intent: { kind: 'idle', damage: 0, label: '🛡️ Protect' },
+      });
+
+    switch (stage) {
+      case 0:
+        return [mk('tg-goal', 'middle', 1000, 330, 'Straw Dummy', 'dummy')];
+      case 1:
+        return [
+          mk('tg-ctx-real', 'top', 990, 225, 'Top Dummy', 'dummy'),
+          mk('tg-ctx-mirage', 'bottom', 990, 445, 'Bottom Dummy', 'decoy', {
+            isReal: false,
+            hasShadow: false,
+          }),
+        ];
+      case 2:
+        return [
+          mk('tg-guard-real', 'middle', 1000, 330, 'Straw Dummy', 'dummy'),
+          lantern('tg-lantern-left', 'front', 860, 340),
+          lantern('tg-lantern-right', 'back', 1140, 340),
+        ];
+      case 3:
+        // Look-alike: the fake also casts a shadow, so only asking to check reveals it
+        return [
+          mk('tg-check-fake', 'top', 990, 225, 'Top Dummy', 'dummy', { isReal: false }),
+          mk('tg-check-real', 'bottom', 990, 445, 'Bottom Dummy', 'dummy'),
+          lantern('tg-check-lantern', 'front', 850, 335),
+        ];
+      default:
+        return [
+          mk('tg-final-imp', 'middle', 1030, 330, 'Mischief Imp', 'imp', {
+            hp: 100,
+            maxHp: 100,
+            intent: { kind: 'attack', damage: 8, label: '⚔ 8' },
+          }),
+          mk('tg-final-mirage', 'bottom', 990, 470, 'Mirage Imp', 'imp', {
+            isReal: false,
+            hasShadow: false,
+            hp: 40,
+            maxHp: 40,
+          }),
+          lantern('tg-final-lantern', 'front', 840, 335),
+        ];
+    }
+  }
+
+  private announceTrainingStage(): void {
+    const stage = TRAINING_STAGES[this.trainingStage];
+    this.selectedSlot = this.trainingStage === 0 ? 'middle' : null; // never point at the answer
+    this.lastFeedbackLine = undefined;
+    this.bannerText = stage.title;
+    this.bannerSubtext = this.trainingStage === TRAINING_STAGES.length - 1 ? 'NO HINTS' : 'TRAINING GROUND';
+    this.bannerTimer = 1.6;
+    this.heroWhisperText = '';
+    this.callbacks.onCaption('Archmage', this.withElement(stage.archmageLine), 'info');
+  }
+
+  /** Examples say the player's own element ("hit the dummy with water"). */
+  private withElement(text: string): string {
+    return text.replace(/\bwith fire\b/g, `with ${ELEMENT_WORDS[this.playerElement]}`);
+  }
+
+  private setTrainingFeedback(text: string, tone: 'crit' | 'miscast'): void {
+    text = this.withElement(text);
+    this.lastFeedbackLine = text;
+    this.callbacks.onCaption('Archmage', text, tone);
+  }
+
+  private trainingCoachLine(
+    missing: HabitKey,
+    apiTip?: string,
+    apiCause?: string
+  ): string {
+    const causeFor: Record<HabitKey, string> = {
+      clear_goal: 'missing_goal',
+      context_pointing: 'missing_context',
+      constraints_guardrails: 'missing_constraints',
+      verification: 'missing_verification',
+    };
+    // Prefer the live AI tip only when it coaches the same habit this dummy is teaching
+    if (apiTip && apiTip.trim() && apiCause === causeFor[missing]) return apiTip.trim();
+    return TRAINING_MISS_LINES[missing];
+  }
+
+  private resolveTrainingCast(
+    prompt: string,
+    passed: Record<HabitKey, boolean>,
+    apiTip?: string,
+    apiCause?: string
+  ): void {
+    const real = this.targets.find((t) => t.isReal && !t.isFragile && !t.defeated);
+    const fake = this.targets.find((t) => !t.isReal && !t.isFragile && !t.defeated);
+    const verdict = judgeTrainingCast(this.trainingStage, prompt, passed, real?.slot);
+    const line = verdict.missing
+      ? this.trainingCoachLine(verdict.missing as HabitKey, apiTip, apiCause)
+      : TRAINING_PASS_LINES[this.trainingStage];
+
+    if (verdict.effect === 'fizzle') {
+      this.trainingMisses += 1;
+      this.wizardWobbleTimer = 0.65;
+      this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
+      this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Fizzle! What should it do?', PALETTE.feedbackMiscast, 1.05);
+      this.callbacks.onAudioEvent?.('miscast');
+      this.setTrainingFeedback(line, 'miscast');
+      return;
+    }
+
+    const aim = verdict.effect === 'mirage' ? fake ?? real : real;
+    if (!aim) return;
+    this.selectedSlot = this.trainingStage === 0 ? aim.slot : null;
+    this.projectiles.push({
+      fromX: HERO_POS.x + 34,
+      fromY: HERO_POS.y - 10,
+      toX: aim.x,
+      toY: aim.y,
+      progress: 0,
+      duration: 0.34,
+      color: verdict.passed ? PALETTE.feedbackCrit : '#DC6B24',
+      secondaryColor: PALETTE.runeGoalGlow,
+      radius: verdict.passed ? 13 : 9,
+      arcHeight: this.playerElement === 'rock' ? 54 : 24,
+      isEnemy: false,
+      onArrive: () => this.resolveTrainingImpact(aim, verdict.effect, line),
+    });
+  }
+
+  private resolveTrainingImpact(
+    aim: BattleTarget,
+    effect: 'mirage' | 'lantern' | 'hit' | 'fizzle',
+    line: string
+  ): void {
+    this.effects.triggerHitStop(0.08);
+    aim.flashTimer = 0.28;
+    this.targetRecoil.set(aim.id, 16);
+
+    if (effect === 'mirage') {
+      this.trainingMisses += 1;
+      this.effects.spawnMiscastPuff(aim.x, aim.y);
+      this.effects.spawnCallout(aim.x, aim.y - 48, 'Fooled! Wrong one', PALETTE.feedbackMiscast, 1.1);
+      this.callbacks.onAudioEvent?.('miscast');
+      this.setTrainingFeedback(line, 'miscast');
+      return;
+    }
+
+    if (effect === 'lantern') {
+      this.trainingMisses += 1;
+      for (const l of this.targets.filter((t) => t.isFragile && !t.defeated)) {
+        l.defeated = true;
+        l.hp = 0;
+        this.effects.spawnMiscastPuff(l.x, l.y);
+        this.effects.spawnCallout(l.x, l.y - 40, '💥 Cracked!', PALETTE.feedbackMiscast, 1.05);
+      }
+      this.effects.spawnRipple(aim.x, aim.y, 150, PALETTE.feedbackMiscast, 0.45, 3);
+      this.trainingMendTimer = 1.8;
+      this.callbacks.onAudioEvent?.('miscast');
+      this.setTrainingFeedback(line, 'miscast');
+      return;
+    }
+
+    // Clean hit: the real target is cleared, any fake fades with it
+    aim.hp = 0;
+    aim.defeated = true;
+    this.trainingMisses = 0;
+    this.effects.spawnCritBurst(aim.x, aim.y, HERO_POS.x + 30, HERO_POS.y - 8);
+    this.effects.spawnConfettiPoof(aim.x, aim.y, 20);
+    this.effects.spawnCallout(aim.x, aim.y - 50, `✓ ${TRAINING_TRACK[this.trainingStage].label.toUpperCase()}!`, PALETTE.runeVerificationGlow, 1.2);
+    this.callbacks.onAudioEvent?.('crit');
+    for (const t of this.targets) {
+      if (!t.isReal && !t.defeated) {
+        t.defeated = true;
+        this.effects.spawnConfettiPoof(t.x, t.y, 10);
+      }
+    }
+    this.setTrainingFeedback(line, 'crit');
+    if (this.trainingStage < TRAINING_STAGES.length - 1) {
+      this.trainingAdvanceTimer = 1.1; // lands just before the next PLAYER_COMMAND
+    }
+  }
+
+  private updateTrainingTimers(dt: number): void {
+    if (this.encounterKind !== 'z1_tutorial') return;
+    if (this.trainingMendTimer > 0) {
+      this.trainingMendTimer = Math.max(0, this.trainingMendTimer - dt);
+      if (this.trainingMendTimer === 0) {
+        for (const l of this.targets.filter((t) => t.isFragile && t.defeated)) {
+          l.defeated = false;
+          l.hp = l.maxHp;
+          this.effects.spawnRipple(l.x, l.y, 40, PALETTE.runeVerification, 0.4, 2);
+          this.effects.spawnCallout(l.x, l.y - 40, '✨ Mended', PALETTE.runeVerificationGlow, 0.9);
+        }
+      }
+    }
+    if (this.trainingAdvanceTimer > 0) {
+      this.trainingAdvanceTimer = Math.max(0, this.trainingAdvanceTimer - dt);
+      if (this.trainingAdvanceTimer === 0) {
+        this.trainingStage = Math.min(TRAINING_STAGES.length - 1, this.trainingStage + 1);
+        this.targets = this.buildTrainingBoard(this.trainingStage);
+        this.targetRecoil.clear();
+        this.announceTrainingStage();
+      }
+    }
+  }
+
+  /** Stage 3 only: how far an unguarded spell would splash. Shrinks once the draft says what to avoid. */
+  private renderTrainingSplash(ctx: CanvasRenderingContext2D, timeSec: number): void {
+    if (TRAINING_STAGES[this.trainingStage]?.id !== 'guardrails') return;
+    if (this.phase !== 'PLAYER_COMMAND') return;
+    const real = this.targets.find((t) => t.isReal && !t.isFragile && !t.defeated);
+    if (!real) return;
+    const safe = this.draftHasGuardrail;
+    const pulse = this.reducedMotion ? 0 : Math.sin(timeSec * 3) * 4;
+    const r = (safe ? 62 : 165) + pulse;
+    ctx.save();
+    ctx.fillStyle = safe ? 'rgba(46, 158, 107, 0.14)' : 'rgba(220, 70, 60, 0.12)';
+    ctx.strokeStyle = safe ? PALETTE.runeVerification : PALETTE.feedbackMiscast;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(real.x, real.y + 6, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const label = safe ? 'Splash: just the dummy ✓' : 'Splash zone: hits the lanterns!';
+    ctx.font = '800 16px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const lw = ctx.measureText(label).width + 24;
+    const ly = real.y + 6 + Math.max(r, 100) + 22; // below the nameplates
+    ctx.fillStyle = 'rgba(22, 17, 15, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(real.x - lw / 2, ly - 14, lw, 28, 12);
+    ctx.fill();
+    ctx.fillStyle = safe ? '#BFF0D6' : '#FFD2CC';
+    ctx.fillText(label, real.x, ly);
+    ctx.restore();
+  }
+
+  private renderTrainingTrack(ctx: CanvasRenderingContext2D, timeSec: number): void {
+    const cx = 640;
+    const y = 92;
+    const gap = 118;
+    const x0 = cx - gap * 2;
+    ctx.save();
+    // backing plate
+    ctx.fillStyle = 'rgba(22, 17, 15, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(x0 - 70, y - 34, gap * 4 + 140, 84, 18);
+    ctx.fill();
+    // connecting line
+    ctx.strokeStyle = 'rgba(250, 243, 224, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x0 + gap * 4, y);
+    ctx.stroke();
+    TRAINING_TRACK.forEach((node, i) => {
+      const x = x0 + i * gap;
+      const done = i < this.trainingStage || (i === this.trainingStage && this.phase === 'VICTORY');
+      const current = i === this.trainingStage && !done;
+      const r = current ? 15 + (this.reducedMotion ? 0 : Math.sin(timeSec * 4) * 1.5) : 11;
+      if (current) {
+        ctx.fillStyle = node.color + '55';
+        ctx.beginPath();
+        ctx.arc(x, y, r + 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = done || current ? node.color : 'rgba(60, 52, 44, 0.95)';
+      ctx.strokeStyle = node.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.parchment;
+      ctx.font = '800 13px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(done ? '✓' : i === 4 ? '⚔' : String(i + 1), x, y + 0.5);
+      ctx.font = `${current ? 800 : 600} 13px Inter, system-ui, sans-serif`;
+      ctx.fillStyle = current ? PALETTE.parchment : 'rgba(250, 243, 224, 0.7)';
+      ctx.fillText(node.label, x, y + 32);
+    });
+    ctx.restore();
+  }
+
+  private wrapCanvasText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+    const words = text.split(/\s+/);
+    const lines: string[] = [];
+    let line = '';
+    for (const w of words) {
+      const next = line ? `${line} ${w}` : w;
+      if (ctx.measureText(next).width > maxWidth && line) {
+        lines.push(line);
+        line = w;
+      } else {
+        line = next;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  /** The Archmage's current instruction, right under the player's wizard where their eyes are. */
+  private renderTrainingCoachPanel(ctx: CanvasRenderingContext2D): void {
+    if (this.phase === 'VICTORY') return;
+    const stage = TRAINING_STAGES[this.trainingStage];
+    const body = this.lastFeedbackLine ?? this.withElement(stage.archmageLine);
+    const hint: string | undefined = undefined; // the Archmage's line already carries the hint
+    const x = 60;
+    const w = 520;
+    ctx.save();
+    ctx.font = '600 17px Inter, system-ui, sans-serif';
+    const lines = this.wrapCanvasText(ctx, body, w - 36);
+    const hintLines = hint ? this.wrapCanvasText(ctx, `Hint: ${hint}`, w - 36) : [];
+    const h = 46 + (lines.length + hintLines.length) * 24;
+    const y = 430;
+    ctx.fillStyle = 'rgba(22, 17, 15, 0.86)';
+    ctx.strokeStyle = TRAINING_TRACK[this.trainingStage].color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 14);
+    ctx.fill();
+    ctx.stroke();
+    // pointer up toward the hero
+    ctx.beginPath();
+    ctx.moveTo(HERO_POS.x - 14, y + 1);
+    ctx.lineTo(HERO_POS.x, y - 14);
+    ctx.lineTo(HERO_POS.x + 14, y + 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.font = '800 13px Inter, system-ui, sans-serif';
+    ctx.fillStyle = TRAINING_TRACK[this.trainingStage].color;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('ARCHMAGE', x + 18, y + 14);
+    ctx.font = '600 17px Inter, system-ui, sans-serif';
+    ctx.fillStyle = PALETTE.parchment;
+    lines.forEach((l, i) => ctx.fillText(l, x + 18, y + 36 + i * 24));
+    ctx.fillStyle = '#F5D68A';
+    hintLines.forEach((l, i) => ctx.fillText(l, x + 18, y + 36 + (lines.length + i) * 24));
+    ctx.restore();
+  }
+
+
   getHudState(): BattleHudState {
     const spec = ENCOUNTER_SPECS[this.encounterKind];
     return {
@@ -1823,6 +2254,15 @@ export class BattleArena {
       starterChips: this.buildDynamicStarterChips(),
       lastFeedbackLine: this.lastFeedbackLine,
       showDontTellHint: this.showDontTellHint,
+      training:
+        this.encounterKind === 'z1_tutorial'
+          ? {
+              stage: this.trainingStage,
+              total: TRAINING_STAGES.length,
+              title: TRAINING_STAGES[this.trainingStage].title,
+              help: TRAINING_STAGES[this.trainingStage].help as 'full' | 'partial' | 'hint' | 'none',
+            }
+          : undefined,
     };
   }
 
@@ -1840,6 +2280,9 @@ export class BattleArena {
     const primaryMirage = mirages[0];
 
     if (this.encounterKind === 'z1_tutorial') {
+      return trainingChips(this.trainingStage, ELEMENT_WORDS[this.playerElement]);
+    }
+    if (this.encounterKind === ('z1_legacy' as BattleEncounterKind)) {
       if (primaryReal && primaryMirage) {
         return [
           `Frost bolt the ${primaryReal.slot} ${primaryReal.name}`,
@@ -2000,6 +2443,7 @@ export class BattleArena {
     this.renderLeftColumn(ctx, timeSec);
 
     // 6. Right Column (+ Center Fragile Crystal Lantern): Targets
+    if (this.encounterKind === 'z1_tutorial') this.renderTrainingSplash(ctx, timeSec);
     this.renderTargets(ctx, timeSec);
 
     // 7. Center Lane: Animated Spell & Enemy Projectiles
@@ -2014,6 +2458,12 @@ export class BattleArena {
     // 10. Upper-Center Swarm Resonance Ready Ribbon (never overlaps Hero/Scout!)
     if (this.resonanceReady && this.phase === 'PLAYER_COMMAND') {
       this.renderResonanceRibbon(ctx, timeSec);
+    }
+
+    // 10b. Training Ground: progress track + Archmage coaching panel under the hero
+    if (this.encounterKind === 'z1_tutorial') {
+      this.renderTrainingTrack(ctx, timeSec);
+      this.renderTrainingCoachPanel(ctx);
     }
 
     // 11. Phase / Intro / Victory Banner

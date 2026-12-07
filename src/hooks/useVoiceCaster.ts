@@ -64,6 +64,8 @@ export interface UseVoiceCasterOptions {
   onCastStart?: () => void;
   onCastResult: (response: CastResponse, transcript: string) => void;
   onFallbackNotice?: (reason: string) => void;
+  /** Return true to consume the text locally (e.g. "yes" to start a fight) without scoring it. */
+  onBeforeCast?: (text: string) => boolean;
 }
 
 export interface LocalAnalysis {
@@ -89,6 +91,7 @@ export function useVoiceCaster({
   onCastStart,
   onCastResult,
   onFallbackNotice,
+  onBeforeCast,
 }: UseVoiceCasterOptions) {
   const [transcript, setTranscriptState] = useState("");
   const [isListening, setIsListening] = useState(false);
@@ -266,6 +269,12 @@ export function useVoiceCaster({
     async (rawText: string, inputMethod: "voice" | "text" | "chip") => {
       const cleaned = rawText.trim();
       if (!cleaned || isSubmitting) return;
+      if (onBeforeCast?.(cleaned)) {
+        committedTranscriptRef.current = "";
+        setTranscriptState("");
+        transcriptRef.current = "";
+        return;
+      }
 
       setIsSubmitting(true);
       onCastStart?.();
@@ -338,6 +347,7 @@ export function useVoiceCaster({
     },
     [
       isSubmitting,
+      onBeforeCast,
       onCastStart,
       castMode,
       byokApiKey,

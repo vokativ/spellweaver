@@ -25,6 +25,7 @@ import type {
   SpellOutcome,
 } from '../../shared/types.ts';
 import { BattleArena } from './battleArena.ts';
+import { trainingEncounterContext } from '../../shared/trainingGround.js';
 import { HallucinationHydra } from './bossHydra.ts';
 import { EffectsManager } from './effects.ts';
 import { FamiliarSystem } from './familiars.ts';
@@ -78,6 +79,33 @@ const LEVEL_THRESHOLDS = [
   { level: 4, xp: 450, title: 'Grand Promptmancer' },
 ];
 
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (ctx.measureText(next).width > maxWidth && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+const CONFIRM_RE = /^(yes|yeah|yep|yup|ok|okay|sure|ready|go|let'?s go|let'?s do it|fight|start|begin)\b/i;
+
+const ZONE1_NARRATION: Array<{ habit: HabitKey | null; text: string }> = [
+  { habit: null, text: 'Welcome, apprentice! A good wizard does four things in every spell. Listen closely.' },
+  { habit: 'clear_goal', text: 'One: say WHAT you want. Hit the dummy with fire.' },
+  { habit: 'context_pointing', text: 'Two: say WHICH one, and where. The top dummy, the one with a shadow.' },
+  { habit: 'constraints_guardrails', text: "Three: say what to AVOID, so nothing goes sideways. Don't touch the lanterns." },
+  { habit: 'verification', text: "Four: ask it to CHECK it worked. Check it's the real one first." },
+  { habit: null, text: "We'll practise them one at a time. Walk to the training ground, by the dummy." },
+];
+
 export class GameEngine implements IGameEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -118,9 +146,15 @@ export class GameEngine implements IGameEngine {
 
   // Zone & wave progression
   private zoneId: ZoneId = 1;
-  private tutorialStep = 0; // 0: Hook Ring, 1: Strike Spark, 2: Goal+Context, 3: Vague Miscast, 4: Guardrail Imp, 5: Protection Ring, 6: Shadow Check, 7: Done
+  private tutorialStep = 7; // Legacy steps (bypassed by the Training Ground): 0: Hook Ring, 1: Strike Spark, 2: Goal+Context, 3: Vague Miscast, 4: Guardrail Imp, 5: Protection Ring, 6: Shadow Check, 7: Done
   private storyIntroSeen = false;
-  private sparkShattered = false;
+  // Zone 1 four-habit narration (voice + text together), then "walk to the training ground"
+  private narrationIndex = -1;
+  private narrationTimer = 0;
+  private zone1NarrationDone = false;
+  // Clickable fight-confirm bubble above the wizard (world coords)
+  private promptBubbleRect: { x: number; y: number; w: number; h: number } | null = null;
+  private sparkShattered = true;
   private holoTwinAlive = false;
   private zone1ArchUnlocked = false;
   private dojoTrained: Record<FamiliarId, boolean> = {
@@ -233,6 +267,10 @@ export class GameEngine implements IGameEngine {
           ? (mood as CaptionMessage['tone'])
           : 'info';
         this.pushCaption(mappedSpeaker, text, mappedTone);
+        // Coaching in fights is spoken too (the player's eyes are on the board, not the caption)
+        if (mappedSpeaker === 'Archmage' || mappedSpeaker === 'Critic') {
+          this.sfx.speakHint(text, true);
+        }
         this.emitHudSnapshot();
       },
       onAudioEvent: (kind) => this.handleBattleAudioEvent(kind),
@@ -259,7 +297,7 @@ export class GameEngine implements IGameEngine {
 
     this.pushCaption(
       'Archmage',
-      'Welcome, Apprentice! Use WASD or Arrow Keys to step into the glowing Astral Ring.',
+      'Welcome, apprentice! Use WASD or the arrow keys to walk.',
       'info'
     );
   }
@@ -549,11 +587,23 @@ export class GameEngine implements IGameEngine {
   private handleCanvasPointerDown(e: PointerEvent): void {
     this.sfx.unlockFromGesture();
     this.sfx.setMusicZone(this.zoneId, this.player.arcaneFocus);
-    if (this.mode !== 'battle' || this.shrineOpen || this.paused || this.victoryOpen) return;
+    if (this.shrineOpen || this.paused || this.victoryOpen) return;
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const canvasX = ((e.clientX - rect.left) / rect.width) * WORLD_WIDTH;
     const canvasY = ((e.clientY - rect.top) / rect.height) * WORLD_HEIGHT;
+    if (this.mode === 'exploration') {
+      if (this.isNarrating()) {
+        this.advanceNarration();
+        return;
+      }
+      const r = this.promptBubbleRect;
+      if (r && canvasX >= r.x && canvasX <= r.x + r.w && canvasY >= r.y && canvasY <= r.y + r.h) {
+        this.triggerInteract();
+      }
+      return;
+    }
+    if (this.mode !== 'battle') return;
     if (this.battleArena.handleCanvasClick(canvasX, canvasY)) {
       this.emitHudSnapshot();
     }
@@ -610,16 +660,54 @@ export class GameEngine implements IGameEngine {
   completeStoryIntro(): void {
     this.storyIntroSeen = true;
     this.sparkShattered = true;
-    if (this.zoneId === 1 && this.tutorialStep < 2) {
-      this.tutorialStep = 2;
-      this.pushCaption(
-        'Archmage',
-        "Goal + Context! Cast a spell at the Dummy's glowing bullseye.",
-        'info'
-      );
-      this.sfx.speakHint("Cast a spell at the Dummy's glowing bullseye!");
+    if (this.zoneId === 1 && !this.zone1NarrationDone && !this.completedEncounters.has('z1_tutorial')) {
+      this.startZone1Narration();
     }
     this.emitHudSnapshot();
+  }
+
+  private startZone1Narration(): void {
+    this.narrationIndex = -1;
+    this.advanceNarration();
+  }
+
+  /** Enter / click skips to the next line. */
+  advanceNarration(): void {
+    this.narrationIndex += 1;
+    const raw = ZONE1_NARRATION[this.narrationIndex];
+    const line = raw && { ...raw, text: this.withPlayerElement(raw.text) };
+    if (!line) {
+      this.narrationIndex = -1;
+      this.zone1NarrationDone = true;
+      this.emitHudSnapshot();
+      return;
+    }
+    this.narrationTimer = Math.max(3.2, line.text.length * 0.068 + 1.2);
+    this.pushCaption('Archmage', line.text, 'info');
+    this.sfx.unlockFromGesture();
+    this.sfx.speakHint(line.text, true);
+    this.emitHudSnapshot();
+  }
+
+  private withPlayerElement(text: string): string {
+    const word = { fire: 'fire', thunder: 'lightning', water: 'water', rock: 'rock' }[this.settings.playerElement ?? 'fire'];
+    return text.replace(/\bwith fire\b/g, `with ${word}`);
+  }
+
+  isNarrating(): boolean {
+    return this.narrationIndex >= 0;
+  }
+
+  /** "yes" (typed or spoken) while a fight prompt is showing starts the fight. Returns true if consumed. */
+  tryConfirmEncounter(text: string): boolean {
+    if (this.mode !== 'exploration') return false;
+    if (this.computeInteractPrompt()?.kind !== 'battle') return false;
+    if (!CONFIRM_RE.test(text.trim())) return false;
+    return this.tryTriggerNearbyBattleInteract();
+  }
+
+  setDraftPrompt(text: string): void {
+    this.battleArena.setDraftPrompt(text);
   }
 
   triggerHookSparkStrike(): void {
@@ -1040,14 +1128,17 @@ export class GameEngine implements IGameEngine {
     this.sfx.setMusicZone(zoneId, this.player.arcaneFocus);
 
     if (zoneId === 1) {
-      this.tutorialStep = this.sandboxMode ? 7 : 0;
-      this.sparkShattered = this.sandboxMode;
+      // The legacy step tutorial (ring, spark, holo twin) is replaced by the Training Ground
+      this.tutorialStep = 7;
+      this.sparkShattered = true;
       this.holoTwinAlive = false;
       this.pushCaption(
         'Archmage',
         this.sandboxMode
           ? 'Sandbox Observatory! Practice any spell on the Dummy.'
-          : 'Welcome to the Observatory! Step into the glowing Astral Ring to begin.',
+          : this.completedEncounters.has('z1_tutorial')
+            ? 'Welcome back to the Observatory!'
+            : 'Walk to the training ground by the dummy when you are ready.',
         'info'
       );
     } else if (zoneId === 2) {
@@ -1150,7 +1241,10 @@ export class GameEngine implements IGameEngine {
     this.zone2ArchUnlocked = sandbox;
     this.zone3Wave = 0;
     this.zone3ArchUnlocked = sandbox;
-    this.tutorialStep = sandbox ? 7 : 0;
+    this.tutorialStep = 7;
+    this.narrationIndex = -1;
+    this.zone1NarrationDone = sandbox;
+    this.battleArena.resetTraining();
     this.focusBudget = SLOW_MO_SCALES.COMBAT_FOCUS_BUDGET_SEC;
     this.focusActivityAge = 99;
     this.prevLitHabits.clear();
@@ -1220,22 +1314,15 @@ export class GameEngine implements IGameEngine {
   triggerInteract(): void {
     if (this.mode !== 'exploration') return;
 
-    const prompt = this.computeInteractPrompt();
-    if (!prompt) {
-      if (this.tryTriggerNearbyBattleInteract()) return;
-      // Allow pressing E anywhere in Zone 1 step 1 to strike the Fractured Spark
-      if (this.zoneId === 1 && this.tutorialStep === 1 && !this.sparkShattered) {
-        this.triggerHookSparkStrike();
-      }
+    if (this.isNarrating()) {
+      this.advanceNarration();
       return;
     }
+    const prompt = this.computeInteractPrompt();
+    if (!prompt) return;
 
-    if (prompt.kind === 'spark') {
-      if (this.zoneId === 1 && !this.sparkShattered && this.tutorialStep === 1) {
-        this.triggerHookSparkStrike();
-      } else {
-        this.tryTriggerNearbyBattleInteract();
-      }
+    if (prompt.kind === 'battle') {
+      this.tryTriggerNearbyBattleInteract();
     } else if (prompt.kind === 'pedestal') {
       this.familiars.unlockFamiliar('scout_sprite');
       this.xp += 25;
@@ -1323,41 +1410,6 @@ export class GameEngine implements IGameEngine {
 
     // Ignore casts mid-transition
     if (this.mode !== 'exploration') {
-      return;
-    }
-
-    // Zone 1 Step 1 Playable Hook: casting any spell seals the Fractured Spark!
-    if (this.zoneId === 1 && this.tutorialStep <= 1 && !this.sparkShattered) {
-      this.triggerHookSparkStrike();
-      return;
-    }
-
-    // Exploration cast-to-engage: smoothly enter the Zone's tactical battle encounter
-    if (this.zoneId === 1 && !this.completedEncounters.has('z1_tutorial')) {
-      this.startBattleEncounter('z1_tutorial');
-      return;
-    }
-    if (
-      this.zoneId === 2 &&
-      !this.isAllDojoTrained() &&
-      !isRecommendedExplainRequest(transcript) &&
-      !/\b(recommend|recommended|explain|suggest|auto)\b/i.test(transcript)
-    ) {
-      const nextDojo = this.getNextDojoEncounterKind();
-      if (nextDojo) {
-        this.startBattleEncounter(nextDojo);
-        return;
-      }
-    }
-    if (this.zoneId === 3) {
-      const nextZ3 = this.getNextZone3EncounterKind();
-      if (nextZ3) {
-        this.startBattleEncounter(nextZ3);
-        return;
-      }
-    }
-    if (this.zoneId === 4 && !this.completedEncounters.has('z4_hydra_boss')) {
-      this.startBattleEncounter('z4_hydra_boss');
       return;
     }
 
@@ -1978,71 +2030,15 @@ export class GameEngine implements IGameEngine {
     this.effects.spawnHopSparkles(this.player.x, this.player.y);
   }
 
-  private checkExplorationEncounterTriggers(): void {
-    if (
-      this.mode !== 'exploration' ||
-      this.encounterTriggerCooldown > 0 ||
-      this.transition.active ||
-      this.paused ||
-      this.shrineOpen ||
-      this.victoryOpen
-    ) {
-      return;
-    }
-
-    const layout = ZONE_LAYOUTS[this.zoneId];
-
-    // Zone 1: Approaching Training Dummy launches Tactical Tutorial Battle
-    if (
-      this.zoneId === 1 &&
-      !this.completedEncounters.has('z1_tutorial') &&
-      layout.dummyPos &&
-      Math.hypot(this.player.x - layout.dummyPos.x, this.player.y - layout.dummyPos.y) < 110
-    ) {
-      this.startBattleEncounter('z1_tutorial');
-      return;
-    }
-
-    // Zone 2: Approaching active Dojo station launches Scout -> Ward -> Critic battles in sequence
-    if (this.zoneId === 2 && layout.dojoStations) {
-      const nextDojo = this.getNextDojoEncounterKind();
-      if (nextDojo) {
-        const stationPos =
-          nextDojo === 'z2_dojo_scout'
-            ? layout.dojoStations.scoutDummy
-            : nextDojo === 'z2_dojo_ward'
-              ? layout.dojoStations.wardLauncher
-              : layout.dojoStations.criticPedestal;
-        if (Math.hypot(this.player.x - stationPos.x, this.player.y - stationPos.y) < 88) {
-          this.startBattleEncounter(nextDojo);
-          return;
-        }
-      }
-    }
-
-    // Zone 3: Stepping into the eastern Garden Ruins courtyard triggers Ring Trial then Swarm Trial
-    if (this.zoneId === 3 && this.player.x >= 770) {
-      const nextZ3 = this.getNextZone3EncounterKind();
-      if (nextZ3) {
-        this.startBattleEncounter(nextZ3);
-        return;
-      }
-    }
-
-    // Zone 4: Approaching the Hydra altar triggers the Boss Battle
-    if (
-      this.zoneId === 4 &&
-      !this.completedEncounters.has('z4_hydra_boss') &&
-      (this.player.x >= 560 || Math.hypot(this.player.x - 860, this.player.y - 335) < 310)
-    ) {
-      this.startBattleEncounter('z4_hydra_boss');
-    }
-  }
 
   private update(realDt: number): void {
     // Always advance screen iris transition on top of everything
     this.transition.update(realDt);
 
+    if (this.narrationIndex >= 0 && !this.paused) {
+      this.narrationTimer -= realDt;
+      if (this.narrationTimer <= 0) this.advanceNarration();
+    }
     if (this.encounterTriggerCooldown > 0) {
       this.encounterTriggerCooldown = Math.max(0, this.encounterTriggerCooldown - realDt);
     }
@@ -2175,8 +2171,7 @@ export class GameEngine implements IGameEngine {
       s1.y += (s0.y + 2 - this.player.facingY * 5 - s1.y) * Math.min(1, dt * 10);
     }
 
-    // Check proximity triggers for Tactical Battle encounters in exploration
-    this.checkExplorationEncounterTriggers();
+    // Fights never start on proximity: a confirm bubble appears instead (see computeInteractPrompt)
 
     // Zone 1 Tutorial Step 0: Stepping into the glowing Astral Ring
     if (this.zoneId === 1 && this.tutorialStep === 0 && layout.tutorialCircle) {
@@ -2625,7 +2620,9 @@ export class GameEngine implements IGameEngine {
                       ? 'Cast a safe ring!'
                       : this.tutorialStep === 6
                         ? 'Verify its shadow!'
-                        : 'Off to Zone 2 Dojo!';
+                        : this.completedEncounters.has('z1_tutorial')
+                          ? 'Off to Zone 2 Dojo!'
+                          : 'Training ground: by the dummy!';
         drawArchmage(
           ctx,
           layout.archmagePos.x,
@@ -2765,6 +2762,9 @@ export class GameEngine implements IGameEngine {
       drawFamiliar(ctx, f, this.elapsedTime, this.settings.reducedMotion, spiritAnimal);
     }
 
+    // 8b. Diegetic prompts where the player is looking: above / below their wizard
+    this.renderPlayerPrompts(ctx);
+
     // 9. Particles, Beams, Visual Ripples, Floating Callouts
     this.effects.render(ctx);
 
@@ -2794,16 +2794,13 @@ export class GameEngine implements IGameEngine {
     if (this.mode !== 'exploration') return null;
     const layout = ZONE_LAYOUTS[this.zoneId];
 
-    if (this.zoneId === 1 && !this.sparkShattered && this.tutorialStep === 1 && layout.sparkPos) {
-      return { label: 'Press [E] to Strike Fractured Spark', kind: 'spark' };
-    }
     if (
       this.zoneId === 1 &&
       !this.completedEncounters.has('z1_tutorial') &&
       layout.dummyPos &&
       Math.hypot(this.player.x - layout.dummyPos.x, this.player.y - layout.dummyPos.y) < 135
     ) {
-      return { label: 'Press [E] to Start Apprentice Trial Battle', kind: 'spark' };
+      return { label: 'Ready to train?', kind: 'battle' };
     }
     if (this.zoneId === 2 && layout.dojoStations) {
       const nextDojo = this.getNextDojoEncounterKind();
@@ -2811,16 +2808,16 @@ export class GameEngine implements IGameEngine {
         const st = layout.dojoStations;
         const label =
           nextDojo === 'z2_dojo_scout'
-            ? 'Press [E] to Enter Scout Dojo Trial'
+            ? 'Train the Scout?'
             : nextDojo === 'z2_dojo_ward'
-              ? 'Press [E] to Enter Ward Dojo Trial'
-              : 'Press [E] to Enter Critic Dojo Trial';
+              ? 'Train the Ward?'
+              : 'Train the Critic?';
         const nearAny =
           Math.hypot(this.player.x - st.scoutDummy.x, this.player.y - st.scoutDummy.y) < 115 ||
           Math.hypot(this.player.x - st.wardLauncher.x, this.player.y - st.wardLauncher.y) < 115 ||
           Math.hypot(this.player.x - st.criticPedestal.x, this.player.y - st.criticPedestal.y) < 115;
         if (nearAny) {
-          return { label, kind: 'spark' };
+          return { label, kind: 'battle' };
         }
       }
     }
@@ -2828,16 +2825,13 @@ export class GameEngine implements IGameEngine {
       const nextZ3 = this.getNextZone3EncounterKind();
       if (nextZ3) {
         return {
-          label:
-            nextZ3 === 'z3_ring_trial'
-              ? 'Press [E] to Start Protection Ring Trial'
-              : 'Press [E] to Start Swarm Lab Trial',
-          kind: 'spark',
+          label: nextZ3 === 'z3_ring_trial' ? 'Start the Ring Trial?' : 'Start the Swarm Trial?',
+          kind: 'battle',
         };
       }
     }
     if (this.zoneId === 4 && !this.completedEncounters.has('z4_hydra_boss') && this.player.x >= 460) {
-      return { label: 'Press [E] to Challenge the Hallucination Hydra', kind: 'spark' };
+      return { label: 'Face the Hydra?', kind: 'battle' };
     }
     if (layout.shrinePos) {
       if (Math.hypot(this.player.x - layout.shrinePos.x, this.player.y - layout.shrinePos.y) < 84) {
@@ -2948,16 +2942,19 @@ export class GameEngine implements IGameEngine {
     if (this.mode === 'battle' && this.battleArena.isActive()) {
       const battle = this.battleArena.getHudState();
       switch (battle.encounterKind) {
-        case 'z1_tutorial':
+        case 'z1_tutorial': {
+          const stage = this.battleArena.getTrainingStage();
+          const tg = trainingEncounterContext(stage);
           return {
             zoneId: 'zone1_observatory',
-            lessonId: 'battle_z1_tutorial',
-            targetName: 'Dummy',
-            targetWeakSpot: 'floor shadow',
-            hazards: ['Decoy', 'lanterns'],
+            lessonId: `battle_z1_training_${stage + 1}`,
+            targetName: tg.targetName,
+            targetWeakSpot: tg.targetWeakSpot,
+            hazards: tg.hazards,
             activeFamiliars,
-            requiredHabits: ['clear_goal', 'context_pointing', 'verification'],
+            requiredHabits: tg.requiredHabits as HabitKey[],
           };
+        }
         case 'z2_dojo_scout':
           return {
             zoneId: 'zone2_dojo',
@@ -3164,6 +3161,10 @@ export class GameEngine implements IGameEngine {
       boss: this.hydra.getHudState(this.zoneId === 4, this.familiars.blackboard.resonanceActive),
       caption: this.caption,
       interactPrompt: this.computeInteractPrompt(),
+      narration:
+        this.narrationIndex >= 0
+          ? { habit: ZONE1_NARRATION[this.narrationIndex].habit, text: ZONE1_NARRATION[this.narrationIndex].text }
+          : null,
       tutorial: this.getTutorialHint(),
       encounter: this.getEncounterContext(),
       shrineOpen: this.shrineOpen,
@@ -3176,6 +3177,119 @@ export class GameEngine implements IGameEngine {
       battle: this.mode === 'battle' ? this.battleArena.getHudState() : null,
     };
   }
+
+  /**
+   * Prompts live next to the player's wizard (where their eyes are), not in a screen corner:
+   * the four-habit narration below the wizard, and the clickable "start?" bubble above it.
+   */
+  private renderPlayerPrompts(ctx: CanvasRenderingContext2D): void {
+    this.promptBubbleRect = null;
+    if (this.mode !== 'exploration') return;
+    const px = this.player.x;
+    const py = this.player.y;
+
+    if (this.narrationIndex >= 0) {
+      const raw = ZONE1_NARRATION[this.narrationIndex];
+      const line = { ...raw, text: this.withPlayerElement(raw.text) };
+      const w = 500;
+      const x = Math.max(16, Math.min(WORLD_WIDTH - w - 16, px - w / 2));
+      ctx.save();
+      ctx.font = '600 17px Inter, system-ui, sans-serif';
+      const lines = wrapText(ctx, line.text, w - 36);
+      const h = 86 + lines.length * 24;
+      const y = py + 46 + h > WORLD_HEIGHT - 8 ? py - 70 - h : py + 46;
+      ctx.fillStyle = 'rgba(22, 17, 15, 0.88)';
+      ctx.strokeStyle = PALETTE.runeGoal;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 14);
+      ctx.fill();
+      ctx.stroke();
+      // the four habit gems; the one being explained glows
+      const gems: Array<{ key: HabitKey; label: string; color: string }> = [
+        { key: 'clear_goal', label: 'What', color: PALETTE.runeGoal },
+        { key: 'context_pointing', label: 'Which', color: PALETTE.runeContext },
+        { key: 'constraints_guardrails', label: 'Avoid', color: PALETTE.runeConstraints },
+        { key: 'verification', label: 'Check', color: PALETTE.runeVerification },
+      ];
+      const reached = (k: HabitKey) =>
+        ZONE1_NARRATION.slice(0, this.narrationIndex + 1).some((l) => l.habit === k);
+      gems.forEach((g, i) => {
+        const gx = x + 34 + i * ((w - 120) / 3);
+        const gy = y + 26;
+        const on = line.habit === g.key;
+        const seen = reached(g.key) || this.narrationIndex === ZONE1_NARRATION.length - 1;
+        if (on) {
+          ctx.fillStyle = g.color + '66';
+          ctx.beginPath();
+          ctx.arc(gx, gy, 17, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = on || seen ? g.color : 'rgba(70, 60, 50, 0.95)';
+        ctx.strokeStyle = g.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(gx, gy, on ? 12 : 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = `${on ? 800 : 600} 12px Inter, system-ui, sans-serif`;
+        ctx.fillStyle = on ? PALETTE.parchment : 'rgba(250, 243, 224, 0.6)';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(g.label, gx + 16, gy);
+      });
+      ctx.font = '600 17px Inter, system-ui, sans-serif';
+      ctx.fillStyle = PALETTE.parchment;
+      ctx.textBaseline = 'top';
+      lines.forEach((l, i) => ctx.fillText(l, x + 18, y + 52 + i * 24));
+      ctx.font = '600 12px Inter, system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(250, 243, 224, 0.55)';
+      ctx.textAlign = 'right';
+      ctx.fillText('click or E: next', x + w - 14, y + h - 22);
+      ctx.restore();
+      return;
+    }
+
+    const prompt = this.computeInteractPrompt();
+    if (!prompt) return;
+    const isBattle = prompt.kind === 'battle';
+    const title = isBattle ? prompt.label : prompt.label.replace(/^Press \[E\] to /i, '');
+    const sub = isBattle ? "Press E, click here, or say 'yes'" : 'Press E or click';
+    ctx.save();
+    ctx.font = '800 17px Inter, system-ui, sans-serif';
+    const tw = ctx.measureText(title).width;
+    ctx.font = '600 13px Inter, system-ui, sans-serif';
+    const sw = ctx.measureText(sub).width;
+    const w = Math.max(tw, sw) + 36;
+    const h = 56;
+    const x = Math.max(8, Math.min(WORLD_WIDTH - w - 8, px - w / 2));
+    const bob = this.settings.reducedMotion ? 0 : Math.sin(this.elapsedTime * 3) * 2;
+    const y = Math.max(8, py - 104 + bob);
+    ctx.fillStyle = 'rgba(22, 17, 15, 0.9)';
+    ctx.strokeStyle = isBattle ? PALETTE.feedbackCrit : PALETTE.runeGoal;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px - 9, y + h - 1);
+    ctx.lineTo(px, y + h + 10);
+    ctx.lineTo(px + 9, y + h - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = '800 17px Inter, system-ui, sans-serif';
+    ctx.fillStyle = PALETTE.parchment;
+    ctx.fillText(title, x + w / 2, y + 9);
+    ctx.font = '600 13px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#F5D68A';
+    ctx.fillText(sub, x + w / 2, y + 32);
+    ctx.restore();
+    this.promptBubbleRect = { x, y, w, h };
+  }
+
 
   private emitHudSnapshot(): void {
     this.callbacks.onHudUpdate(this.getSnapshot());
