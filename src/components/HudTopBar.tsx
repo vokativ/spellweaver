@@ -2,9 +2,8 @@ import {
   Heart,
   Sparkles,
   Settings,
-  Volume2,
-  VolumeX,
   Music,
+  Speech,
   HelpCircle,
   Crown,
   Sliders,
@@ -51,13 +50,14 @@ export interface HudTopBarProps {
   engineNote?: string;
   muted: boolean;
   musicEnabled: boolean;
+  voiceEnabled: boolean;
   avatarDataUrl?: string | null;
   spiritAnimal?: SpiritAnimal;
   onOpenAvatarCreator?: () => void;
   onOpenShrine?: () => void;
   onJumpZone: (zoneId: ZoneId) => void;
   onToggleMusic: () => void;
-  onToggleMute: () => void;
+  onToggleVoice: () => void;
   onOpenStoryGuide: () => void;
   onOpenSettings: () => void;
 }
@@ -138,6 +138,20 @@ const ZONES: Array<{
   { id: 4, short: "Z4 Boss", title: "Zone 4: Hydra Boss Arena" },
 ];
 
+/** An icon with a diagonal strike-through when that sound is off. */
+function SlashedIcon({ off, children }: { off: boolean; children: React.ReactNode }) {
+  return (
+    <span style={{ position: "relative", display: "inline-flex" }}>
+      {children}
+      {off && (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ position: "absolute", inset: 0 }}>
+          <line x1="2" y1="2" x2="14" y2="14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 export function HudTopBar({
   resolve,
   maxResolve,
@@ -153,16 +167,20 @@ export function HudTopBar({
   engineNote,
   muted,
   musicEnabled,
+  voiceEnabled,
   avatarDataUrl,
   spiritAnimal = "owl",
   onOpenAvatarCreator,
   onOpenShrine,
   onJumpZone,
   onToggleMusic,
-  onToggleMute,
+  onToggleVoice,
   onOpenStoryGuide,
   onOpenSettings,
 }: HudTopBarProps) {
+  const musicOn = musicEnabled && !muted;
+  const voiceOn = voiceEnabled && !muted;
+
   const manaPct = Math.max(0, Math.min(100, (mana / Math.max(1, maxMana)) * 100));
   const xpPct = Math.max(0, Math.min(100, (xp / Math.max(1, xpToNext)) * 100));
   const battleActive = Boolean(battle?.active);
@@ -280,24 +298,28 @@ export function HudTopBar({
 
           <button
             type="button"
-            className={`gg-icon-btn gg-top-btn ${musicEnabled && !muted ? "is-active" : ""}`}
+            className={`gg-icon-btn gg-top-btn ${musicOn ? "is-active" : ""}`}
             onClick={onToggleMusic}
-            aria-pressed={musicEnabled}
-            title={musicEnabled ? "Music On" : "Music Off"}
-            aria-label={musicEnabled ? "Turn music off" : "Turn music on"}
+            aria-pressed={musicOn}
+            title={musicOn ? "Music on (click to turn off)" : "Music off (click to turn on)"}
+            aria-label={musicOn ? "Turn music off" : "Turn music on"}
           >
-            <Music size={16} />
+            <SlashedIcon off={!musicOn}>
+              <Music size={16} />
+            </SlashedIcon>
           </button>
 
           <button
             type="button"
-            className={`gg-icon-btn gg-top-btn ${!muted ? "is-active" : ""}`}
-            onClick={onToggleMute}
-            aria-pressed={!muted}
-            title={muted ? "Unmute Audio" : "Mute Audio"}
-            aria-label={muted ? "Unmute audio" : "Mute audio"}
+            className={`gg-icon-btn gg-top-btn ${voiceOn ? "is-active" : ""}`}
+            onClick={onToggleVoice}
+            aria-pressed={voiceOn}
+            title={voiceOn ? "Wizard voice on (click to turn off)" : "Wizard voice off (click to turn on)"}
+            aria-label={voiceOn ? "Turn the wizard's voice off" : "Turn the wizard's voice on"}
           >
-            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            <SlashedIcon off={!voiceOn}>
+              <Speech size={16} />
+            </SlashedIcon>
           </button>
 
           <button

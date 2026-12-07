@@ -132,7 +132,7 @@ const TRAINING_TRACK = [
 
 const TRAINING_MISS_LINES: Record<HabitKey, string> = {
   clear_goal: "The spell didn't know what to do. Start with an action, like: hit the dummy with fire.",
-  context_pointing: 'Fooled by the mirage! Say WHICH one: name where it stands, or the one with a shadow.',
+  context_pointing: 'Fooled by the mirage! Say WHICH one: where it stands, its colour, or the one with a shadow.',
   constraints_guardrails: "Splash! The lanterns cracked. Say what to avoid, like: ...and don't touch the lanterns.",
   verification: "It hit the look-alike! Ask your spell to check first, like: ...check it's the real one.",
 };
@@ -352,6 +352,7 @@ export class BattleArena {
   private hydraBossMaxHp = 240;
   private hydraRealIndex = 0;
   private hydraWeakness: 'Frost' | 'Spark' | 'Sun' = 'Frost';
+  private hydraTamedAt = -1;
   private hydraTamed = false;
   private hydraTameAnim = 0;
   private hydraHitFlash = 0;
@@ -376,6 +377,7 @@ export class BattleArena {
   private lastFeedbackLine?: string;
   private showDontTellHint?: string;
   private victoryNotified = false;
+  private awaitingVictoryContinue = false;
   private rewindNotified = false;
   private rewindReason = '';
 
@@ -486,6 +488,7 @@ export class BattleArena {
     this.lastFeedbackLine = undefined;
     this.showDontTellHint = undefined;
     this.victoryNotified = false;
+    this.awaitingVictoryContinue = false;
     this.rewindNotified = false;
     this.familiarVisuals = this.createDefaultFamiliarVisuals();
     this.effects = new EffectsManager();
@@ -573,6 +576,7 @@ export class BattleArena {
   private setupEncounterTargets(kind: BattleEncounterKind): void {
     this.targets = [];
     this.hydraTamed = false;
+    this.hydraTamedAt = -1;
     this.hydraTameAnim = 0;
     this.hydraHitFlash = 0;
 
@@ -830,7 +834,22 @@ export class BattleArena {
     }
   }
 
+  /** True while the victory lesson card waits for the player. */
+  isAwaitingVictoryContinue(): boolean {
+    return this.awaitingVictoryContinue;
+  }
+
+  /** Leave the victory lesson card (click, E, or a spoken "continue"). */
+  continueFromVictory(): boolean {
+    if (!this.awaitingVictoryContinue || this.victoryNotified) return false;
+    this.awaitingVictoryContinue = false;
+    this.victoryNotified = true;
+    this.callbacks.onVictory(this.encounterKind);
+    return true;
+  }
+
   handleCanvasClick(canvasX: number, canvasY: number): boolean {
+    if (this.continueFromVictory()) return true;
     if (!this.active || this.phase !== 'PLAYER_COMMAND') return false;
 
     for (const t of this.targets) {
@@ -1752,10 +1771,8 @@ export class BattleArena {
 
     if (this.phase === 'VICTORY') {
       this.phaseTimer -= clampedDt;
-      if (this.phaseTimer <= 0 && !this.victoryNotified) {
-        this.victoryNotified = true;
-        this.callbacks.onVictory(this.encounterKind);
-      }
+      // Hold on the real-world lesson until the player chooses to move on
+      if (this.phaseTimer <= 0 && !this.victoryNotified) this.awaitingVictoryContinue = true;
       return;
     }
 
@@ -2467,7 +2484,9 @@ export class BattleArena {
     }
 
     // 11. Phase / Intro / Victory Banner
-    if (this.bannerTimer > 0 && this.bannerText) {
+    if (this.awaitingVictoryContinue) {
+      this.renderVictoryLessonCard(ctx, timeSec);
+    } else if (this.bannerTimer > 0 && this.bannerText) {
       this.renderCenterBanner(ctx);
     }
 
@@ -3148,29 +3167,15 @@ export class BattleArena {
 
     ctx.save();
 
-    // Tamed sleeping Spirit-Wyrm celebration form
+    // Tamed: the Hydra fades away and leaves nothing behind
     if (this.hydraTamed) {
-      const floatY = this.reducedMotion ? 0 : Math.sin(timeSec * 2.8) * 5;
-      ctx.translate(1050, 325 + floatY);
-      ctx.fillStyle = 'rgba(46, 158, 107, 0.24)';
-      ctx.strokeStyle = PALETTE.runeVerification;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(0, 26, 78, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#6D3D8C';
-      ctx.strokeStyle = '#140E1A';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(0, 4, 58, 28, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      this.renderPillTag(ctx, 0, -44, '✦ SPIRIT WYRM TAMED!', PALETTE.runeVerification);
-      ctx.restore();
-      return;
+      if (this.hydraTamedAt < 0) this.hydraTamedAt = timeSec;
+      const fade = 1 - (timeSec - this.hydraTamedAt) / 1.4;
+      if (fade <= 0) {
+        ctx.restore();
+        return;
+      }
+      ctx.globalAlpha = fade;
     }
 
     // 1. Grounded Dark Shadow & Crimson-Violet Arcane Vortex under Coiled Body
@@ -4108,6 +4113,89 @@ export class BattleArena {
 
     ctx.fillStyle = PALETTE.runeGoalGlow;
     ctx.fillText(label, cx, cy + 0.5);
+    ctx.restore();
+  }
+
+  /** The real-world lesson, held on screen until the player moves on; habit phrases in rune colours. */
+  private renderVictoryLessonCard(ctx: CanvasRenderingContext2D, timeSec: number): void {
+    const spec = ENCOUNTER_SPECS[this.encounterKind];
+    const plain = spec.victoryTakeaway.replace(/^At work:\s*/i, '');
+    const text = plain.charAt(0).toUpperCase() + plain.slice(1);
+    const tags: Array<[RegExp, string]> = [
+      [/say what you want|split big jobs into clear roles/gi, PALETTE.runeGoal],
+      [/point (AI )?to the exact[^,.;—]*/gi, PALETTE.runeContext],
+      [/say what to avoid|set guardrails|tell AI what NOT to touch or change|clear safety rules|protect fragile data|bound/gi, PALETTE.runeConstraints],
+      [/ask (it|AI) to (double-)?check[^,.;]*|verify/gi, PALETTE.runeVerification],
+    ];
+    // colour per character, then lay out word by word
+    const colours: string[] = Array.from(text, () => PALETTE.parchment);
+    for (const [re, colour] of tags) {
+      for (const m of text.matchAll(re)) {
+        for (let i = m.index ?? 0; i < (m.index ?? 0) + m[0].length; i++) colours[i] = colour;
+      }
+    }
+    const words: Array<{ w: string; c: string }> = [];
+    let pos = 0;
+    for (const w of text.split(' ')) {
+      words.push({ w, c: colours[pos + Math.floor(w.length / 2)] ?? PALETTE.parchment });
+      pos += w.length + 1;
+    }
+
+    const w = 760;
+    const x = 640 - w / 2;
+    ctx.save();
+    ctx.font = '700 22px Georgia, serif';
+    const lines: Array<Array<{ w: string; c: string }>> = [[]];
+    let lineW = 0;
+    for (const word of words) {
+      const ww = ctx.measureText(word.w + ' ').width;
+      if (lineW + ww > w - 70 && lines[lines.length - 1].length) {
+        lines.push([]);
+        lineW = 0;
+      }
+      lines[lines.length - 1].push(word);
+      lineW += ww;
+    }
+    const h = 150 + lines.length * 32;
+    const y = 360 - h / 2;
+    ctx.fillStyle = 'rgba(14, 11, 9, 0.55)';
+    ctx.fillRect(0, 0, 1280, 720);
+    ctx.fillStyle = 'rgba(24, 18, 14, 0.96)';
+    ctx.strokeStyle = PALETTE.runeGoal;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 18);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = PALETTE.feedbackCrit;
+    ctx.font = '900 30px Georgia, serif';
+    ctx.fillText(this.bannerText || 'VICTORY!', 640, y + 40);
+    ctx.fillStyle = 'rgba(250, 243, 224, 0.7)';
+    ctx.font = '800 13px Inter, system-ui, sans-serif';
+    ctx.fillText('USE IT IN REAL LIFE: WITH ANY AI CHAT, AT WORK OR SCHOOL', 640, y + 76);
+
+    ctx.font = '700 22px Georgia, serif';
+    ctx.textAlign = 'left';
+    lines.forEach((line, li) => {
+      const total = line.reduce((acc, wd) => acc + ctx.measureText(wd.w + ' ').width, 0);
+      let cx = 640 - total / 2;
+      const cy = y + 112 + li * 32;
+      for (const wd of line) {
+        ctx.fillStyle = wd.c;
+        ctx.fillText(wd.w, cx, cy);
+        cx += ctx.measureText(wd.w + ' ').width;
+      }
+    });
+
+    const pulse = this.reducedMotion ? 1 : 0.7 + 0.3 * Math.sin(timeSec * 4);
+    ctx.globalAlpha = pulse;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F5D68A';
+    ctx.font = '700 15px Inter, system-ui, sans-serif';
+    ctx.fillText('Click, press E, or say "continue"', 640, y + h - 28);
     ctx.restore();
   }
 

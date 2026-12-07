@@ -54,12 +54,68 @@ const ARCHMAGE_THINKING_LINES = [
   "Choosing one thing for you to practise next…",
 ];
 
+type HabitTag = "goal" | "context" | "guard" | "check";
+/** A prompt split into parts, each tagged with the habit it shows (untagged = glue words). */
+type TaggedPrompt = Array<string | [string, HabitTag]>;
+
+const HABIT_STYLE: Record<HabitTag, { label: string; color: string; bg: string }> = {
+  goal: { label: "Goal", color: "#8a5a0b", bg: "rgba(217, 155, 38, 0.20)" },
+  context: { label: "Context", color: "#1d6690", bg: "rgba(46, 139, 192, 0.16)" },
+  guard: { label: "Guardrail", color: "#9b3658", bg: "rgba(200, 90, 124, 0.16)" },
+  check: { label: "Check", color: "#1d7148", bg: "rgba(46, 158, 107, 0.17)" },
+};
+
+function HabitPrompt({ parts }: { parts: TaggedPrompt }) {
+  return (
+    <>
+      &ldquo;
+      {parts.map((part, i) => {
+        const [text, tag] = typeof part === "string" ? [part, undefined] : part;
+        return tag ? (
+          <span
+            key={i}
+            title={HABIT_STYLE[tag].label}
+            style={{
+              color: HABIT_STYLE[tag].color,
+              background: HABIT_STYLE[tag].bg,
+              borderBottom: `2px solid ${HABIT_STYLE[tag].color}`,
+              borderRadius: 3,
+              padding: "0 2px",
+            }}
+          >
+            {text}
+          </span>
+        ) : (
+          <span key={i}>{text}</span>
+        );
+      })}
+      &rdquo;
+    </>
+  );
+}
+
+function HabitLegend() {
+  return (
+    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 11.5, fontWeight: 800 }}>
+      {(Object.keys(HABIT_STYLE) as HabitTag[]).map((k) => (
+        <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: HABIT_STYLE[k].color }}>
+          <span
+            aria-hidden="true"
+            style={{ width: 10, height: 10, borderRadius: 3, background: HABIT_STYLE[k].color, display: "inline-block" }}
+          />
+          {HABIT_STYLE[k].label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 interface StageTransferBridge {
   stageLabel: string;
   habitRule: string;
-  inGamePrompt: string;
+  inGamePrompt: TaggedPrompt;
   inGameWhy: string;
-  realWorldPrompt: string;
+  realWorldPrompt: TaggedPrompt;
   realWorldWhy: string;
   fallbackTip: string;
   fallbackSpoken: string;
@@ -67,12 +123,11 @@ interface StageTransferBridge {
 
 const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
   1: {
-    stageLabel: "Stage 1 · Clear Goal & Context",
-    habitRule: "State the exact outcome, point to the real target, and check proof.",
-    inGamePrompt: '"Fire bolt middle dummy, verify shadow."',
-    inGameWhy: "Named the exact target and checked the ground shadow to skip the Mirage.",
-    realWorldPrompt:
-      '"Summarize Q3 sales from this PDF in 3 bullets. Quote exact page numbers."',
+    stageLabel: "Stage 1 · The Four Habits",
+    habitRule: "Say what you want, which one, what to avoid, and ask it to check.",
+    inGamePrompt: [["Hit the dummy with fire", "goal"], ", ", ["the one with a shadow", "context"], ", ", ["don't touch the lanterns", "guard"], ", ", ["check it's the real one first", "check"], "."],
+    inGameWhy: "One spell with all four habits: the real dummy, nothing broken, mirage skipped.",
+    realWorldPrompt: [["Summarize Q3 sales in 3 bullets", "goal"], " ", ["from the attached PDF", "context"], ". ", ["Don't change any figures", "guard"], ". ", ["Quote the page number for each", "check"], "."],
     realWorldWhy: "Works in Gemini, Copilot, ChatGPT, or Claude—no vague guesses.",
     fallbackTip:
       "Next stage, split big jobs across Scout, Ward, and Critic instead of one giant spell.",
@@ -82,10 +137,9 @@ const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
   2: {
     stageLabel: "Stage 2 · Role Delegation (Dojo)",
     habitRule: "Stop asking one AI to do everything. Assign clear, focused roles.",
-    inGamePrompt: "Scout spots the target. Ward blocks hazards. Critic pops Mirages.",
+    inGamePrompt: [["Scout: find the real imp", "context"], ". ", ["Ward: shield the lanterns", "guard"], ". ", ["Critic: check for mirages", "check"], "."],
     inGameWhy: "Three focused helpers outperform one overloaded wizard.",
-    realWorldPrompt:
-      '"Step 1: Pull key facts from this doc. Step 2: Flag risks. Step 3: Draft the reply."',
+    realWorldPrompt: [["Step 1: pull the key facts from this doc", "context"], ". ", ["Step 2: flag anything risky", "guard"], ". ", ["Step 3: draft the reply", "goal"], " and ", ["check it against the facts", "check"], "."],
     realWorldWhy: "Separates research, review, and writing for sharper results.",
     fallbackTip:
       "In the Ruins, add explicit safety rules so your spells never splash fragile allies.",
@@ -95,10 +149,9 @@ const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
   3: {
     stageLabel: "Stage 3 · Safety Guardrails & Scope",
     habitRule: "Tell AI what NOT to touch before it takes action.",
-    inGamePrompt: '"Strike only the top imp. Avoid the Crystal Lantern."',
+    inGamePrompt: [["Strike", "goal"], " ", ["only the top imp", "context"], ". ", ["Avoid the Crystal Lantern", "guard"], "."],
     inGameWhy: "Clear boundaries protect fragile allies and stop costly side effects.",
-    realWorldPrompt:
-      '"Rewrite this client email in a calm tone. Do not change prices, dates, or legal terms."',
+    realWorldPrompt: [["Rewrite", "goal"], " ", ["this client email", "context"], " ", ["in a calm tone", "goal"], ". ", ["Do not change prices, dates, or legal terms", "guard"], "."],
     realWorldWhy: "Protects sensitive numbers, names, and policies in daily work.",
     fallbackTip:
       "For the Hydra Boss, combine all 4 habits: verify the shadow first, then strike.",
@@ -108,10 +161,9 @@ const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
   4: {
     stageLabel: "Stage 4 · Hallucination Verification",
     habitRule: "Never trust a loud answer without evidence. Verify, bound, then act.",
-    inGamePrompt: '"Verify shadow, strike only the real Hydra head, skip mirages."',
+    inGamePrompt: [["Verify the shadow", "check"], ", ", ["strike", "goal"], " ", ["only the real Hydra head", "context"], ", ", ["skip mirages", "guard"], "."],
     inGameWhy: "Exposed the one real head and ignored confident illusions.",
-    realWorldPrompt:
-      '"List 3 sources for this claim. Mark any quote you cannot verify as [UNVERIFIED]."',
+    realWorldPrompt: [["List 3 sources", "goal"], " ", ["for this claim", "context"], ". ", ["Don't invent any", "guard"], ". ", ["Mark any quote you cannot verify as [UNVERIFIED]", "check"], "."],
     realWorldWhy: "Catches fabricated citations and bad math before you share them.",
     fallbackTip:
       "Carry these 4 habits—Goal, Context, Guardrails, Check—into every AI chat.",
@@ -370,6 +422,7 @@ export function ZoneReviewModal({
                 Gemini &middot; Copilot &middot; ChatGPT &middot; Claude
               </span>
             </div>
+            <HabitLegend />
 
             <div
               style={{
@@ -415,7 +468,7 @@ export function ZoneReviewModal({
                     color: "#1c1108",
                   }}
                 >
-                  {bridge.inGamePrompt}
+                  <HabitPrompt parts={bridge.inGamePrompt} />
                 </p>
                 <p
                   style={{
@@ -466,7 +519,7 @@ export function ZoneReviewModal({
                     color: "#064e3b",
                   }}
                 >
-                  {bridge.realWorldPrompt}
+                  <HabitPrompt parts={bridge.realWorldPrompt} />
                 </p>
                 <p
                   style={{

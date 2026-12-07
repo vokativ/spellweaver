@@ -98,12 +98,12 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 const CONFIRM_RE = /^(yes|yeah|yep|yup|ok|okay|sure|ready|go|let'?s go|let'?s do it|fight|start|begin)\b/i;
 
 const ZONE1_NARRATION: Array<{ habit: HabitKey | null; text: string }> = [
-  { habit: null, text: 'Welcome, apprentice! A good wizard does four things in every spell. Listen closely.' },
-  { habit: 'clear_goal', text: 'One: say WHAT you want. Hit the dummy with fire.' },
-  { habit: 'context_pointing', text: 'Two: say WHICH one, and where. The top dummy, the one with a shadow.' },
-  { habit: 'constraints_guardrails', text: "Three: say what to AVOID, so nothing goes sideways. Don't touch the lanterns." },
-  { habit: 'verification', text: "Four: ask it to CHECK it worked. Check it's the real one first." },
-  { habit: null, text: "We'll practise them one at a time. Walk to the training ground, by the dummy." },
+  { habit: null, text: 'Welcome, apprentice! Every great spell does four things.' },
+  { habit: 'clear_goal', text: 'One: say WHAT you want.' },
+  { habit: 'context_pointing', text: 'Two: say WHICH one.' },
+  { habit: 'constraints_guardrails', text: 'Three: say what to AVOID.' },
+  { habit: 'verification', text: 'Four: ask it to CHECK it worked.' },
+  { habit: null, text: "You'll practise each one on a dummy. Walk over and press E." },
 ];
 
 export class GameEngine implements IGameEngine {
@@ -614,10 +614,9 @@ export class GameEngine implements IGameEngine {
     this.effects.setReducedMotion(this.settings.reducedMotion);
     this.sfx.setMuted(this.settings.muted);
     this.sfx.setMusicEnabled(this.settings.musicEnabled);
-    this.sfx.setVoiceCoachOptions(
-      this.settings.voiceCoachEnabled,
-      this.settings.classroomSilentMode
-    );
+    // Keyboard-only (classroom) mode is about the mic and pacing, not sound: music and
+    // voice have their own toggles, so it must not silence them behind the player's back.
+    this.sfx.setVoiceCoachOptions(this.settings.voiceCoachEnabled, false);
     this.emitHudSnapshot();
   }
 
@@ -682,7 +681,7 @@ export class GameEngine implements IGameEngine {
       this.emitHudSnapshot();
       return;
     }
-    this.narrationTimer = Math.max(3.2, line.text.length * 0.068 + 1.2);
+    this.narrationTimer = Math.max(2.4, line.text.length * 0.068 + 1.1);
     this.pushCaption('Archmage', line.text, 'info');
     this.sfx.unlockFromGesture();
     this.sfx.speakHint(line.text, true);
@@ -700,6 +699,10 @@ export class GameEngine implements IGameEngine {
 
   /** "yes" (typed or spoken) while a fight prompt is showing starts the fight. Returns true if consumed. */
   tryConfirmEncounter(text: string): boolean {
+    if (this.mode === 'battle' && this.battleArena.isAwaitingVictoryContinue()) {
+      // While the lesson card waits, any spell or "continue" just moves on (no API call)
+      return this.battleArena.continueFromVictory();
+    }
     if (this.mode !== 'exploration') return false;
     if (this.computeInteractPrompt()?.kind !== 'battle') return false;
     if (!CONFIRM_RE.test(text.trim())) return false;
@@ -1312,6 +1315,10 @@ export class GameEngine implements IGameEngine {
   }
 
   triggerInteract(): void {
+    if (this.mode === 'battle') {
+      if (this.battleArena.continueFromVictory()) this.emitHudSnapshot();
+      return;
+    }
     if (this.mode !== 'exploration') return;
 
     if (this.isNarrating()) {

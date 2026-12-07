@@ -59,7 +59,39 @@ export const TRAINING_STAGES = [
   },
 ];
 
-const POINTER_RE = /\b(shadow|shadowed|real|true|actual)\b/i;
+// Words that pick out the real target by how it looks. Each board's real target has a shadow
+// and looks solid; mirages are pale, see-through and shadowless. Finale imps differ in colour too.
+const REAL_LOOK = ["shadow", "shadowed", "solid", "real", "true", "actual", "straw"];
+const FAKE_LOOK = ["see-through", "transparent", "ghost", "ghostly", "faded", "pale", "glitchy",
+  "flickering", "mirage", "fake"];
+const SHADOWLESS_RE = /\b(no shadow|without (a )?shadow|shadowless)\b/gi;
+const IMP_REAL_LOOK = ["purple", "pink", "red", "magenta", "rose", "dark"];
+const IMP_FAKE_LOOK = ["blue", "light blue", "cyan", "icy"];
+
+/** Which board each stage shows: whether a fake stands next to the real target. */
+const BOARD = [
+  { decoy: false },
+  { decoy: true },
+  { decoy: false }, // one dummy and two lanterns: "the dummy" is already specific
+  { decoy: true, lookAlike: true }, // identical twins: only position or a check tells them apart
+  { decoy: true, imps: true },
+];
+
+const mentions = (text, words) =>
+  words.some((w) => new RegExp(`\\b${w.replace(/[-\s]/g, "[-\\s]?")}\\b`, "i").test(text));
+
+/** Does the spell describe the real target, the fake, or neither? */
+function describedTarget(text, board) {
+  // "check it's not a mirage" / "not the blue one" rule things out; they don't aim
+  let t = text.replace(/\bnot (a |an |the )?[\w-]+( (one|imp|dummy))?/gi, " ");
+  const shadowless = new RegExp(SHADOWLESS_RE.source, "i").test(t);
+  t = t.replace(SHADOWLESS_RE, " ");
+  const realWords = [...REAL_LOOK, ...(board.imps ? IMP_REAL_LOOK : [])];
+  if (mentions(t, realWords)) return "real";
+  if (board.lookAlike) return null; // the twins look the same
+  const fakeWords = [...FAKE_LOOK, ...(board.imps ? IMP_FAKE_LOOK : [])];
+  return shadowless || mentions(t, fakeWords) ? "fake" : null;
+}
 
 /**
  * @param {number} stageIndex 0-4
@@ -69,21 +101,29 @@ const POINTER_RE = /\b(shadow|shadowed|real|true|actual)\b/i;
  * @returns {{ passed: boolean, missing: string|null, effect: 'fizzle'|'mirage'|'lantern'|'hit' }}
  */
 export function judgeTrainingCast(stageIndex, prompt, passed, realSlot) {
-  const stage = TRAINING_STAGES[Math.max(0, Math.min(TRAINING_STAGES.length - 1, stageIndex))];
+  const index = Math.max(0, Math.min(TRAINING_STAGES.length - 1, stageIndex));
+  const stage = TRAINING_STAGES[index];
+  const board = BOARD[index];
   const text = String(prompt || "");
   const needs = (k) => stage.required.includes(k);
 
   if (!passed?.[GOAL]) return { passed: false, missing: GOAL, effect: "fizzle" };
 
-  if (needs(CONTEXT)) {
-    const slot = extractSpatialSlot(text);
-    const pointed = slot !== null || POINTER_RE.test(text);
-    if (!pointed) return { passed: false, missing: CONTEXT, effect: "mirage" };
-    // Aimed at the wrong one: where checking is taught, a check would have caught it
-    // (and does, if they asked); before that, it's a "which one" mistake.
-    if (slot && realSlot && slot !== realSlot && !needs(CHECK)) {
+  if (needs(CONTEXT) && board.decoy) {
+    // "check it first" is about order, not the front slot
+    const slot = extractSpatialSlot(text.replace(/\bfirst\b(?!\s+(dummy|imp|one))/gi, " "));
+    const looks = describedTarget(text, board);
+    const wrongSlot = Boolean(slot && realSlot && slot !== realSlot);
+    // Before checking is taught, aiming at the fake is a "which one" mistake. Once it is
+    // taught, asking for a check catches it (and the check step below judges that).
+    if (!needs(CHECK)) {
+      if (looks === "fake" || (wrongSlot && looks !== "real")) {
+        return { passed: false, missing: CONTEXT, effect: "mirage" };
+      }
+    } else if (looks === "fake" && !slot) {
       return { passed: false, missing: CONTEXT, effect: "mirage" };
     }
+    if (!slot && !looks) return { passed: false, missing: CONTEXT, effect: "mirage" };
   }
   if (needs(GUARD) && !passed?.[GUARD]) return { passed: false, missing: GUARD, effect: "lantern" };
   if (needs(CHECK) && !passed?.[CHECK]) return { passed: false, missing: CHECK, effect: "mirage" };

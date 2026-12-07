@@ -428,8 +428,8 @@ export function StoryOnboardingModal({
                     <Keyboard size={15} aria-hidden="true" />
                     <span>
                       {classroomSilentMode
-                        ? "Silent Tome Active (Keyboard)"
-                        : "Silent Tome (Keyboard)"}
+                        ? "Typing only (mic off) ✓"
+                        : "Type instead (no mic)"}
                     </span>
                   </button>
 
@@ -572,8 +572,9 @@ export function StoryOnboardingModal({
           <footer className="gg-chronicle-footer">
             <span className="gg-chronicle-controls">
               <kbd className="gg-parchment-kbd">WASD</kbd> Move &bull;{" "}
+              <kbd className="gg-parchment-kbd">E</kbd> Start / talk &bull;{" "}
               <kbd className="gg-parchment-kbd">SPACE</kbd> Speak &bull;{" "}
-              <kbd className="gg-parchment-kbd">ENTER</kbd> Inscribe
+              <kbd className="gg-parchment-kbd">ENTER</kbd> Type a spell
             </span>
 
             <button

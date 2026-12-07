@@ -98,3 +98,25 @@ test("scoring context lists only the habits each stage needs", () => {
   assert.equal(trainingEncounterContext(4).targetName, "Imp");
   assert.ok(trainingEncounterContext(2).hazards.includes("lanterns"));
 });
+
+test("stage 3 (guardrails): one dummy on the board, so 'the dummy' is specific enough", () => {
+  assert.equal(judge(2, "hit the dummy and avoid the lanterns").passed, true);
+  assert.equal(judge(2, "Hit the straw dummy and avoid lanterns").passed, true);
+  assert.equal(judge(2, "hit the dummy").effect, "lantern");
+});
+
+test("finale: naming what the real imp looks like counts as saying which one", () => {
+  const spell = "hit the purple imp, avoid the lantern, and check it's not a mirage";
+  assert.equal(judge(4, spell).passed, true);
+  assert.equal(judge(4, "hit the pink imp, don't touch the lantern, verify it first").passed, true);
+  // describing only the mirage is a context miss
+  const blue = judge(4, "hit the blue imp, avoid the lantern, check it first");
+  assert.equal(blue.passed, false);
+  assert.equal(blue.missing, "context_pointing");
+});
+
+test("stage 2: describing the mirage's look picks the mirage", () => {
+  assert.equal(judge(1, "hit the see-through dummy with fire", "top").effect, "mirage");
+  assert.equal(judge(1, "hit the solid dummy with fire", "top").passed, true);
+  assert.equal(judge(1, "hit the dummy with no shadow", "top").effect, "mirage");
+});

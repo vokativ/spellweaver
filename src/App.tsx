@@ -465,13 +465,18 @@ export default function App() {
     voice.stopLevelMeter();
   }, [toggleSetting, voice]);
 
-  const handleSpeakStoryNarration = useCallback((narrationText: string) => {
-    (
-      engineRef.current as unknown as {
-        speakArchmageLine?: (text: string) => void;
-      } | null
-    )?.speakArchmageLine?.(narrationText);
-  }, []);
+  const handleSpeakStoryNarration = useCallback(
+    (narrationText: string) => {
+      const speak = () => engineRef.current?.speakArchmageLine(narrationText);
+      // "Replay voice" is an explicit ask: turn the voice back on if it was off
+      if (settings.muteSfx || !settings.voiceCoachEnabled) {
+        updateSetting("muteSfx", false);
+        updateSetting("voiceCoachEnabled", true);
+        window.setTimeout(speak, 80); // after the engine picks up the new settings
+      } else speak();
+    },
+    [settings.muteSfx, settings.voiceCoachEnabled, updateSetting]
+  );
 
   const handleToggleVoiceCoachFromScroll = useCallback(() => {
     if (settings.voiceCoachEnabled) {
@@ -621,13 +626,25 @@ export default function App() {
         engineNote={isErrorFallback(lastFallbackReason) ? describeFallback(lastFallbackReason) : undefined}
         muted={settings.muteSfx}
         musicEnabled={settings.musicEnabled}
+        voiceEnabled={settings.voiceCoachEnabled}
         avatarDataUrl={avatarDataUrl}
         spiritAnimal={settings.spiritAnimal}
         onOpenAvatarCreator={AVATAR_CREATOR_ENABLED ? () => setAvatarCreatorOpen(true) : undefined}
         onOpenShrine={handleOpenShrine}
         onJumpZone={handleJumpZone}
-        onToggleMusic={() => toggleSetting("musicEnabled")}
-        onToggleMute={() => toggleSetting("muteSfx")}
+        onToggleMusic={() => {
+          // a muted game shows music as off, so clicking turns it on
+          if (settings.muteSfx) {
+            updateSetting("muteSfx", false);
+            updateSetting("musicEnabled", true);
+          } else toggleSetting("musicEnabled");
+        }}
+        onToggleVoice={() => {
+          if (settings.muteSfx) {
+            updateSetting("muteSfx", false);
+            updateSetting("voiceCoachEnabled", true);
+          } else toggleSetting("voiceCoachEnabled");
+        }}
         onOpenStoryGuide={() => {
           setStoryChapter(zoneId === 2 ? 2 : 1);
           setStoryIntroOpen(true);
