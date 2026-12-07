@@ -26,6 +26,7 @@ import type {
 } from '../../shared/types.ts';
 import { BattleArena } from './battleArena.ts';
 import { trainingEncounterContext } from '../../shared/trainingGround.js';
+import { helperEncounterContext } from '../../shared/helperLessons.js';
 import { HallucinationHydra } from './bossHydra.ts';
 import { EffectsManager } from './effects.ts';
 import { FamiliarSystem } from './familiars.ts';
@@ -97,13 +98,24 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 
 const CONFIRM_RE = /^(yes|yeah|yep|yup|ok|okay|sure|ready|go|let'?s go|let'?s do it|fight|start|begin)\b/i;
 
-const ZONE1_NARRATION: Array<{ habit: HabitKey | null; text: string }> = [
+type NarrationLine = { habit: HabitKey | null; text: string };
+const ZONE1_NARRATION: NarrationLine[] = [
   { habit: null, text: 'Welcome, apprentice! Every great spell does four things.' },
   { habit: 'clear_goal', text: 'One: say WHAT you want.' },
   { habit: 'context_pointing', text: 'Two: say WHICH one.' },
   { habit: 'constraints_guardrails', text: 'Three: say what to AVOID.' },
   { habit: 'verification', text: 'Four: ask it to CHECK it worked.' },
   { habit: null, text: "You'll practise each one on a dummy. Walk over and press E." },
+];
+
+/** Zone 2 opens with a quick recall of the four habits before meeting the first helper. */
+const ZONE2_RECALL: NarrationLine[] = [
+  { habit: null, text: 'Quick recall! Every great spell does four things.' },
+  { habit: 'clear_goal', text: 'WHAT you want.' },
+  { habit: 'context_pointing', text: 'WHICH one.' },
+  { habit: 'constraints_guardrails', text: 'What to AVOID.' },
+  { habit: 'verification', text: 'CHECK it worked.' },
+  { habit: null, text: "Your helpers each own one of these. Let's meet the Scout!" },
 ];
 
 export class GameEngine implements IGameEngine {
@@ -152,6 +164,8 @@ export class GameEngine implements IGameEngine {
   private narrationIndex = -1;
   private narrationTimer = 0;
   private zone1NarrationDone = false;
+  private zone2RecallDone = false;
+  private narrationLines: NarrationLine[] = ZONE1_NARRATION;
   // Clickable fight-confirm bubble above the wizard (world coords)
   private promptBubbleRect: { x: number; y: number; w: number; h: number } | null = null;
   private sparkShattered = true;
@@ -508,7 +522,8 @@ export class GameEngine implements IGameEngine {
             ? 'ward_golem'
             : 'critic_wisp';
       this.exitBattleToExploration(() => {
-        this.trainDojoFamiliar(famId, false);
+        this.trainDojoFamiliar(famId, true);
+        this.syncDojoFollowers(true);
         this.emitHudSnapshot();
       });
       return;
@@ -666,6 +681,13 @@ export class GameEngine implements IGameEngine {
   }
 
   private startZone1Narration(): void {
+    this.narrationLines = ZONE1_NARRATION;
+    this.narrationIndex = -1;
+    this.advanceNarration();
+  }
+
+  private startZone2Recall(): void {
+    this.narrationLines = ZONE2_RECALL;
     this.narrationIndex = -1;
     this.advanceNarration();
   }
@@ -673,15 +695,21 @@ export class GameEngine implements IGameEngine {
   /** Enter / click skips to the next line. */
   advanceNarration(): void {
     this.narrationIndex += 1;
-    const raw = ZONE1_NARRATION[this.narrationIndex];
+    const raw = this.narrationLines[this.narrationIndex];
     const line = raw && { ...raw, text: this.withPlayerElement(raw.text) };
     if (!line) {
       this.narrationIndex = -1;
-      this.zone1NarrationDone = true;
+      if (this.narrationLines === ZONE2_RECALL) {
+        this.zone2RecallDone = true;
+        this.syncDojoFollowers(true);
+      } else {
+        this.zone1NarrationDone = true;
+      }
       this.emitHudSnapshot();
       return;
     }
-    this.narrationTimer = Math.max(2.4, line.text.length * 0.068 + 1.1);
+    const minSec = this.narrationLines === ZONE2_RECALL ? 1.7 : 2.4;
+    this.narrationTimer = Math.max(minSec, line.text.length * 0.068 + 1.1);
     this.pushCaption('Archmage', line.text, 'info');
     this.sfx.unlockFromGesture();
     this.sfx.speakHint(line.text, true);
@@ -803,6 +831,30 @@ export class GameEngine implements IGameEngine {
     return this.settings.playerElement ?? 'fire';
   }
 
+  /**
+   * In the dojo, only the helpers met so far follow the wizard: the Scout after the recall,
+   * the Ward after the Scout lesson, the Critic after the Ward lesson.
+   */
+  private syncDojoFollowers(announce = false): void {
+    if (this.zoneId !== 2) return;
+    const all = this.isAllDojoTrained();
+    const follows: Record<FamiliarId, boolean> = {
+      scout_sprite: all || this.zone2RecallDone || this.dojoTrained.scout_sprite,
+      ward_golem: all || this.dojoTrained.scout_sprite,
+      critic_wisp: all || this.dojoTrained.ward_golem,
+    };
+    for (const id of ['scout_sprite', 'ward_golem', 'critic_wisp'] as FamiliarId[]) {
+      const joining = follows[id] && !this.familiars.isUnlocked(id);
+      this.familiars.setUnlocked(id, follows[id]);
+      if (follows[id]) this.familiars.trainSingleFamiliar(id); // calm followers, not chaos
+      if (joining && announce) {
+        const name = id === 'scout_sprite' ? 'Scout' : id === 'ward_golem' ? 'Ward' : 'Critic';
+        this.effects.spawnCallout(this.player.x, this.player.y - 60, `${name} joined you!`, PALETTE.runeGoalGlow, 1.05);
+        this.pushCaption('Archmage', `The ${name} joins you! ${this.getDojoStagePrompt()}`, 'swarm');
+      }
+    }
+  }
+
   private syncDojoStage(): void {
     if (!this.dojoTrained.scout_sprite) {
       this.activeDojoStage = 0;
@@ -823,17 +875,12 @@ export class GameEngine implements IGameEngine {
   }
 
   private getDojoStagePrompt(): string {
-    if (this.activeDojoStage === 0) {
-      return "Stage 1/3 — Train Scout: Tell Scout to mark the nearest Imp's core and ignore butterflies.";
-    }
-    if (this.activeDojoStage === 1) {
-      return 'Stage 2/3 — Train Ward: Tell Ward to block incoming orbs and save 20% mana.';
-    }
-    if (this.activeDojoStage === 2) {
-      return 'Stage 3/3 — Train Critic: Tell Critic to check floor shadows and pop fake Decoys.';
-    }
-    return 'All 3 Helpers Awakened! Swarm Sync is ready — head east to the Courtyard.';
+    if (this.activeDojoStage === 0) return 'Walk to a training post and press E to train with the Scout.';
+    if (this.activeDojoStage === 1) return 'Walk to a training post and press E to meet the Ward.';
+    if (this.activeDojoStage === 2) return 'Walk to a training post and press E to meet the Critic.';
+    return 'Your team is in sync! Head east to the Moonlit Courtyard.';
   }
+
 
   private isAllDojoTrained(): boolean {
     return (
@@ -1108,6 +1155,19 @@ export class GameEngine implements IGameEngine {
     }
   }
 
+  /** Top-bar zone jump. Jumping to Zone 2 replays the dojo lessons from the start. */
+  jumpToZoneFromMenu(zoneId: ZoneId): void {
+    if (zoneId === 2) {
+      this.dojoTrained = { scout_sprite: false, ward_golem: false, critic_wisp: false };
+      this.zone2RecallDone = false;
+      this.zone2ArchUnlocked = false;
+      for (const k of ['z2_dojo_scout', 'z2_dojo_ward', 'z2_dojo_critic'] as BattleEncounterKind[]) {
+        this.completedEncounters.delete(k);
+      }
+    }
+    this.jumpToZone(zoneId);
+  }
+
   jumpToZone(zoneId: ZoneId): void {
     this.mode = 'exploration';
     this.battleArena.reset();
@@ -1145,31 +1205,22 @@ export class GameEngine implements IGameEngine {
         'info'
       );
     } else if (zoneId === 2) {
-      this.familiars.unlockAll();
       this.zone1ArchUnlocked = true;
       this.syncDojoStage();
-      if (!this.isAllDojoTrained()) {
-        // Start untrained Dojo helpers in playful chaos so coaching them feels magical!
-        this.familiars.updateConfig(
-          structuredClone(PRESET_FAMILIAR_CONFIGS.chaos_demo) as FamiliarSwarmConfig
-        );
-        for (const id of ['scout_sprite', 'ward_golem', 'critic_wisp'] as FamiliarId[]) {
-          if (this.dojoTrained[id]) {
-            this.familiars.trainSingleFamiliar(id);
-          }
-        }
-      }
-      this.spawnDojoProps();
-      this.pushCaption(
-        'Archmage',
-        this.isAllDojoTrained()
-          ? 'Familiar Dojo: All 3 helpers synced! Head east to the Moonlit Courtyard.'
-          : this.getDojoStagePrompt(),
-        'swarm'
+      this.familiars.updateConfig(
+        structuredClone(PRESET_FAMILIAR_CONFIGS.chaos_demo) as FamiliarSwarmConfig
       );
-      if (!this.isAllDojoTrained()) {
-        this.sfx.speakHint(
-          'Welcome to the Familiar Dojo! Let us train one helper at a time, starting with Scout — or say Recommended and Explain!'
+      this.syncDojoFollowers();
+      this.spawnDojoProps();
+      if (!this.isAllDojoTrained() && !this.zone2RecallDone) {
+        this.startZone2Recall();
+      } else {
+        this.pushCaption(
+          'Archmage',
+          this.isAllDojoTrained()
+            ? 'Familiar Dojo: your team is in sync! Head east to the Moonlit Courtyard.'
+            : this.getDojoStagePrompt(),
+          'swarm'
         );
       }
     } else if (zoneId === 3) {
@@ -2005,6 +2056,19 @@ export class GameEngine implements IGameEngine {
       target &&
       (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 
+    // The victory lesson card waits for E (or Enter), even if the spell box still has focus
+    const k = e.key.toLowerCase();
+    if (
+      this.mode === 'battle' &&
+      (k === 'e' || k === 'enter') &&
+      this.battleArena.isAwaitingVictoryContinue() &&
+      (!isTyping || !String((target as HTMLInputElement).value ?? '').trim())
+    ) {
+      e.preventDefault();
+      if (this.battleArena.continueFromVictory()) this.emitHudSnapshot();
+      return;
+    }
+
     if (isTyping) return;
 
     if (this.mode !== 'exploration') return;
@@ -2815,10 +2879,10 @@ export class GameEngine implements IGameEngine {
         const st = layout.dojoStations;
         const label =
           nextDojo === 'z2_dojo_scout'
-            ? 'Train the Scout?'
+            ? 'Train with the Scout?'
             : nextDojo === 'z2_dojo_ward'
-              ? 'Train the Ward?'
-              : 'Train the Critic?';
+              ? 'Meet the Ward?'
+              : 'Meet the Critic?';
         const nearAny =
           Math.hypot(this.player.x - st.scoutDummy.x, this.player.y - st.scoutDummy.y) < 115 ||
           Math.hypot(this.player.x - st.wardLauncher.x, this.player.y - st.wardLauncher.y) < 115 ||
@@ -2840,7 +2904,8 @@ export class GameEngine implements IGameEngine {
     if (this.zoneId === 4 && !this.completedEncounters.has('z4_hydra_boss') && this.player.x >= 460) {
       return { label: 'Face the Hydra?', kind: 'battle' };
     }
-    if (layout.shrinePos) {
+    // The dojo teaches helpers inside the spell; the Shrine returns from Zone 3 on
+    if (layout.shrinePos && this.zoneId !== 2) {
       if (Math.hypot(this.player.x - layout.shrinePos.x, this.player.y - layout.shrinePos.y) < 84) {
         return { label: 'Press [E] to Open Summoning Shrine', kind: 'shrine' };
       }
@@ -2963,35 +3028,20 @@ export class GameEngine implements IGameEngine {
           };
         }
         case 'z2_dojo_scout':
-          return {
-            zoneId: 'zone2_dojo',
-            lessonId: 'battle_z2_dojo_scout',
-            targetName: 'Imp',
-            targetWeakSpot: 'glowing core',
-            hazards: ['Decoy'],
-            activeFamiliars,
-            requiredHabits: ['clear_goal', 'context_pointing'],
-          };
         case 'z2_dojo_ward':
+        case 'z2_dojo_critic': {
+          const stage = this.battleArena.getLessonStage();
+          const hl = helperEncounterContext(stage);
           return {
             zoneId: 'zone2_dojo',
-            lessonId: 'battle_z2_dojo_ward',
-            targetName: 'Launcher',
-            targetWeakSpot: 'around me',
-            hazards: ['bubbles', 'myself'],
+            lessonId: `battle_z2_lesson_${stage + 1}`,
+            targetName: hl.targetName,
+            targetWeakSpot: hl.targetWeakSpot,
+            hazards: hl.hazards,
             activeFamiliars,
-            requiredHabits: ['clear_goal', 'constraints_guardrails'],
+            requiredHabits: hl.requiredHabits as HabitKey[],
           };
-        case 'z2_dojo_critic':
-          return {
-            zoneId: 'zone2_dojo',
-            lessonId: 'battle_z2_dojo_critic',
-            targetName: 'Decoy',
-            targetWeakSpot: 'floor shadow',
-            hazards: ['Decoy'],
-            activeFamiliars,
-            requiredHabits: ['clear_goal', 'verification'],
-          };
+        }
         case 'z3_ring_trial':
           return {
             zoneId: 'zone3_courtyard',
@@ -3170,7 +3220,7 @@ export class GameEngine implements IGameEngine {
       interactPrompt: this.computeInteractPrompt(),
       narration:
         this.narrationIndex >= 0
-          ? { habit: ZONE1_NARRATION[this.narrationIndex].habit, text: ZONE1_NARRATION[this.narrationIndex].text }
+          ? { habit: this.narrationLines[this.narrationIndex].habit, text: this.narrationLines[this.narrationIndex].text }
           : null,
       tutorial: this.getTutorialHint(),
       encounter: this.getEncounterContext(),
@@ -3196,7 +3246,7 @@ export class GameEngine implements IGameEngine {
     const py = this.player.y;
 
     if (this.narrationIndex >= 0) {
-      const raw = ZONE1_NARRATION[this.narrationIndex];
+      const raw = this.narrationLines[this.narrationIndex];
       const line = { ...raw, text: this.withPlayerElement(raw.text) };
       const w = 500;
       const x = Math.max(16, Math.min(WORLD_WIDTH - w - 16, px - w / 2));
@@ -3220,12 +3270,12 @@ export class GameEngine implements IGameEngine {
         { key: 'verification', label: 'Check', color: PALETTE.runeVerification },
       ];
       const reached = (k: HabitKey) =>
-        ZONE1_NARRATION.slice(0, this.narrationIndex + 1).some((l) => l.habit === k);
+        this.narrationLines.slice(0, this.narrationIndex + 1).some((l) => l.habit === k);
       gems.forEach((g, i) => {
         const gx = x + 34 + i * ((w - 120) / 3);
         const gy = y + 26;
         const on = line.habit === g.key;
-        const seen = reached(g.key) || this.narrationIndex === ZONE1_NARRATION.length - 1;
+        const seen = reached(g.key) || this.narrationIndex === this.narrationLines.length - 1;
         if (on) {
           ctx.fillStyle = g.color + '66';
           ctx.beginPath();

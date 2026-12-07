@@ -135,10 +135,10 @@ const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
       "Zone 1 clear! State your goal, name your source, and verify before you act.",
   },
   2: {
-    stageLabel: "Stage 2 · Role Delegation (Dojo)",
-    habitRule: "Stop asking one AI to do everything. Assign clear, focused roles.",
-    inGamePrompt: [["Scout: find the real imp", "context"], ". ", ["Ward: shield the lanterns", "guard"], ". ", ["Critic: check for mirages", "check"], "."],
-    inGameWhy: "Three focused helpers outperform one overloaded wizard.",
+    stageLabel: "Stage 2 · Helpers & Team Sync",
+    habitRule: "Give each AI helper one clear job, plus shared rules so they don't collide.",
+    inGamePrompt: [["Scout, find the imp", "context"], ". ", ["Ward, protect the lantern", "guard"], ". ", ["Critic, check it's real first", "check"], ". ", ["Team, share what you find", "guard"], ". ", ["Hit it with fire", "goal"], "."],
+    inGameWhy: "One job each, and a team rule, turned three helpers into one strike.",
     realWorldPrompt: [["Step 1: pull the key facts from this doc", "context"], ". ", ["Step 2: flag anything risky", "guard"], ". ", ["Step 3: draft the reply", "goal"], " and ", ["check it against the facts", "check"], "."],
     realWorldWhy: "Separates research, review, and writing for sharper results.",
     fallbackTip:

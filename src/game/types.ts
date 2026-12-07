@@ -342,6 +342,7 @@ export interface IGameEngine {
   updateFamiliarConfig(config: FamiliarSwarmConfig, evalResponse?: FamiliarEvalResponse | null): void;
   getFamiliarConfig(): FamiliarSwarmConfig;
   jumpToZone(zoneId: ZoneId): void;
+  jumpToZoneFromMenu(zoneId: ZoneId): void;
   setClassroomSettings(settings: Partial<ClassroomSettings>): void;
   setShrineOpen(open: boolean): void;
   setPaused(paused: boolean): void;

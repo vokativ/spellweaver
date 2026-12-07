@@ -3,6 +3,7 @@
 
 import { analyzePromptLocally, extractSpatialSlot } from '../../shared/promptEvaluator.js';
 import { TRAINING_STAGES, judgeTrainingCast, trainingChips } from '../../shared/trainingGround.js';
+import { HELPER_STAGES, judgeHelperCast, helperChips } from '../../shared/helperLessons.js';
 import type { FamiliarId, HabitKey } from '../../shared/types.ts';
 import { buildBattleHydraHeads, pickNextHydraRealIndex } from './bossHydra.ts';
 import { EffectsManager } from './effects.ts';
@@ -115,6 +116,31 @@ const SLOT_COORDS: Record<BattleSlotId, { x: number; y: number }> = {
 
 const LANTERN_POS = { x: 565, y: 335 };
 
+// Zone 2 dojo lessons: helpers named in the spell, one new helper per lesson
+type HelperName = 'scout' | 'ward' | 'critic';
+const HELPER_FAMILIAR: Record<HelperName, FamiliarId> = {
+  scout: 'scout_sprite',
+  ward: 'ward_golem',
+  critic: 'critic_wisp',
+};
+const HELPER_COLOR: Record<HelperName, string> = {
+  scout: PALETTE.runeContext,
+  ward: PALETTE.runeConstraints,
+  critic: PALETTE.runeVerification,
+};
+// Clear of the coach panel under the hero (y >= 430) and the chemistry cards (y <= 236)
+const LESSON_ANCHORS: Record<FamiliarId, { x: number; y: number }> = {
+  scout_sprite: { x: 118, y: 292 },
+  ward_golem: { x: 372, y: 318 },
+  critic_wisp: { x: 112, y: 382 },
+};
+const LESSON_KIND_STAGE: Partial<Record<BattleEncounterKind, number>> = {
+  z2_dojo_scout: 0,
+  z2_dojo_ward: 1,
+  z2_dojo_critic: 2,
+};
+type LessonVerdict = ReturnType<typeof judgeHelperCast>;
+
 const ELEMENT_WORDS: Record<PlayerElement, string> = {
   fire: 'fire',
   thunder: 'lightning',
@@ -193,59 +219,47 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
       'Welcome to tactical spellcraft! Click a slot or name it in your spell — take all the time you need.',
   },
   z2_dojo_scout: {
-    title: 'Familiar Dojo — Scout Sprite',
-    subtitle: 'Context Pointing: Help Scout lock onto the real target',
+    title: 'Familiar Dojo — Meet the Scout',
+    subtitle: 'Context: tell your Scout which one, then strike',
     theme: 'dojo',
     activeFamiliars: ['scout_sprite'],
     canTestRun: false,
-    starterChips: [
-      'Spark bolt top dummy core',
-      'Scout, mark top shadowed dummy',
-      'Strike top dummy weak spot',
-    ],
-    showDontTellHint:
-      'Watch Scout in SWARM PREP: a tuned Scout locks onto the real top dummy weak spot!',
-    heroWhisperCue: 'Strike the weak spot!',
-    victoryTakeaway: 'At work: point AI to the exact file, section, or data it needs.',
-    introSpeaker: 'Scout',
-    introLine: 'Dojo Drill 1! Give me clear context so I mark the real top dummy, not butterflies!',
+    starterChips: [],
+    showDontTellHint: 'Real imps cast a shadow. Tell the Scout how to spot the real one.',
+    heroWhisperCue: '',
+    victoryTakeaway: 'At work: point AI to the exact thing it needs.',
+    introSpeaker: 'Archmage',
+    introLine: 'Meet the Scout! Tell it which one to find, then strike.',
   },
+
   z2_dojo_ward: {
-    title: 'Familiar Dojo — Ward Golem',
-    subtitle: 'Constraints & Guardrails: Shield the front bubble launcher',
+    title: 'Familiar Dojo — Meet the Ward',
+    subtitle: 'Guardrails: tell your Ward what to protect',
     theme: 'dojo',
-    activeFamiliars: ['ward_golem'],
+    activeFamiliars: ['scout_sprite', 'ward_golem'],
     canTestRun: false,
-    starterChips: [
-      'Safe protection ring that moves with me',
-      'Blast front launcher, only hit turret',
-      'Shield front bubbles and strike launcher',
-    ],
-    showDontTellHint:
-      'Guardrails keep you safe! Ward blocks incoming bubbles when its constraints are tuned.',
-    heroWhisperCue: 'Shield the front lane!',
-    victoryTakeaway: 'At work: set guardrails — tell AI what NOT to touch or change.',
-    introSpeaker: 'Ward',
-    introLine: 'Dojo Drill 2! Watch how I guard the front lane — or cast a Safe Ring to shield yourself!',
+    starterChips: [],
+    showDontTellHint: 'The lantern is fragile. Give the Ward a job: protect it.',
+    heroWhisperCue: '',
+    victoryTakeaway: 'At work: tell each AI what it must not touch.',
+    introSpeaker: 'Archmage',
+    introLine: 'Meet the Ward! Give the Scout its job, and tell the Ward what to protect.',
   },
+
   z2_dojo_critic: {
-    title: 'Familiar Dojo — Critic Wisp',
-    subtitle: 'Verification: Pop the shadowless Mirage, strike the Real Imp',
+    title: 'Familiar Dojo — Meet the Critic',
+    subtitle: 'Verification and team sync: one job each, shared rules',
     theme: 'dojo',
-    activeFamiliars: ['critic_wisp'],
+    activeFamiliars: ['scout_sprite', 'ward_golem', 'critic_wisp'],
     canTestRun: false,
-    starterChips: [
-      'Verify shadow on bottom, strike top imp',
-      'Fact-check decoys, frost bolt top imp',
-      'Check shadow and banish top imp',
-    ],
-    showDontTellHint:
-      'Only the Top Imp casts a shadow! Verification pops shadowless Mirages immediately.',
-    heroWhisperCue: 'Pop the shadowless Mirage!',
-    victoryTakeaway: 'At work: ask AI to double-check facts before you trust the output.',
-    introSpeaker: 'Critic',
-    introLine: 'Dojo Drill 3! Spot the shadowless Mirage below before striking the real Top Imp!',
+    starterChips: [],
+    showDontTellHint: 'Twins! Only a check tells them apart.',
+    heroWhisperCue: '',
+    victoryTakeaway: "At work: give each AI one job and shared rules, so they don't trip over each other.",
+    introSpeaker: 'Archmage',
+    introLine: 'Meet the Critic! Give all three helpers a job.',
   },
+
   z3_ring_trial: {
     title: 'Ancient Ruins — Protective Ring Trial',
     subtitle: 'Guardrails: Cast a Safe Ring that moves with you & does not hurt you',
@@ -384,6 +398,15 @@ export class BattleArena {
   // Zone 1 Training Ground (rules in shared/trainingGround.js). Survives reset() so a
   // rewind in the finale restarts the finale, not dummy 1.
   private trainingStage = 0;
+  // Zone 2 helper lessons
+  private lessonStage = 0;
+  private lessonMemory = { teamRule: false };
+  private lessonAdvanceTimer = 0;
+  private lessonStrikeTimer = 0;
+  private lessonStrike: (() => void) | null = null;
+  private lessonChemistry: LessonVerdict['chemistry'] | null = null;
+  private draftChemistry: LessonVerdict['chemistry'] | null = null;
+  private helperFlights = new Map<FamiliarId, { toX: number; toY: number; t: number; dur: number }>();
   private trainingAdvanceTimer = 0;
   private trainingMendTimer = 0;
   private trainingMisses = 0;
@@ -461,11 +484,24 @@ export class BattleArena {
     this.trainingMisses = 0;
   }
 
-  /** Live preview while typing: the splash circle shrinks once the draft has a guardrail. */
+  /** Live preview while typing: the splash circle shrinks once the draft has a guardrail,
+   *  and in the dojo the chemistry cards update as the player names helpers. */
   setDraftPrompt(text: string): void {
     this.draftHasGuardrail = Boolean(
       text && analyzePromptLocally(text).habits.constraints_guardrails?.passed
     );
+    this.draftChemistry =
+      this.isDojoLesson() && text.trim()
+        ? judgeHelperCast(this.lessonStage, text, this.lessonMemory, this.lessonRealSlot()).chemistry
+        : null;
+  }
+
+  isDojoLesson(): boolean {
+    return LESSON_KIND_STAGE[this.encounterKind] !== undefined;
+  }
+
+  getLessonStage(): number {
+    return this.lessonStage;
   }
 
   reset(): void {
@@ -489,6 +525,10 @@ export class BattleArena {
     this.showDontTellHint = undefined;
     this.victoryNotified = false;
     this.awaitingVictoryContinue = false;
+    this.lessonAdvanceTimer = 0;
+    this.lessonStrikeTimer = 0;
+    this.lessonStrike = null;
+    this.helperFlights.clear();
     this.rewindNotified = false;
     this.familiarVisuals = this.createDefaultFamiliarVisuals();
     this.effects = new EffectsManager();
@@ -536,6 +576,20 @@ export class BattleArena {
       this.activeFamiliarIds = [];
     }
 
+    const lessonStart = LESSON_KIND_STAGE[kind];
+    if (lessonStart !== undefined) {
+      this.lessonStage = lessonStart;
+      this.lessonMemory = { teamRule: false };
+      this.lessonChemistry = null;
+      this.draftChemistry = null;
+      this.activeFamiliarIds = (HELPER_STAGES[lessonStart].helpers as HelperName[]).map((h) => HELPER_FAMILIAR[h]);
+      for (const id of this.activeFamiliarIds) {
+        this.familiarVisuals[id].x = LESSON_ANCHORS[id].x;
+        this.familiarVisuals[id].y = LESSON_ANCHORS[id].y;
+        this.familiarVisuals[id].state = 'ORBIT';
+      }
+    }
+
     this.setupEncounterTargets(kind);
     this.selectFirstHostileTarget();
 
@@ -547,6 +601,11 @@ export class BattleArena {
 
     if (kind === 'z1_tutorial') {
       this.announceTrainingStage();
+      return;
+    }
+    if (lessonStart !== undefined) {
+      this.selectedSlot = null; // the Scout finds it; never point at the answer
+      this.announceLessonStage();
       return;
     }
     this.callbacks.onCaption(spec.introSpeaker, spec.introLine, 'info');
@@ -582,6 +641,10 @@ export class BattleArena {
 
     if (kind === 'z1_tutorial') {
       this.targets = this.buildTrainingBoard(this.trainingStage);
+      return;
+    }
+    if (LESSON_KIND_STAGE[kind] !== undefined) {
+      this.targets = this.buildLessonBoard(this.lessonStage);
       return;
     }
 
@@ -903,6 +966,7 @@ export class BattleArena {
     if (!this.active) return;
     if (this.phase === 'VICTORY' || this.phase === 'REWIND') return;
     if (this.encounterKind === 'z1_tutorial' && this.trainingAdvanceTimer > 0) return;
+    if (this.isDojoLesson() && (this.lessonAdvanceTimer > 0 || this.lessonStrike)) return;
 
     this.testRunActive = false;
     this.swarmStepIndex = -1;
@@ -947,6 +1011,11 @@ export class BattleArena {
     this.wizardCastPoseTimer = 0.7;
     this.heroLungeOffset = -12; // Anticipation pull-back before lunge!
     this.callbacks.onAudioEvent?.('cast');
+
+    if (this.isDojoLesson()) {
+      this.resolveLessonCast(prompt, result?.coachTip);
+      return;
+    }
 
     if (this.encounterKind === 'z1_tutorial') {
       this.resolveTrainingCast(
@@ -1346,6 +1415,11 @@ export class BattleArena {
       const finale = this.trainingStage >= TRAINING_STAGES.length - 1;
       return finale && !this.targets.some((t) => t.isReal && !t.isFragile && !t.defeated);
     }
+    if (this.isDojoLesson()) {
+      // Lesson 3 has a second wave (team sync) before it can be won
+      if (HELPER_STAGES[this.lessonStage].id === 'critic') return false;
+      return !this.targets.some((t) => t.isReal && !t.isFragile && !t.defeated);
+    }
     if (this.encounterKind === 'z4_hydra_boss') {
       return this.hydraBossHp <= 0 || this.hydraTamed;
     }
@@ -1381,6 +1455,11 @@ export class BattleArena {
   }
 
   private beginSwarmPrep(swarmConfig: any): void {
+    if (this.isDojoLesson()) {
+      // In the dojo, helpers act on the player's spell, not on a pre-set plan
+      this.enterPlayerCommand();
+      return;
+    }
     this.swarmSummary = evaluateBattleSwarmConfig(swarmConfig);
     this.swarmOrder = [...this.swarmSummary.handoffOrder];
     this.wardBarrierActive = false;
@@ -1501,7 +1580,8 @@ export class BattleArena {
     }
 
     // Ensure a valid slot is selected (not in the Training Ground: the reticle would give the answer away)
-    const trainingHidesAim = this.encounterKind === 'z1_tutorial' && this.trainingStage > 0;
+    const trainingHidesAim =
+      (this.encounterKind === 'z1_tutorial' && this.trainingStage > 0) || this.isDojoLesson();
     if (
       !trainingHidesAim &&
       (!this.selectedSlot || this.targets.find((t) => t.slot === this.selectedSlot)?.defeated)
@@ -1634,6 +1714,7 @@ export class BattleArena {
     }
 
     this.updateTrainingTimers(clampedDt);
+    this.updateLessonTimers(clampedDt);
 
     // Update ambient motes
     for (const m of this.motes) {
@@ -1865,6 +1946,430 @@ export class BattleArena {
   // ==========================================================================
   // Zone 1 Training Ground: 4 cumulative dummies + unaided finale
   // ==========================================================================
+
+  // ==========================================================================
+  // Zone 2 Familiar Dojo lessons: helpers directed inside the spell
+  // ==========================================================================
+
+  private lessonRealSlot(): BattleSlotId | undefined {
+    return this.targets.find((t) => t.isReal && !t.isFragile && !t.defeated)?.slot;
+  }
+
+  private buildLessonBoard(stage: number): BattleTarget[] {
+    const imp = (
+      id: string,
+      slot: BattleSlotId,
+      x: number,
+      y: number,
+      opts: Partial<BattleTarget> = {}
+    ): BattleTarget => ({
+      id,
+      slot,
+      x,
+      y,
+      name: slot === 'top' ? 'Top Imp' : 'Bottom Imp', // names never give the answer away
+      kind: 'imp',
+      hp: 60,
+      maxHp: 60,
+      isReal: true,
+      hasShadow: true,
+      defeated: false,
+      flashTimer: 0,
+      ...opts,
+    });
+    const biting = { intent: { kind: 'attack' as const, damage: 8, label: '⚔ 8' } };
+    const mirage = { isReal: false, hasShadow: false, hp: 40, maxHp: 40 };
+    const lookAlike = { isReal: false, hp: 40, maxHp: 40 }; // casts a shadow too
+    const lantern = (): BattleTarget => ({
+      id: 'lesson-lantern',
+      slot: 'front',
+      x: 840,
+      y: 335,
+      name: 'Glass Lantern',
+      kind: 'lantern',
+      hp: 30,
+      maxHp: 30,
+      isReal: true,
+      hasShadow: true,
+      isFragile: true,
+      defeated: false,
+      flashTimer: 0,
+      intent: { kind: 'idle', damage: 0, label: '🛡️ Protect' },
+    });
+    switch (HELPER_STAGES[stage]?.id) {
+      case 'scout':
+        return [imp('lesson-real', 'top', 990, 225), imp('lesson-fake', 'bottom', 990, 445, mirage)];
+      case 'ward':
+        return [imp('lesson-real', 'top', 990, 225, biting), imp('lesson-fake', 'bottom', 990, 445, mirage), lantern()];
+      case 'critic':
+        return [imp('lesson-fake', 'top', 990, 225, lookAlike), imp('lesson-real', 'bottom', 990, 445, biting), lantern()];
+      default:
+        // second wave: the twins swap places
+        return [imp('lesson-real-2', 'top', 990, 225, biting), imp('lesson-fake-2', 'bottom', 990, 445, lookAlike), lantern()];
+    }
+  }
+
+  private announceLessonStage(): void {
+    const stage = HELPER_STAGES[this.lessonStage];
+    this.selectedSlot = null;
+    this.lastFeedbackLine = undefined;
+    this.lessonChemistry = null;
+    this.bannerText = stage.title;
+    this.bannerSubtext = stage.help === 'none' ? 'NO HINTS' : 'FAMILIAR DOJO';
+    this.bannerTimer = 1.6;
+    this.heroWhisperText = '';
+    for (const t of this.targets) {
+      t.markedByScout = false;
+      t.verifiedByCritic = false;
+    }
+    this.callbacks.onCaption('Archmage', this.withElement(stage.archmageLine), 'info');
+  }
+
+  private flyHelper(id: FamiliarId, toX: number, toY: number, callout?: string, misbehaving = false): void {
+    const vis = this.familiarVisuals[id];
+    this.helperFlights.set(id, { toX, toY, t: 0, dur: 1.4 });
+    vis.activeHighlight = 0.9;
+    vis.state = misbehaving ? 'MISBEHAVING' : 'ORBIT';
+    if (callout) {
+      vis.callout = callout;
+      vis.calloutTimer = 1.8;
+    }
+  }
+
+  private resolveLessonCast(prompt: string, _apiTip?: string): void {
+    const stage = HELPER_STAGES[this.lessonStage];
+    const verdict = judgeHelperCast(this.lessonStage, prompt, this.lessonMemory, this.lessonRealSlot());
+    this.lessonMemory.teamRule = verdict.teamRule;
+    this.lessonChemistry = verdict.chemistry;
+    this.draftChemistry = null;
+    this.phaseTimer = 1.5; // helpers act first, then the wizard's strike lands
+    this.wardBarrierActive = false;
+
+    const real = this.targets.find((t) => t.isReal && !t.isFragile && !t.defeated);
+    const fake = this.targets.find((t) => !t.isReal && !t.isFragile && !t.defeated);
+    const lantern = this.targets.find((t) => t.isFragile && !t.defeated);
+    if (!real) return;
+    const effect = verdict.effect;
+    const line = verdict.problem ? verdict.problem.line : stage.passLine;
+    const clear = (h: HelperName) => verdict.chemistry.cards.find((c: { helper: string }) => c.helper === h)?.clear ?? false;
+    const said = (h: HelperName) => verdict.parts[h].trim() !== '';
+    const lookAlike = stage.id === 'critic' || stage.id === 'sync';
+
+    // 1. Helpers act on their part of the spell
+    if (effect === 'collision') {
+      // everyone rushes the same imp and bumps
+      for (const id of this.activeFamiliarIds) {
+        this.flyHelper(id, real.x - 70, real.y + (id === 'ward_golem' ? 0 : id === 'scout_sprite' ? -24 : 24), 'Mine!', true);
+      }
+      this.familiarVisuals.critic_wisp.callout = 'Too many cooks!';
+      this.effects.spawnCallout(real.x - 80, real.y - 70, '💥 BUMP!', PALETTE.feedbackMiscast, 1.1);
+    } else {
+      for (const h of stage.helpers as HelperName[]) {
+        const id = HELPER_FAMILIAR[h];
+        const vis = this.familiarVisuals[id];
+        if (h === 'scout') {
+          if (!said(h) || !clear(h)) {
+            if (!said(h)) {
+              this.effects.spawnButterfly(vis.x, vis.y - 12);
+              this.effects.spawnButterfly(vis.x + 18, vis.y - 20);
+              vis.callout = 'Ooh, butterfly!';
+              vis.calloutTimer = 1.6;
+              vis.state = 'MISBEHAVING';
+            } else if (fake) {
+              fake.markedByScout = true;
+              this.flyHelper(id, fake.x - 60, fake.y, 'Found it!', true);
+            }
+          } else {
+            // with twins the Scout can't tell them apart; it marks the one it was told about
+            const named = verdict.parts.scout.match(/\b(top|bottom|upper|lower)\b/i)?.[1]?.toLowerCase();
+            const namedSlot = named === 'upper' ? 'top' : named === 'lower' ? 'bottom' : named;
+            const mark = lookAlike && fake && namedSlot === fake.slot ? fake : real;
+            mark.markedByScout = true;
+            this.flyHelper(id, mark.x - 60, mark.y, 'Marked!');
+          }
+        } else if (h === 'ward') {
+          if (clear(h) && lantern) {
+            this.wardBarrierActive = true;
+            this.flyHelper(id, lantern.x - 40, lantern.y + 10, '⬡ Lantern safe');
+            this.effects.spawnRipple(lantern.x, lantern.y, 54, PALETTE.runeConstraints, 0.5, 3);
+          } else {
+            vis.callout = 'No orders...';
+            vis.calloutTimer = 1.6;
+            vis.state = 'MISBEHAVING';
+          }
+        } else if (h === 'critic' && fake) {
+          if (clear(h)) {
+            fake.verifiedByCritic = true;
+            this.flyHelper(id, fake.x - 60, fake.y + 10, '✗ That one is FAKE');
+            this.effects.spawnCallout(fake.x, fake.y - 52, 'FAKE ✗', PALETTE.runeVerificationGlow, 1.05);
+            real.markedByScout = true;
+          } else {
+            this.flyHelper(id, fake.x - 60, fake.y + 10, 'Looks real to me!', true);
+          }
+        }
+      }
+    }
+
+    // 2. Then the wizard's own strike
+    if (effect === 'fizzle') {
+      this.wizardWobbleTimer = 0.65;
+      this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
+      this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Fizzle! What should YOU do?', PALETTE.feedbackMiscast, 1.05);
+      this.callbacks.onAudioEvent?.('miscast');
+      this.setTrainingFeedback(line, 'miscast');
+      return;
+    }
+    const aim = (effect === 'butterfly' || effect === 'gullible') && fake ? fake : real;
+    const golden = effect === 'golden';
+    this.lessonStrikeTimer = 0.55;
+    this.lessonStrike = () => {
+      this.projectiles.push({
+        fromX: HERO_POS.x + 34,
+        fromY: HERO_POS.y - 10,
+        toX: aim.x,
+        toY: aim.y,
+        progress: 0,
+        duration: 0.34,
+        color: golden ? PALETTE.runeGoal : verdict.passed ? PALETTE.feedbackCrit : '#DC6B24',
+        secondaryColor: PALETTE.runeGoalGlow,
+        radius: golden ? 18 : verdict.passed ? 13 : 9,
+        arcHeight: this.playerElement === 'rock' ? 54 : 24,
+        isEnemy: false,
+        onArrive: () => this.resolveLessonImpact(aim, effect, line),
+      });
+    };
+  }
+
+  private lessonMendTimer = 0;
+
+  private resolveLessonImpact(aim: BattleTarget, effect: LessonVerdict['effect'], line: string): void {
+    this.effects.triggerHitStop(0.08);
+    aim.flashTimer = 0.28;
+    this.targetRecoil.set(aim.id, 16);
+
+    if (effect === 'butterfly' || effect === 'gullible') {
+      this.effects.spawnMiscastPuff(aim.x, aim.y);
+      this.effects.spawnCallout(aim.x, aim.y - 48, 'Fooled! Wrong one', PALETTE.feedbackMiscast, 1.1);
+      this.callbacks.onAudioEvent?.('miscast');
+      this.setTrainingFeedback(line, 'miscast');
+      return;
+    }
+    if (effect === 'splash') {
+      for (const l of this.targets.filter((t) => t.isFragile && !t.defeated)) {
+        l.defeated = true;
+        l.hp = 0;
+        this.effects.spawnMiscastPuff(l.x, l.y);
+        this.effects.spawnCallout(l.x, l.y - 40, '💥 Cracked!', PALETTE.feedbackMiscast, 1.05);
+      }
+      this.effects.spawnRipple(aim.x, aim.y, 170, PALETTE.feedbackMiscast, 0.45, 3);
+      this.lessonMendTimer = 1.8;
+      this.callbacks.onAudioEvent?.('miscast');
+      this.setTrainingFeedback(line, 'miscast');
+      return;
+    }
+    if (effect === 'collision') {
+      this.effects.spawnMiscastPuff(aim.x - 40, aim.y);
+      this.effects.spawnCallout(aim.x, aim.y - 48, 'Blocked by your own helpers!', PALETTE.feedbackMiscast, 1.0);
+      this.callbacks.onAudioEvent?.('miscast');
+      this.setTrainingFeedback(line, 'miscast');
+      return;
+    }
+
+    // hit / golden: the real imp is beaten, the fake fades with it
+    aim.hp = 0;
+    aim.defeated = true;
+    if (effect === 'golden') {
+      this.effects.spawnArcadeSplash('✦ TEAM STRIKE!', 'Full chemistry', PALETTE.runeGoal, PALETTE.runeVerification);
+      for (const id of this.activeFamiliarIds) {
+        const v = this.familiarVisuals[id];
+        this.effects.spawnBeam(v.x, v.y, aim.x, aim.y, PALETTE.runeGoal, 'crit', 0.45, 6);
+      }
+      this.effects.spawnConfettiPoof(aim.x, aim.y, 36);
+    }
+    this.effects.spawnCritBurst(aim.x, aim.y, HERO_POS.x + 30, HERO_POS.y - 8);
+    this.effects.spawnConfettiPoof(aim.x, aim.y, 20);
+    this.callbacks.onAudioEvent?.('crit');
+    for (const t of this.targets) {
+      if (!t.isReal && !t.defeated) {
+        t.defeated = true;
+        this.effects.spawnConfettiPoof(t.x, t.y, 10);
+      }
+    }
+    this.setTrainingFeedback(line, 'crit');
+    if (HELPER_STAGES[this.lessonStage].id === 'critic') this.lessonAdvanceTimer = 1.1;
+  }
+
+  private updateLessonTimers(dt: number): void {
+    for (const [id, f] of this.helperFlights) {
+      f.t += dt;
+      if (f.t >= f.dur) {
+        this.helperFlights.delete(id);
+        this.familiarVisuals[id].state = 'ORBIT';
+      }
+    }
+    if (!this.isDojoLesson()) return;
+    if (this.lessonStrikeTimer > 0) {
+      this.lessonStrikeTimer = Math.max(0, this.lessonStrikeTimer - dt);
+      if (this.lessonStrikeTimer === 0 && this.lessonStrike) {
+        const strike = this.lessonStrike;
+        this.lessonStrike = null;
+        strike();
+      }
+    }
+    if (this.lessonMendTimer > 0) {
+      this.lessonMendTimer = Math.max(0, this.lessonMendTimer - dt);
+      if (this.lessonMendTimer === 0) {
+        for (const l of this.targets.filter((t) => t.isFragile && t.defeated)) {
+          l.defeated = false;
+          l.hp = l.maxHp;
+          this.effects.spawnCallout(l.x, l.y - 40, '✨ Mended', PALETTE.runeVerificationGlow, 0.9);
+        }
+      }
+    }
+    if (this.lessonAdvanceTimer > 0) {
+      this.lessonAdvanceTimer = Math.max(0, this.lessonAdvanceTimer - dt);
+      if (this.lessonAdvanceTimer === 0) {
+        this.lessonStage = Math.min(HELPER_STAGES.length - 1, this.lessonStage + 1);
+        this.targets = this.buildLessonBoard(this.lessonStage);
+        this.targetRecoil.clear();
+        this.announceLessonStage();
+      }
+    }
+  }
+
+  /** Where to draw a helper: flying out to act and back, otherwise drifting near its spot. */
+  private familiarDrawState(id: FamiliarId, timeSec: number): FamiliarSlotVisual {
+    const vis = this.familiarVisuals[id];
+    const flight = this.helperFlights.get(id);
+    if (flight) {
+      const p = Math.min(1, flight.t / flight.dur);
+      const out = p < 0.5 ? p * 2 : (1 - p) * 2; // there and back
+      const e = out * out * (3 - 2 * out);
+      return { ...vis, x: vis.x + (flight.toX - vis.x) * e, y: vis.y + (flight.toY - vis.y) * e };
+    }
+    if (this.reducedMotion) return vis;
+    // a lazy figure-eight so they look alive, not pinned in place
+    return {
+      ...vis,
+      x: vis.x + Math.sin(timeSec * 1.1 + vis.phase) * 12,
+      y: vis.y + Math.sin(timeSec * 2.2 + vis.phase) * 6,
+    };
+  }
+
+  /** FUT-style chemistry: one card per helper, links green / amber / red, team total. */
+  private renderLessonChemistry(ctx: CanvasRenderingContext2D, timeSec: number): void {
+    if (this.phase === 'VICTORY') return;
+    const stage = HELPER_STAGES[this.lessonStage];
+    const chem =
+      (this.phase === 'PLAYER_COMMAND' ? this.draftChemistry : null) ??
+      this.lessonChemistry ??
+      judgeHelperCast(this.lessonStage, '', this.lessonMemory).chemistry;
+    const helpers = stage.helpers as HelperName[];
+    const cardW = 118;
+    const cardH = 92;
+    const gap = 44;
+    const x0 = 22;
+    const y0 = 118;
+    const cardX = (i: number) => x0 + i * (cardW + gap);
+    const cardY = y0 + 22;
+    const linkColor = (status: string) =>
+      status === 'green' ? '#3FBF7F' : status === 'red' ? '#E0503F' : '#E0A63A';
+
+    ctx.save();
+    // title
+    ctx.font = '900 13px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const titleW = helpers.length * cardW + (helpers.length - 1) * gap;
+    ctx.fillStyle = 'rgba(22, 17, 15, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(x0 - 8, y0 - 8, Math.max(titleW + 16, 220), 26, 10);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.runeGoalGlow;
+    ctx.fillText(`TEAM CHEMISTRY  ${chem.total}/${chem.max}`, x0, y0 + 5);
+    if (stage.needsTeam) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = this.lessonMemory.teamRule ? '#9BE3BD' : 'rgba(250, 243, 224, 0.6)';
+      ctx.fillText(this.lessonMemory.teamRule ? 'Team rule ✓' : 'Team rule: none', x0 + Math.max(titleW, 212), y0 + 5);
+    }
+
+    // links (behind cards)
+    for (const l of chem.links) {
+      const ia = helpers.indexOf(l.a as HelperName);
+      const ib = helpers.indexOf(l.b as HelperName);
+      if (ia < 0 || ib < 0) continue;
+      const col = linkColor(l.status);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      let mx: number;
+      let my: number;
+      ctx.beginPath();
+      if (Math.abs(ia - ib) === 1) {
+        const ax = cardX(Math.min(ia, ib)) + cardW;
+        const bx = cardX(Math.max(ia, ib));
+        my = cardY + cardH / 2;
+        ctx.moveTo(ax - 4, my);
+        ctx.lineTo(bx + 4, my);
+        mx = (ax + bx) / 2;
+      } else {
+        const ax = cardX(Math.min(ia, ib)) + cardW / 2;
+        const bx = cardX(Math.max(ia, ib)) + cardW / 2;
+        const by = cardY + cardH - 4;
+        ctx.moveTo(ax, by);
+        ctx.quadraticCurveTo((ax + bx) / 2, by + 42, bx, by);
+        mx = (ax + bx) / 2;
+        my = by + 21;
+      }
+      ctx.stroke();
+      const pulse = l.status === 'red' && !this.reducedMotion ? 1 + 0.15 * Math.sin(timeSec * 8) : 1;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(mx, my, 10 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#16110F';
+      ctx.font = '900 12px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(l.status === 'green' ? '✓' : l.status === 'red' ? '✗' : '!', mx, my + 0.5);
+    }
+
+    // cards
+    helpers.forEach((h, i) => {
+      const card = chem.cards.find((c: { helper: string }) => c.helper === h);
+      const x = cardX(i);
+      const col = HELPER_COLOR[h];
+      ctx.fillStyle = 'rgba(22, 17, 15, 0.92)';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = card?.clear ? 3.5 : 2;
+      ctx.beginPath();
+      ctx.roundRect(x, cardY, cardW, cardH, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.roundRect(x, cardY, cardW, 22, [12, 12, 0, 0]);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 12px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(h.toUpperCase(), x + cardW / 2, cardY + 11.5);
+      // job
+      ctx.font = '600 11px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      const job = card?.job?.trim();
+      ctx.fillStyle = job ? PALETTE.parchment : 'rgba(250, 243, 224, 0.45)';
+      const jobLines = this.wrapCanvasText(ctx, job ? `“${job}”` : 'no job yet', cardW - 14).slice(0, 3);
+      jobLines.forEach((ln, li) => ctx.fillText(ln, x + 7, cardY + 34 + li * 13));
+      // chemistry dots
+      for (let d = 0; d < 3; d++) {
+        ctx.fillStyle = d < (card?.dots ?? 0) ? PALETTE.runeGoal : 'rgba(250, 243, 224, 0.18)';
+        ctx.beginPath();
+        ctx.arc(x + cardW / 2 - 14 + d * 14, cardY + cardH - 10, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    ctx.restore();
+  }
 
   private buildTrainingBoard(stage: number): BattleTarget[] {
     const mk = (
@@ -2201,6 +2706,10 @@ export class BattleArena {
     if (this.phase === 'VICTORY') return;
     const stage = TRAINING_STAGES[this.trainingStage];
     const body = this.lastFeedbackLine ?? this.withElement(stage.archmageLine);
+    this.renderCoachPanel(ctx, body, TRAINING_TRACK[this.trainingStage].color);
+  }
+
+  private renderCoachPanel(ctx: CanvasRenderingContext2D, body: string, color: string): void {
     const hint: string | undefined = undefined; // the Archmage's line already carries the hint
     const x = 60;
     const w = 520;
@@ -2211,7 +2720,7 @@ export class BattleArena {
     const h = 46 + (lines.length + hintLines.length) * 24;
     const y = 430;
     ctx.fillStyle = 'rgba(22, 17, 15, 0.86)';
-    ctx.strokeStyle = TRAINING_TRACK[this.trainingStage].color;
+    ctx.strokeStyle = color;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 14);
@@ -2225,7 +2734,7 @@ export class BattleArena {
     ctx.closePath();
     ctx.fill();
     ctx.font = '800 13px Inter, system-ui, sans-serif';
-    ctx.fillStyle = TRAINING_TRACK[this.trainingStage].color;
+    ctx.fillStyle = color;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText('ARCHMAGE', x + 18, y + 14);
@@ -2279,7 +2788,14 @@ export class BattleArena {
               title: TRAINING_STAGES[this.trainingStage].title,
               help: TRAINING_STAGES[this.trainingStage].help as 'full' | 'partial' | 'hint' | 'none',
             }
-          : undefined,
+          : this.isDojoLesson()
+            ? {
+                stage: this.lessonStage,
+                total: HELPER_STAGES.length,
+                title: HELPER_STAGES[this.lessonStage].title,
+                help: HELPER_STAGES[this.lessonStage].help as 'full' | 'partial' | 'hint' | 'none',
+              }
+            : undefined,
     };
   }
 
@@ -2296,6 +2812,9 @@ export class BattleArena {
       realHostiles.find((t) => t.slot === this.selectedSlot) ?? realHostiles[0];
     const primaryMirage = mirages[0];
 
+    if (this.isDojoLesson()) {
+      return helperChips(this.lessonStage, ELEMENT_WORDS[this.playerElement]);
+    }
     if (this.encounterKind === 'z1_tutorial') {
       return trainingChips(this.trainingStage, ELEMENT_WORDS[this.playerElement]);
     }
@@ -2452,7 +2971,7 @@ export class BattleArena {
     }
 
     // 4. Swarm Golden Resonance Triangle (when ready!)
-    if (this.resonanceReady && this.activeFamiliarIds.length === 3) {
+    if (this.resonanceReady && this.activeFamiliarIds.length === 3 && !this.isDojoLesson()) {
       this.renderResonanceTriangle(ctx, timeSec);
     }
 
@@ -2473,7 +2992,7 @@ export class BattleArena {
     this.renderAmbientMotes(ctx, spec.theme, timeSec);
 
     // 10. Upper-Center Swarm Resonance Ready Ribbon (never overlaps Hero/Scout!)
-    if (this.resonanceReady && this.phase === 'PLAYER_COMMAND') {
+    if (this.resonanceReady && this.phase === 'PLAYER_COMMAND' && !this.isDojoLesson()) {
       this.renderResonanceRibbon(ctx, timeSec);
     }
 
@@ -2481,6 +3000,13 @@ export class BattleArena {
     if (this.encounterKind === 'z1_tutorial') {
       this.renderTrainingTrack(ctx, timeSec);
       this.renderTrainingCoachPanel(ctx);
+    }
+    if (this.isDojoLesson()) {
+      this.renderLessonChemistry(ctx, timeSec);
+      if (this.phase !== 'VICTORY') {
+        const stage = HELPER_STAGES[this.lessonStage];
+        this.renderCoachPanel(ctx, this.lastFeedbackLine ?? this.withElement(stage.archmageLine), HELPER_COLOR[stage.helpers[stage.helpers.length - 1] as HelperName]);
+      }
     }
 
     // 11. Phase / Intro / Victory Banner
@@ -2911,8 +3437,8 @@ export class BattleArena {
 
     // 3. Fixed Familiar Slots with 1 / 2 / 3 Handoff Order Badges + Role Tags + Non-Overlapping Callouts
     for (const id of this.activeFamiliarIds) {
-      const vis = this.familiarVisuals[id];
-      const orderNum = this.swarmOrder.indexOf(id) + 1;
+      const vis = this.familiarDrawState(id, timeSec);
+      const orderNum = this.isDojoLesson() ? 0 : this.swarmOrder.indexOf(id) + 1;
       const isHighlighted = vis.activeHighlight > 0;
       const badgeColor =
         id === 'scout_sprite'
@@ -4122,9 +4648,9 @@ export class BattleArena {
     const plain = spec.victoryTakeaway.replace(/^At work:\s*/i, '');
     const text = plain.charAt(0).toUpperCase() + plain.slice(1);
     const tags: Array<[RegExp, string]> = [
-      [/say what you want|split big jobs into clear roles/gi, PALETTE.runeGoal],
+      [/say what you want|split big jobs into clear roles|give each AI one job/gi, PALETTE.runeGoal],
       [/point (AI )?to the exact[^,.;—]*/gi, PALETTE.runeContext],
-      [/say what to avoid|set guardrails|tell AI what NOT to touch or change|clear safety rules|protect fragile data|bound/gi, PALETTE.runeConstraints],
+      [/say what to avoid|set guardrails|tell AI what NOT to touch or change|tell each AI what it must not touch|shared rules|clear safety rules|protect fragile data|bound/gi, PALETTE.runeConstraints],
       [/ask (it|AI) to (double-)?check[^,.;]*|verify/gi, PALETTE.runeVerification],
     ];
     // colour per character, then lay out word by word

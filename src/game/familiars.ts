@@ -121,6 +121,10 @@ export class FamiliarSystem {
     this.runtimes[id].unlocked = true;
   }
 
+  setUnlocked(id: FamiliarId, unlocked: boolean): void {
+    this.runtimes[id].unlocked = unlocked;
+  }
+
   unlockAll(): void {
     this.runtimes.scout_sprite.unlocked = true;
     this.runtimes.ward_golem.unlocked = true;

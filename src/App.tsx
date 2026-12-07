@@ -96,23 +96,23 @@ const DOJO_STAGE_META: Record<
   { title: string; fallbackPrompt: string; activeHelper: FamiliarId | null }
 > = {
   0: {
-    title: "Stage 1/3: Train Scout",
-    fallbackPrompt: "Give Scout a clear target & weak spot (Context).",
+    title: "Lesson 1/3: Meet the Scout",
+    fallbackPrompt: "Walk to a training post and press E.",
     activeHelper: "scout_sprite",
   },
   1: {
-    title: "Stage 2/3: Train Ward",
-    fallbackPrompt: "Set Ward's safety rules to protect lanterns (Guardrails).",
+    title: "Lesson 2/3: Meet the Ward",
+    fallbackPrompt: "Walk to a training post and press E.",
     activeHelper: "ward_golem",
   },
   2: {
-    title: "Stage 3/3: Train Critic",
-    fallbackPrompt: "Ask Critic to verify illusions before casting (Verification).",
+    title: "Lesson 3/3: Meet the Critic",
+    fallbackPrompt: "Walk to a training post and press E.",
     activeHelper: "critic_wisp",
   },
   3: {
-    title: "Dojo Complete: Swarm Ready!",
-    fallbackPrompt: "All 3 helpers trained — advance to Zone 3 or tune at the Shrine.",
+    title: "Dojo complete: team in sync!",
+    fallbackPrompt: "Head east to the Moonlit Courtyard.",
     activeHelper: null,
   },
 };
@@ -361,8 +361,10 @@ export default function App() {
   });
 
   // Live splash-circle preview in the Training Ground follows what the player is typing
+  // (debounced: scoring every keystroke made fast typing drop letters)
   useEffect(() => {
-    engineRef.current?.setDraftPrompt(voice.transcript);
+    const id = window.setTimeout(() => engineRef.current?.setDraftPrompt(voice.transcript), 180);
+    return () => window.clearTimeout(id);
   }, [voice.transcript]);
 
   // Cancel any Archmage TTS voice coach immediately when player opens mic
@@ -407,7 +409,7 @@ export default function App() {
   }, [settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed, lastFallbackReason]);
 
   const handleJumpZone = useCallback((zoneId: ZoneId) => {
-    engineRef.current?.jumpToZone(zoneId);
+    engineRef.current?.jumpToZoneFromMenu(zoneId);
   }, []);
 
   const handleSelectBattleSlot = useCallback((slot: BattleSlotId | null) => {
@@ -721,26 +723,6 @@ export default function App() {
                 </span>
               );
             })}
-          </div>
-          <div className="gg-objective-actions">
-            {dojoActiveStage < 3 && (
-              <button
-                type="button"
-                className="gg-quick-chip gg-dojo-recommend-btn"
-                onClick={handleApplyDojoRecommended}
-              >
-                <Sparkles size={13} aria-hidden="true" />
-                <span>Recommended &amp; Explain</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="gg-quick-chip chip-verification"
-              onClick={handleOpenShrine}
-            >
-              <Sliders size={12} aria-hidden="true" />
-              <span>Open Shrine</span>
-            </button>
           </div>
         </aside>
       )}

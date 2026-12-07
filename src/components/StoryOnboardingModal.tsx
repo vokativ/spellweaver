@@ -40,7 +40,7 @@ export interface StoryOnboardingModalProps {
 
 export const CHAPTER_NARRATIONS: Record<1 | 2, string> = {
   1: "Hear the summons, Apprentice. You have been called to the Astral Observatory to become a true Spellweaver — to master the ancient craft of guiding AI with clarity, and one day command a council of arcane helpers. Speak or inscribe your intent using the Four Runes: Goal, Context, Guardrails, and Verification.",
-  2: "Well done, Apprentice. A true Spellweaver does not cast alone. Here in the Familiar Dojo await your three arcane helpers: Scout Sprite for Context, Ward Golem for Guardrails, and Critic Wisp for Verification. They are unruly for now — coach them by voice, text, or at the Summoning Shrine.",
+  2: "Well done, Apprentice. A true Spellweaver does not cast alone. Here in the Familiar Dojo you will meet three helpers, one at a time: the Scout finds the right target, the Ward protects what matters, and the Critic checks before you strike. Give each one a job in your spell.",
 };
 
 const FOUR_RUNES_RUBRIC = [
@@ -84,7 +84,7 @@ const COUNCIL_HELPERS = [
     name: "Scout Sprite",
     rune: "● Context",
     color: "#0369A1",
-    desc: "Pinpoints weak spots & arena lore. Currently wandering until you give clear targets.",
+    desc: "Finds the right target (which one). Tell it how to spot the real one.",
     icon: <Compass size={18} aria-hidden="true" />,
   },
   {
@@ -92,7 +92,7 @@ const COUNCIL_HELPERS = [
     name: "Ward Golem",
     rune: "⬡ Guardrails",
     color: "#9D174D",
-    desc: "Protects lanterns & enforces safety rules. Currently reckless until you set boundaries.",
+    desc: "Protects what matters (what to avoid). Tell it what to keep safe.",
     icon: <Shield size={18} aria-hidden="true" />,
   },
   {
@@ -100,7 +100,7 @@ const COUNCIL_HELPERS = [
     name: "Critic Wisp",
     rune: "▲ Verification",
     color: "#047857",
-    desc: "Checks every cast for illusions & flaws. Currently quiet until you ask it to verify.",
+    desc: "Checks before you strike (check it worked). Ask it to verify.",
     icon: <CheckCircle2 size={18} aria-hidden="true" />,
   },
 ];
@@ -516,9 +516,9 @@ export function StoryOnboardingModal({
                 </span>
                 ell done, Apprentice. A true <strong>Spellweaver</strong> does
                 not cast alone. Here in the <strong>Familiar Dojo</strong> await
-                your three arcane helpers — each bound to a Rune of Clarity.
-                Unruly for now, they will learn discipline when you coach them
-                by voice, by text, or at the <strong>Summoning Shrine</strong>.
+                three helpers, and you will meet them one at a time. Each owns one
+                habit. Give each a job in your spell, then teach them to work as
+                a <strong>team</strong>.
               </p>
 
               {/* Council of Helpers Manuscript Roster */}
@@ -561,9 +561,8 @@ export function StoryOnboardingModal({
               </div>
 
               <div className="gg-dojo-scroll-note">
-                Speak or type coaching commands in the Dojo, or press{" "}
-                <kbd className="gg-parchment-kbd">E</kbd> at the Summoning
-                Shrine to tune all three helpers at once.
+                Name a helper in your spell to give it a job, like:{" "}
+                <em>&ldquo;Scout, find the imp with a shadow. Hit it with fire.&rdquo;</em>
               </div>
             </>
           )}
