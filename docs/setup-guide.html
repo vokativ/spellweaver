@@ -397,12 +397,53 @@
           <button class="copy-btn" type="button" data-copy-target="preflight-prompt">Copy Prompt</button>
         </div>
         <pre id="preflight-prompt">Please run a quick preflight check for Spellweaver in this repository:
-1. Check `node -v` (needs Node.js &gt;= 20) and `npm -v`.
-2. Check if `node_modules/` is installed; if not, tell me to run `npm install`.
-3. Check whether `.env` exists and whether `GEMINI_API_KEY` is set (NEVER print or echo the key value — only report "configured" or "missing"). Confirm `.env` is ignored by `.gitignore`.
-4. Check if `gcloud --version` is installed and authenticated (optional — only needed for Cloud Run deployment).
-5. Remind me that Chromium-based browsers (Chrome/Edge) support Web Speech voice casting, while all browsers work in Silent Keyboard Mode.
-Summarize what is ready and any exact next command I should run.</pre>
+1. If `node_modules/` is missing, run `npm install` first.
+2. Run `npm run doctor` (cross-platform: checks Node version, dependencies, .env / key status, free ports and optional tools).
+3. Summarize what is ready, what is missing, and the exact next command I should run.
+NEVER print or echo the value of GEMINI_API_KEY — only report "configured" or "missing".</pre>
+      </div>
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        Prefer to do it by hand? Run <code>npm install</code> then <code>npm run doctor</code> in a terminal. The doctor never prints your key.
+      </p>
+    </section>
+
+    <!-- Platform Requirements -->
+    <section class="card">
+      <h2>Platform Requirements <span class="pill">macOS &bull; Windows &bull; Linux</span></h2>
+      <p>Every npm script is cross-platform. You need <strong>Node.js 20+</strong> (22 LTS recommended; includes npm), <strong>Git</strong> (or download the repo as a ZIP), and a modern browser.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Platform</th>
+            <th>Terminal</th>
+            <th>Install Node.js &amp; Git</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>macOS</strong></td>
+            <td>Terminal / iTerm</td>
+            <td><code>brew install node</code> (or the installer from <a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>); Git ships with the Xcode Command Line Tools.</td>
+            <td>Everything works, including the Cloud Run deploy script.</td>
+          </tr>
+          <tr>
+            <td><strong>Windows 10/11</strong></td>
+            <td>PowerShell, cmd, or Git Bash</td>
+            <td><code>winget install OpenJS.NodeJS.LTS</code> and <code>winget install Git.Git</code></td>
+            <td>Keep the repo in a short path (e.g. <code>C:\dev</code>). The Cloud Run deploy script needs Git Bash or WSL.</td>
+          </tr>
+          <tr>
+            <td><strong>Linux</strong></td>
+            <td>Any shell</td>
+            <td>Node.js 20+ from your package manager, NodeSource, or nvm; Git from your package manager.</td>
+            <td>Everything works, including the Cloud Run deploy script.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <strong>Voice casting:</strong> needs Chrome or Edge, microphone permission, and a page served from <code>http://localhost</code> or HTTPS. Browsers block the mic on a plain-http LAN address such as <code>http://192.168.x.x</code>; keyboard casting still works there.
+        <br /><strong>Optional:</strong> the Google Cloud CLI (<code>gcloud</code>) plus a bash shell (macOS/Linux, or Git Bash/WSL on Windows) are only needed for the Cloud Run deploy script.
       </div>
     </section>
 
@@ -419,7 +460,13 @@ Summarize what is ready and any exact next command I should run.</pre>
         <li>
           <label>
             <input type="checkbox" />
-            <span><span class="tag-req">Required</span><strong>Modern Web Browser</strong> &mdash; Chrome or Edge recommended for live Web Speech voice casting; Firefox/Safari work cleanly in <strong>Silent Keyboard Mode</strong>.</span>
+            <span><span class="tag-req">Required</span><strong>Git</strong> &mdash; To clone <a href="https://github.com/vokativ/spellweaver" target="_blank" rel="noopener">github.com/vokativ/spellweaver</a> (or download the repo as a ZIP instead).</span>
+          </label>
+        </li>
+        <li>
+          <label>
+            <input type="checkbox" />
+            <span><span class="tag-req">Required</span><strong>Modern Web Browser</strong> &mdash; Chrome or Edge recommended for live Web Speech voice casting (needs mic permission and <code>http://localhost</code> or HTTPS); Firefox/Safari work cleanly in <strong>Silent Keyboard Mode</strong>.</span>
           </label>
         </li>
         <li>
@@ -431,7 +478,7 @@ Summarize what is ready and any exact next command I should run.</pre>
         <li>
           <label>
             <input type="checkbox" />
-            <span><span class="tag-opt">Optional</span><strong>Google Cloud CLI (<code>gcloud</code>)</strong> &mdash; Only needed if you want to deploy your own public instance to Google Cloud Run. Check with <code>gcloud --version</code>.</span>
+            <span><span class="tag-opt">Optional</span><strong>Google Cloud CLI (<code>gcloud</code>) + a bash shell</strong> &mdash; Only needed if you want to deploy your own public instance to Google Cloud Run (bash: macOS/Linux, or Git Bash/WSL on Windows). Check with <code>gcloud --version</code>.</span>
           </label>
         </li>
         <li>
@@ -462,28 +509,51 @@ Summarize what is ready and any exact next command I should run.</pre>
     <!-- 4. Three Ways to Run -->
     <section class="card">
       <h2>4. Three Ways to Run (+ Zero-Key Simulator Mode)</h2>
+      <p>Works on macOS, Linux and Windows 10/11 (PowerShell, cmd or Git Bash). Without any key the game runs fully offline in <strong>Simulator Mode</strong>.</p>
 
       <div class="split-grid">
         <div>
-          <h3>Option A &mdash; Instant Browser BYOK (Zero Setup)</h3>
+          <h3>Option A &mdash; Paste a Key In-Game (BYOK)</h3>
           <p>
-            Open the live hosted app at <a href="https://genie-grimoire-427879760293.asia-southeast1.run.app" target="_blank" rel="noopener">genie-grimoire-427879760293.asia-southeast1.run.app</a>,
-            press <code>Esc</code> (or click &#9881;&#65039; <strong>Settings</strong>), and paste your key into <strong>BYOK</strong>.
-            Your key stays in browser <code>localStorage</code> and is never written to disk on the server.
+            Start your own copy of the game (Option B below), or open an instance run by someone you trust.
+            Press <code>Esc</code> (or click &#9881;&#65039; <strong>Settings</strong>) and paste your key into <strong>BYOK</strong>. No <code>.env</code> file needed.
           </p>
+          <div class="callout">
+            <strong>Where your key goes:</strong> it is stored in your browser's <code>localStorage</code> and sent with each request to the server hosting the game, which forwards it to Google.
+            Spellweaver's server never logs it or writes it to disk, but the server operator could see it in transit. Only paste your key into an instance you or someone you trust runs &mdash; self-hosting on your own machine is the safest option.
+          </div>
 
-          <h3>Option B &mdash; Local Development with <code>.env</code></h3>
+          <h3>Option B &mdash; Run Locally (optional <code>.env</code> key)</h3>
           <div class="code-box">
             <div class="code-header">
               <span>Local Dev Quickstart</span>
               <button class="copy-btn" type="button" data-copy-target="local-cmd">Copy</button>
             </div>
-            <pre id="local-cmd">cp .env.example .env
-# Edit .env and set GEMINI_API_KEY=your_key_here
-npm install
-npm run dev</pre>
+            <pre id="local-cmd">npm install
+npm run doctor
+npm run dev
+# Open http://localhost:5173</pre>
           </div>
-          <p style="font-size: 0.9rem; color: var(--ink-soft);">Production test on port 8080: <code>npm run build &amp;&amp; npm start</code>.</p>
+          <p style="font-size: 0.9rem; color: var(--ink-soft);">
+            The Vite UI runs on <code>http://localhost:5173</code>; the API runs on <code>http://127.0.0.1:3001</code> and is proxied automatically.
+            <strong>Optional live key:</strong> copy <code>.env.example</code> to <code>.env</code> (macOS/Linux: <code>cp .env.example .env</code>; PowerShell: <code>Copy-Item .env.example .env</code>; cmd: <code>copy .env.example .env</code>) and set <code>GEMINI_API_KEY=your_key_here</code>.
+          </p>
+          <div class="code-box">
+            <div class="code-header">
+              <span>Production-Style Build</span>
+              <button class="copy-btn" type="button" data-copy-target="prod-cmd">Copy</button>
+            </div>
+            <pre id="prod-cmd">npm run build
+npm start
+# Open http://localhost:8080</pre>
+          </div>
+          <p style="font-size: 0.9rem; color: var(--ink-soft);">
+            <strong>Health check:</strong> open or <code>curl</code> <code>http://localhost:8080/api/health</code> (production) or <code>http://127.0.0.1:3001/api/health</code> (dev). Expect <code>"ok":true</code> and <code>"defaultMode":"simulator"</code> (no key) or <code>"live"</code>.
+            Other scripts: <code>npm test</code>, <code>npm run typecheck</code>, <code>npm run check</code> (typecheck + tests + build).
+          </p>
+          <p style="font-size: 0.9rem; color: var(--ink-soft);">
+            <strong>Classroom / LAN sharing:</strong> <code>npm run dev</code> binds to <code>127.0.0.1</code>, so other machines cannot reach it (and cannot use a key in your <code>.env</code>). To share on a LAN, run the production build with <code>npm start</code> (binds <code>0.0.0.0</code>) or set <code>HOST=0.0.0.0</code>. Remember that voice casting is blocked on plain-http LAN addresses; keyboard casting works.
+          </p>
         </div>
         <figure class="shot-figure">
           <img src="screenshots/01-chapter1-scroll.png" alt="Chapter 1 Scroll with Element, Spirit Animal, and Voice Conduit" />
@@ -497,7 +567,7 @@ npm run dev</pre>
         <div>
           <h3>Option C &mdash; Deploy to Your Own Google Cloud Run</h3>
           <p>
-            Includes strict <strong>scale-to-zero</strong> cost guardrails (<code>--min-instances=0</code>, <code>--max-instances=2</code>, <code>--cpu=1</code>, <code>--memory=512Mi</code>, <code>--timeout=15s</code>, <code>--cpu-throttling</code>):
+            Includes strict <strong>scale-to-zero</strong> cost guardrails (<code>--min-instances=0</code>, <code>--max-instances=2</code>, <code>--cpu=1</code>, <code>--memory=512Mi</code>, <code>--timeout=30s</code>, <code>--cpu-throttling</code>):
           </p>
           <div class="code-box">
             <div class="code-header">
@@ -505,13 +575,23 @@ npm run dev</pre>
               <button class="copy-btn" type="button" data-copy-target="cloudrun-cmd">Copy</button>
             </div>
             <pre id="cloudrun-cmd">gcloud auth login
-PROJECT_ID=your-gcp-project-id REGION=asia-southeast1 ./infra/deploy-cloud-run.sh</pre>
+PROJECT_ID=your-project REGION=europe-west1 ./infra/deploy-cloud-run.sh
+
+# Teardown when you are done:
+PROJECT_ID=your-project ./infra/teardown.sh</pre>
           </div>
+          <ul>
+            <li><code>PROJECT_ID</code> is <strong>required</strong> (there is no default project). The service name defaults to <code>spellweaver</code>.</li>
+            <li>By default the script deploys in <strong>BYOK / Simulator mode with no server key</strong> &mdash; recommended for public instances, because otherwise anyone on the internet spends your quota.</li>
+            <li>To bake a server key in, set <code>DEPLOY_WITH_SERVER_KEY=1</code> explicitly. The script then restricts the server key to cheap text routes (no avatar/TTS) and enables per-IP rate limiting.</li>
+            <li><code>--max-instances</code> limits servers, not API spend. Set a budget alert on your Google Cloud project if you use a server key.</li>
+            <li>The deploy script needs a bash shell (macOS/Linux, or Git Bash/WSL on Windows).</li>
+          </ul>
 
           <h3>Zero-Key Offline Simulator Mode</h3>
           <p>
-            No API key? Just run <code>npm install &amp;&amp; npm run dev</code> without setting <code>GEMINI_API_KEY</code>.
-            Every zone, Protection Ring guardrail lesson, Familiar Dojo stage, and Hydra boss phase works out of the box locally!
+            No API key? Just run <code>npm install &amp;&amp; npm run dev</code> without setting <code>GEMINI_API_KEY</code>, then open <code>http://localhost:5173</code>.
+            Every zone, Protection Ring guardrail lesson, Familiar Dojo stage, and Hydra boss phase works out of the box locally, with no external calls.
           </p>
         </div>
         <div style="display: grid; gap: 14px;">
@@ -533,7 +613,8 @@ PROJECT_ID=your-gcp-project-id REGION=asia-southeast1 ./infra/deploy-cloud-run.s
       <table>
         <thead>
           <tr>
-            <th>Model ID</th>
+            <th>Model ID (default)</th>
+            <th>Override Env Var</th>
             <th>Endpoint</th>
             <th>Role in Spellweaver</th>
             <th>Opt-Out / Fallback</th>
@@ -542,40 +623,61 @@ PROJECT_ID=your-gcp-project-id REGION=asia-southeast1 ./infra/deploy-cloud-run.s
         <tbody>
           <tr>
             <td><code>gemini-decision-1</code></td>
+            <td><code>GEMINI_DECISIONS_MODEL</code></td>
             <td><code>/api/cast</code>, <code>/api/familiar-eval</code></td>
             <td>Zero-output-token evaluator scoring the 4 AI Prompting Habits and Familiar Swarm rules.</td>
             <td>Toggle <strong>Force Simulator (Opt-Out)</strong> in Settings &#9881;&#65039;.</td>
           </tr>
           <tr>
             <td><code>gemini-3.5-flash-lite</code></td>
+            <td><code>GEMINI_TIP_MODEL</code></td>
             <td><code>/api/cast</code>, <code>/api/zone-coach</code></td>
             <td>Warm 1&ndash;2 sentence wizard coaching tips on miscasts/solid casts, plus zone-coach fallback.</td>
             <td>Toggle <strong>AI Coaching Tips (Gemini)</strong> off in Settings &#9881;&#65039;.</td>
           </tr>
           <tr>
             <td><code>gemini-3.8-flash-lite-tts</code></td>
+            <td><code>GEMINI_TTS_MODEL</code></td>
             <td><code>/api/tts</code></td>
             <td>Expressive wise-wizard Archmage narration (<code>Algenib</code>, <code>en-GB</code>) for dynamic tips &amp; summaries.</td>
             <td>Toggle <strong>Archmage Voice Hints</strong> off in Settings &#9881;&#65039; (falls back to browser speech or silent captions).</td>
           </tr>
           <tr>
-            <td><code>gemini-4-neon</code></td>
+            <td><code>gemini-3.8-flash</code></td>
+            <td><code>GEMINI_COACH_MODEL</code></td>
             <td><code>/api/zone-coach</code></td>
-            <td>Opt-in After-Zone Plain-English Coach reviewing your zone casts with zero AI jargon.</td>
+            <td>Opt-in After-Zone Plain-English Coach reviewing your zone casts with zero AI jargon (~3s with low thinking, requested as soon as the zone ends so it is usually ready instantly; <code>gemini-3.5-flash-lite</code> fallback via <code>GEMINI_COACH_FALLBACK_MODEL</code>). In blind tests <code>gemini-4-hydrogen</code> and <code>gemini-3.1-pro-preview</code> scored the same but took 5s / 10s.</td>
             <td>100% opt-in (click <strong>Skip &rarr; Next Zone</strong> anytime).</td>
           </tr>
           <tr>
-            <td><code>gemini-2.5-flash-image</code></td>
+            <td><code>gemini-3.1-flash-image</code></td>
+            <td><code>GEMINI_AVATAR_MODEL</code></td>
             <td><code>/api/avatar</code></td>
-            <td>Opt-in Photo-to-Wizard Avatar Creator (<code>gemini-3.1-flash-image-preview</code> fallback).</td>
+            <td>Opt-in Photo-to-Wizard Avatar Creator (~8s; <code>gemini-2.5-flash-image</code> fallback).</td>
             <td>100% opt-in; user photos are never logged or saved on disk.</td>
           </tr>
         </tbody>
       </table>
 
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        Set any override in <code>.env</code> (or the server environment) to swap a model without code changes. If a live call fails, the game falls back to Simulator Mode and shows the reason (e.g. invalid key, model unavailable, quota exceeded).
+      </p>
+
       <div class="callout">
         <strong>Token-Saving Static Wizard Audio:</strong> Recurring Archmage narration &amp; tutorial lines are pre-recorded and bundled in <code>public/audio/wizard/</code> (indexed by <code>manifest.json</code>) so standard story beats play instantly with <strong>zero TTS tokens spent</strong>. Live <code>/api/tts</code> calls are only used for truly dynamic, custom-generated coaching tips and zone summaries.
       </div>
+    </section>
+
+    <!-- 6. Troubleshooting -->
+    <section class="card">
+      <h2>6. Troubleshooting</h2>
+      <ul>
+        <li><strong>Port already in use:</strong> <code>npm run doctor</code> reports busy ports. Stop the other process, or set <code>PORT</code> to move the API to a free port.</li>
+        <li><strong><code>npm install</code> fails:</strong> check <code>node -v</code> is 20 or newer, delete <code>node_modules</code> and retry. On Windows, avoid very long paths &mdash; keep the repo in a short folder such as <code>C:\dev</code>.</li>
+        <li><strong>Microphone not working:</strong> use Chrome or Edge, allow microphone permission, and open the game on <code>http://localhost</code> or HTTPS (plain-http LAN addresses block the mic). Keyboard casting always works.</li>
+        <li><strong>Key is set but the game is still in Simulator Mode:</strong> open Settings &#9881;&#65039; and make sure the mode is not <strong>Force Simulator</strong>. The HUD / notice shows the fallback reason (invalid key, model unavailable, quota exceeded). Run <code>npm run doctor</code> to confirm the key is detected.</li>
+        <li><strong>Blank page after <code>npm start</code>:</strong> run <code>npm run build</code> first &mdash; <code>npm start</code> serves the built files on <code>http://localhost:8080</code>.</li>
+      </ul>
     </section>
 
     <footer>

@@ -20,7 +20,7 @@
 - **Rule:** Keep the presenter's face small or omit it—the colorful RPG battle arena + ground shadow visual contrast does the heavy lifting in a feed full of gray ChatGPT screenshots.
 
 ### Pinned Comment (Copy-Paste Ready)
-> Try Spellweaver right now in your browser (zero login, runs free): https://genie-grimoire-427879760293.asia-southeast1.run.app
+> Run Spellweaver yourself — it's free, open source, and runs locally in ~2 minutes (no API key needed): https://github.com/vokativ/spellweaver
 >
 > Want to pilot this with your company or classroom? Grab the 3-minute guides, cost estimator, and 1-click IT email here: https://vokativ.github.io/spellweaver/
 >
@@ -33,9 +33,9 @@ Most AI workshops fail because they teach people which buttons to click in today
 Spellweaver is a free, open-source 20-minute browser RPG that teaches four universal AI habits—Clear Goal, Context Pointing, Constraints & Guardrails, and Verification—plus multi-agent teamwork. It works for executives, HR teams, classrooms, and self-learners, and transfers straight to Gemini, Copilot, ChatGPT, and Claude.
 
 🎮 LINKS
-• Play the Live Demo (No Login): https://genie-grimoire-427879760293.asia-southeast1.run.app
+• Run It Locally in ~2 Minutes (Open-Source GitHub Repo): https://github.com/vokativ/spellweaver
 • Guides for Executives, HR, Teachers & IT: https://vokativ.github.io/spellweaver/
-• Open-Source GitHub Repo: https://github.com/vokativ/spellweaver
+• Setup Guide (macOS / Windows / Linux): https://vokativ.github.io/spellweaver/setup-guide.html
 
 🔑 OPTIONAL: FREE GEMINI API KEY (LIVE AI MODE)
 Spellweaver runs 100% free offline in Simulator Mode ($0 API spend). If you want live Gemini coaching, grab a free API key in 60 seconds:
@@ -58,7 +58,8 @@ Spellweaver runs 100% free offline in Simulator Mode ($0 API spend). If you want
 
 ## 2. Pre-Recording Checklist (2 Minutes)
 
-- **Browser Window:** Open `https://genie-grimoire-427879760293.asia-southeast1.run.app` at **1920×1080** (or 1280×720) in Chrome or Edge. Hide your bookmarks bar.
+- **Local Game:** Run `npm install`, then `npm run dev` in the repo and open `http://localhost:5173` (voice casting needs `localhost` or HTTPS).
+- **Browser Window:** Open `http://localhost:5173` at **1920×1080** (or 1280×720) in Chrome or Edge. Hide your bookmarks bar.
 - **Audio Hygiene:** Click the music/mute toggles in the top HUD bar if you are recording a separate mic track, or leave game SFX low (~20%) so the ascending Habit Gem chimes still cut through cleanly.
 - **Emergency Shortcut:** If a fight takes too long or you want to jump straight to the next chapter, use the **Zone Jump tabs** in the top bar (`Z1 Trial`, `Z2 Dojo`, `Z3 Arena`, `Z4 Boss`).
 - **Voice vs. Typing:** Speaking spells via `[SPACE]` looks great on camera, **but** if your mic mishears a word, just type or click one of the 3 **Quick Spell Cards** in Row 1 of the bottom dock. Never waste 20 seconds re-recording a voice typo.
@@ -245,11 +246,11 @@ So who is Spellweaver actually built for—and what does it cost?
 
 - **For HR, L&D, and Executives:** A 20-minute run fits inside a single lunch-and-learn. On the documentation site linked below, there is a 3-minute executive brief, an interactive **25 / 100 / 500-employee cost estimator**, and a **1-click copy-paste email to IT** so you can launch a pilot this week.
 - **For Teachers & Classrooms:** Zero student logins, zero personal data stored, and a **Silent Mode** with captions always on—so a full room of students can play on keyboards with headphones off.
-- **For Self-Learners:** Open the live demo link in the description and play through once. You will feel the four habits kick in the very next time you open Gemini or ChatGPT.
+- **For Self-Learners:** Grab the GitHub link in the description, run it locally in about two minutes, and play through once. You will feel the four habits kick in the very next time you open Gemini or ChatGPT.
 
 And the cost? By default, Spellweaver runs in **Zero-Cost Simulator Mode**—**$0** in API fees, zero data leaving your network, and every stage works locally. If you want to self-host it for your organization, it is open source on GitHub and deploys scale-to-zero on Google Cloud Run for a couple dollars a month.
 
-If you *also* want live Gemini Flash coaching and custom feedback, stay for the next 60 seconds—I'll show you how to grab a free Gemini API key in three clicks. Otherwise, hit the live demo link below and try Stage 1 yourself.
+If you *also* want live Gemini Flash coaching and custom feedback, stay for the next 60 seconds—I'll show you how to grab a free Gemini API key in three clicks. Otherwise, grab the GitHub link below, run it locally in about two minutes, and try Stage 1 yourself.
 
 ---
 
@@ -267,11 +268,11 @@ Want to turn on Live Gemini Mode? Here is how to get a free Gemini API key from 
 1. Open **`aistudio.google.com/apikey`**—the direct link is in the description—and sign in with your Google account.
 2. Click the blue **Create API key** button. If this is your first time, Google AI Studio automatically sets up a project for you—no credit card required for the free tier.
 3. Click **Copy** next to your new key. *(Treat it like a password—never post it in a public video or GitHub repo.)*
-4. Switch back to Spellweaver, click the **Settings** gear icon in the top-right bar, open **BYOK** (*Bring Your Own Key*), paste your key, and save. *(If you are self-hosting locally, paste it into `.env` as `GEMINI_API_KEY=...` instead.)*
+4. Switch back to Spellweaver, click the **Settings** gear icon in the top-right bar, open **BYOK** (*Bring Your Own Key*), paste your key, and save. *(Or put it in `.env` as `GEMINI_API_KEY=...`. The pasted key is sent to whichever server hosts the game, so only paste it into a copy you or someone you trust runs—your own machine is safest.)*
 
 You will see the top badge flip from **Sim** to **Live**. That's it—you now have live Gemini Flash spell evaluation and personalized plain-English coaching at the end of every stage.
 
-Links to the live game, the HR and teacher guides, the GitHub repo, and Google AI Studio are all right below. Thanks for watching—go tame the Hydra.
+Links to the setup guide, the HR and teacher guides, the GitHub repo, and Google AI Studio are all right below. Thanks for watching—go tame the Hydra.
 
 ---
 

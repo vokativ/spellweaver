@@ -2615,6 +2615,20 @@ select:focus-visible,
   color: #4a3219;
 }
 
+.gg-zone-coach-thinking {
+  font-style: italic;
+  animation: gg-thinking-fade 0.5s ease;
+}
+
+@keyframes gg-thinking-fade {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gg-zone-coach-thinking { animation: none; }
+}
+
 .gg-zone-coach-tags {
   display: flex;
   align-items: center;

@@ -4,21 +4,12 @@
 
 Spellweaver is a calm, 20-minute browser RPG inspired by *Zelda*, *Heroes of Might and Magic*, and *Slay the Spire*. Players speak or type plain-English spells in turn-based tactical battles—building four universal AI habits and multi-agent teamwork skills that transfer directly to Gemini, Copilot, ChatGPT, Claude, or any future tool.
 
-> **Live Demo:** [https://genie-grimoire-427879760293.asia-southeast1.run.app](https://genie-grimoire-427879760293.asia-southeast1.run.app)  
+> **Run it yourself in ~2 minutes.** No account and no API key needed. See the [Quickstart](#quickstart-2-minutes).  
 > **Documentation Site (GitHub Pages):** [https://vokativ.github.io/spellweaver/](https://vokativ.github.io/spellweaver/)
 
 ![Stage 1 Observatory Meadow tactical battle with real Straw Dummy, shadowless Mirage Dummy, near-hero tip, and 2-row command dock](docs/screenshots/battle-tutorial.png)
 
 *Visual cause-and-effect beats slide decks: the real Straw Dummy casts a dark ground shadow, the Mirage Dummy floats with none, a short coaching tip appears right beside the hero, and four colored habit gems light up live as you type.*
-
----
-
-## GitHub Repository Settings (Copy-Paste Ready)
-
-- **Suggested Description:**
-  > Calm 20-minute browser RPG that teaches universal AI prompting habits and multi-agent teamwork through visual tactical play—built for teams, HR training, and classrooms.
-- **Suggested Topics:**
-  `ai-literacy` `prompt-engineering` `multi-agent` `gemini-api` `educational-game` `browser-rpg` `corporate-training` `edtech` `typescript` `react`
 
 ---
 
@@ -87,6 +78,9 @@ Spellweaver is a clean, modular TypeScript + React + Express app with no heavy 3
 │   ├── coachService.js       # Optional plain-English post-zone coaching
 │   ├── ttsService.js         # Optional dynamic wizard voice (with LRU cache)
 │   └── avatarService.js      # 100% opt-in photo-to-wizard portrait (never saved to disk)
+├── server/middleware/rateLimit.js # Dependency-free per-IP rate limiter
+├── scripts/doctor.mjs        # Cross-platform preflight check (npm run doctor)
+├── test/                     # node:test unit + API tests (npm test)
 └── public/
     ├── assets/battle/        # Bundled painted backgrounds for all 4 zones
     └── audio/                # Bundled orchestral BGM tracks & pre-recorded Archmage voice clips
@@ -96,36 +90,137 @@ Spellweaver is a clean, modular TypeScript + React + Express app with no heavy 3
 
 ## Quickstart (2 Minutes)
 
-**Requires:** Node.js 20+ and any modern browser (Chrome/Edge for voice casting; all browsers work in Silent Keyboard Mode).
+Works on **macOS, Linux and Windows 10/11** (PowerShell, cmd or Git Bash). Every `npm` script is cross-platform.
+
+### 1. Install the prerequisites
+
+| | macOS | Windows 10/11 | Linux |
+| :--- | :--- | :--- | :--- |
+| **Node.js 20+** (22 LTS recommended, includes npm) | `brew install node` or [nodejs.org](https://nodejs.org) | `winget install OpenJS.NodeJS.LTS` or [nodejs.org](https://nodejs.org) | your package manager, [nvm](https://github.com/nvm-sh/nvm) (`nvm install 22`) or [nodejs.org](https://nodejs.org) |
+| **Git** (or *Code → Download ZIP* on GitHub) | `xcode-select --install` or `brew install git` | `winget install Git.Git` | `sudo apt install git` (or equivalent) |
+| **Browser** | Chrome or Edge for voice casting. Any modern browser works with the keyboard. | same | same |
+
+After installing Node.js on Windows, **open a new terminal** so `node` and `npm` are on your PATH.
+
+### 2. Get the code, check it and run it
 
 ```bash
 git clone https://github.com/vokativ/spellweaver.git
 cd spellweaver
 npm install
+npm run doctor     # cross-platform preflight: Node version, deps, .env, free ports, optional tools
 npm run dev
 ```
 
-- **Zero-Cost Simulator Mode (Default):** Leave `GEMINI_API_KEY` blank. Every stage, guardrail lesson, swarm trial, and boss phase runs locally with `$0` API spend and zero data leaving your network.
-- **Live Gemini API Mode (Optional):** Get a key at [Google AI Studio](https://aistudio.google.com/apikey), copy `.env.example` to `.env`, and set `GEMINI_API_KEY=...` (or paste it in-game under **Settings → BYOK**).
-- **Production build:** `npm run build && npm start` (serves on port `8080`).
+Open **http://localhost:5173** and play. The API runs on `http://127.0.0.1:3001` and Vite proxies it, so you only need the one URL.
+
+**Check it's working:** open http://127.0.0.1:3001/api/health. You should see `"ok":true` and `"defaultMode":"simulator"` (no key) or `"live"` (key configured).
+
+### 3. (Optional) Turn on Live Gemini mode
+
+The game runs fully offline in **Simulator Mode** by default: $0 cost and no data leaves your machine. For live Gemini scoring and coaching:
+
+1. Get a key at [Google AI Studio](https://aistudio.google.com/apikey).
+2. Create `.env` from the template:
+   - macOS/Linux: `cp .env.example .env`
+   - Windows PowerShell: `Copy-Item .env.example .env`
+   - Windows cmd: `copy .env.example .env`
+3. Set `GEMINI_API_KEY=...` in `.env`, then restart `npm run dev`.
+4. Verify the key and model names with Google: `npm run doctor -- --check-key`
+
+Alternatively, paste a key in-game under **Settings → BYOK** (see [Security & privacy](#security--privacy)).
+
+### Production-style run
+
+```bash
+npm run build
+npm start          # → http://localhost:8080
+```
+
+`npm start` binds to `0.0.0.0`, so other devices on your network (e.g. a classroom) can open `http://<your-computer's-IP>:8080`. Keyboard casting works there. Voice casting only works on `localhost` or HTTPS, because browsers block the microphone on plain-HTTP network addresses.
+
+### All scripts
+
+| Command | What it does |
+| :--- | :--- |
+| `npm run dev` | Dev servers: UI on :5173, API on 127.0.0.1:3001 (runs a quick preflight first) |
+| `npm run build` | Production bundle into `dist/` |
+| `npm start` | Serve `dist/` + API on :8080 |
+| `npm run doctor` | Full environment check (add `-- --check-key` to verify your Gemini key online) |
+| `npm test` | Unit + API tests (offline, never uses your key) |
+| `npm run typecheck` | TypeScript check |
+| `npm run check` | typecheck + tests + build, the same as CI |
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+| :--- | :--- |
+| `Port 3001 is already in use` / `EADDRINUSE` | Another program (or a second Spellweaver) is using the port. `npm run doctor` tells you which. Stop it, or set `PORT=3002` in `.env` (the Vite proxy follows automatically). |
+| `npm install` fails | Check `node -v` is 20+. Delete `node_modules` and retry. **Windows:** use a short path outside OneDrive (e.g. `C:\dev\spellweaver`). |
+| Errors about esbuild/rollup binaries | `node_modules` was copied from another computer or OS. Delete it and run `npm install`. |
+| `npm start` says "no production build found" | Run `npm run build` first. |
+| Mic / voice casting doesn't work | Use Chrome or Edge, allow microphone permission, and open via `http://localhost` (not a LAN IP). Typing always works. |
+| Key is set but the HUD still says **Sim ⚠** | Hover the badge to see why (invalid key, model unavailable, quota exceeded…). Check Settings isn't on *Force Simulator*, then run `npm run doctor -- --check-key`. |
+| A Gemini model was renamed or retired | Override it in `.env`, e.g. `GEMINI_TIP_MODEL=...` (see [Configuration](#configuration)). The game falls back to Simulator Mode meanwhile. |
+| `./infra/*.sh: $'\r': command not found` (Windows) | Your checkout converted line endings. Run `git config core.autocrlf input`, then re-clone. The repo's `.gitattributes` prevents this for fresh clones. |
+
+---
+
+## Configuration
+
+Everything is optional. All settings are listed with explanations in [`.env.example`](.env.example).
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `GEMINI_API_KEY` | *(empty → Simulator Mode)* | Server-side Gemini key |
+| `PORT` / `HOST` | dev `3001` / `127.0.0.1`, prod `8080` / `0.0.0.0` | Where the server listens |
+| `SERVER_KEY_ROUTES` | all | Which routes may spend the server key (`cast,familiar-eval,zone-coach,tts,avatar` or `none`) |
+| `RATE_LIMIT_PER_MINUTE` / `AVATAR_RATE_LIMIT_PER_HOUR` | `120` / `10` | Per-IP limits (`0` disables) |
+| `TRUST_PROXY` | off | Set `1` behind Cloud Run/nginx so limits see real client IPs |
+| `GEMINI_DECISIONS_MODEL`, `GEMINI_TIP_MODEL`, `GEMINI_COACH_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_AVATAR_MODEL` | see `.env.example` | Swap models without code changes |
+
+---
+
+## Security & privacy
+
+- **Simulator Mode makes no external calls.** Scoring runs locally in `shared/promptEvaluator.js`.
+- **`npm run dev` only listens on `127.0.0.1`**, so a key in your `.env` can't be used by other machines on your network. `npm start` listens on all interfaces on purpose (classrooms). If you put a server key there, everyone who can reach it can spend it. Use `SERVER_KEY_ROUTES` and the rate limits to contain that.
+- **BYOK (paste-a-key in Settings):** the key is stored in that browser's `localStorage` and sent with each request to *the server hosting the game*, which forwards it to Google. Spellweaver never logs it or writes it to disk, but whoever runs the server could, in principle, see it in transit. **Only paste your key into an instance you or someone you trust runs.** Self-hosting is the safest option.
+- Webcam avatar photos are sent to Gemini only when you opt in. They are never logged or saved on the server.
 
 ---
 
 ## Cost Summary (Pilot to Company-Wide)
 
-All painted art, orchestral music, and core wizard narration clips are already bundled in the repo—there are **zero recurring art or music generation fees**.
+All painted art, orchestral music and core wizard narration clips are bundled in the repo, so there are **no recurring art or music generation fees**.
 
 | Mode | 25 Learners | 100 Learners | 500 Learners | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Offline Simulator Mode** | **$0** | **$0** | **$0** | Runs locally or on static/internal hosting. Zero external API calls. |
-| **Live Gemini Flash API** | **< $0.25** | **< $1** | **$1–$5** | ~20–30 short text evaluations per learner (fractions of a cent each). |
-| **Cloud Run Hosting** | **~$0–$1/mo** | **~$0–$2/mo** | **~$1–$5/mo** | Pre-configured scale-to-zero (`--min-instances=0`, `512Mi` RAM). |
+| **Offline Simulator Mode** | **$0** | **$0** | **$0** | Runs locally or on internal hosting. Zero external API calls. |
+| **Live Gemini Flash API** | **< $0.25** | **< $1** | **$1–$5** | ~20–30 short text evaluations per learner (fractions of a cent each). Estimate. Set a budget alert in Google Cloud. |
+| **Cloud Run Hosting** | **~$0–$1/mo** | **~$0–$2/mo** | **~$1–$5/mo** | Scale-to-zero (`--min-instances=0`, `512Mi`). `--max-instances` caps servers, **not** API spend. |
 
 ### Deploy to Google Cloud Run (Scale-to-Zero)
 
+Requires the [gcloud CLI](https://cloud.google.com/sdk/docs/install) and a bash shell (macOS/Linux, or Git Bash/WSL on Windows):
+
 ```bash
 gcloud auth login
-PROJECT_ID=your-gcp-project-id REGION=asia-southeast1 ./infra/deploy-cloud-run.sh
+PROJECT_ID=your-gcp-project-id REGION=europe-west1 ./infra/deploy-cloud-run.sh
 ```
 
-See **[docs/setup-guide.html](docs/setup-guide.html)** for the full IT checklist and AI-assistant preflight prompt.
+- **The default deploy has no server key.** Visitors play in Simulator Mode or paste their own key. This is the safe choice for a public URL.
+- `DEPLOY_WITH_SERVER_KEY=1` bakes in the key from `.env`. The script then limits the key to cheap text routes (no avatar images or TTS) and turns on per-IP rate limiting, because anyone with the URL can spend your quota.
+- Tear down: `PROJECT_ID=your-gcp-project-id ./infra/teardown.sh`
+
+**Docker** (any host): `docker build -t spellweaver . && docker run -p 8080:8080 spellweaver` → http://localhost:8080 (add `-e GEMINI_API_KEY=...` for live mode).
+
+See **[docs/setup-guide.html](docs/setup-guide.html)** for the full IT checklist, platform table and AI-assistant preflight prompt.
+
+---
+
+## Contributing
+
+Run `npm run check` before opening a PR. CI runs the same checks, plus a real `npm start` smoke test, on **Windows, macOS and Linux** with Node 20 and 22.

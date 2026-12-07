@@ -506,12 +506,20 @@ export function computeSpellOutcome(
   if (outcome === "critical") {
     miscastCause = "none";
   } else if (!overrides.miscastCause || overrides.miscastCause === "none") {
-    let lowestHabit = requiredHabits[0] || "clear_goal";
+    // Coach missing habits in learning order (goal → context → safety rule →
+    // check): a spell with no goal yet ("fire") should be coached on the goal
+    // first, not on whichever missing habit scored lowest by a hair.
+    const failing = HABIT_KEYS.filter(
+      (h) => requiredHabits.includes(h) && (probabilities[h] ?? 0) < SPELL_THRESHOLDS.HABIT_PASS
+    );
+    let lowestHabit = failing[0] || requiredHabits[0] || "clear_goal";
     let lowestProb = probabilities[lowestHabit] ?? 0;
-    for (const h of requiredHabits) {
-      if ((probabilities[h] ?? 0) < lowestProb) {
-        lowestProb = probabilities[h] ?? 0;
-        lowestHabit = h;
+    if (failing.length === 0) {
+      for (const h of requiredHabits) {
+        if ((probabilities[h] ?? 0) < lowestProb) {
+          lowestProb = probabilities[h] ?? 0;
+          lowestHabit = h;
+        }
       }
     }
     if (outcome === "solid" && lowestProb >= SPELL_THRESHOLDS.HABIT_PASS && optionalHabits.length > 0) {

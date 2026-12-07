@@ -14,6 +14,7 @@ import type {
   CastEngine,
   CastResponse,
   EncounterContext,
+  FallbackReason,
   FamiliarEvalResponse,
   FamiliarId,
   FamiliarSwarmConfig,
@@ -28,6 +29,7 @@ import type {
   ZoneId,
 } from "./game/types";
 import { useSettings } from "./hooks/useSettings";
+import { describeFallback, isErrorFallback } from "./game/fallbackMessages";
 import { useVoiceCaster } from "./hooks/useVoiceCaster";
 import { HudTopBar } from "./components/HudTopBar";
 import { SpellCastBar } from "./components/SpellCastBar";
@@ -156,6 +158,7 @@ export default function App() {
 
   const [serverKeyConfigured, setServerKeyConfigured] = useState(false);
   const [lastEngineUsed, setLastEngineUsed] = useState<CastEngine>("simulator");
+  const [lastFallbackReason, setLastFallbackReason] = useState<FallbackReason>(null);
   const [toastOverride, setToastOverride] = useState<{
     speaker: string;
     text: string;
@@ -307,6 +310,7 @@ export default function App() {
   const handleCastResult = useCallback(
     (response: CastResponse, transcript: string) => {
       setLastEngineUsed(response.engine);
+      setLastFallbackReason(response.fallbackReason ?? null);
       engineRef.current?.applyCastResult(response, transcript);
     },
     []
@@ -375,6 +379,8 @@ export default function App() {
 
   const effectiveEngineMode: "live" | "simulator" = useMemo(() => {
     if (settings.castMode === "simulator") return "simulator";
+    // A key is configured but the last live call failed: be honest in the HUD
+    if (isErrorFallback(lastFallbackReason)) return "simulator";
     if (settings.castMode === "live") {
       return byokApiKey || serverKeyConfigured ? "live" : "simulator";
     }
@@ -382,7 +388,7 @@ export default function App() {
       return "live";
     }
     return "simulator";
-  }, [settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed]);
+  }, [settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed, lastFallbackReason]);
 
   const handleJumpZone = useCallback((zoneId: ZoneId) => {
     engineRef.current?.jumpToZone(zoneId);
@@ -596,6 +602,7 @@ export default function App() {
         }
         battle={battleState}
         engineMode={effectiveEngineMode}
+        engineNote={isErrorFallback(lastFallbackReason) ? describeFallback(lastFallbackReason) : undefined}
         muted={settings.muteSfx}
         musicEnabled={settings.musicEnabled}
         avatarDataUrl={avatarDataUrl}

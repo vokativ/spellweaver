@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Sparkles,
   Volume2,
@@ -46,6 +46,13 @@ export interface ZoneReviewModalProps {
   onCancelVoice: () => void;
   onDismiss: () => void;
 }
+
+const ARCHMAGE_THINKING_LINES = [
+  "The Archmage is reading your spells…",
+  "Comparing your first spell with your last…",
+  "Weighing your four habits…",
+  "Choosing one thing for you to practise next…",
+];
 
 interface StageTransferBridge {
   stageLabel: string;
@@ -147,13 +154,55 @@ export function ZoneReviewModal({
   const [optedIn, setOptedIn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ZoneCoachResult | null>(null);
+  const [thinkingStep, setThinkingStep] = useState(0);
+  // Review requested as soon as the zone ends (while the player reads the
+  // banner), so it's usually ready by the time they open it.
+  const prefetchRef = useRef<Promise<ZoneCoachResult> | null>(null);
 
-  // Reset state whenever a new zone completion arrives
+  const fetchCoachReview = useCallback(
+    async (p: ZoneCompletedPayload): Promise<ZoneCoachResult> => {
+      const fallback = buildLocalFallbackCoach(p);
+      try {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (byokApiKey.trim()) headers["x-gemini-api-key"] = byokApiKey.trim();
+        const res = await fetch("/api/zone-coach", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ zoneId: p.zoneId, zoneName: p.zoneName, castHistory: p.casts }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as Partial<ZoneCoachResult>;
+        return {
+          engine: data.engine || fallback.engine,
+          praise: data.praise || fallback.praise,
+          nextTip: data.nextTip || fallback.nextTip,
+          strengthTag: data.strengthTag || fallback.strengthTag,
+          growthTag: data.growthTag || fallback.growthTag,
+          spokenSummary: data.spokenSummary || fallback.spokenSummary,
+        };
+      } catch {
+        return fallback;
+      }
+    },
+    [byokApiKey]
+  );
+
+  // Reset state whenever a new zone completion arrives, and start the review early
   useEffect(() => {
     setOptedIn(false);
     setLoading(false);
     setResult(null);
+    setThinkingStep(0);
+    prefetchRef.current = payload ? fetchCoachReview(payload) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payload?.zoneId, payload?.zoneName]);
+
+  // "The Archmage is thinking" — advance the narration while the review loads
+  useEffect(() => {
+    if (!loading) return;
+    const id = window.setInterval(() => setThinkingStep((s) => s + 1), 1600);
+    return () => window.clearInterval(id);
+  }, [loading]);
 
   const handleClose = useCallback(() => {
     onCancelVoice();
@@ -176,47 +225,13 @@ export function ZoneReviewModal({
     if (!payload) return;
     setOptedIn(true);
     setLoading(true);
-    try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (byokApiKey.trim()) {
-        headers["x-gemini-api-key"] = byokApiKey.trim();
-      }
-      const res = await fetch("/api/zone-coach", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          zoneId: payload.zoneId,
-          zoneName: payload.zoneName,
-          castHistory: payload.casts,
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as Partial<ZoneCoachResult>;
-      const fallback = buildLocalFallbackCoach(payload);
-      const parsed: ZoneCoachResult = {
-        engine: data.engine || fallback.engine,
-        praise: data.praise || fallback.praise,
-        nextTip: data.nextTip || fallback.nextTip,
-        strengthTag: data.strengthTag || fallback.strengthTag,
-        growthTag: data.growthTag || fallback.growthTag,
-        spokenSummary: data.spokenSummary || fallback.spokenSummary,
-      };
-      setResult(parsed);
-      if (voiceCoachEnabled && parsed.spokenSummary) {
-        onSpeakSummary(parsed.spokenSummary);
-      }
-    } catch {
-      const fallback = buildLocalFallbackCoach(payload);
-      setResult(fallback);
-      if (voiceCoachEnabled) {
-        onSpeakSummary(fallback.spokenSummary);
-      }
-    } finally {
-      setLoading(false);
+    const parsed = await (prefetchRef.current ?? fetchCoachReview(payload));
+    setResult(parsed);
+    setLoading(false);
+    if (voiceCoachEnabled && parsed.spokenSummary) {
+      onSpeakSummary(parsed.spokenSummary);
     }
-  }, [payload, byokApiKey, voiceCoachEnabled, onSpeakSummary]);
+  }, [payload, fetchCoachReview, voiceCoachEnabled, onSpeakSummary]);
 
   if (!payload) return null;
 
@@ -468,9 +483,11 @@ export function ZoneReviewModal({
           </section>
 
           {loading || !result ? (
-            <div className="gg-zone-coach-loading">
+            <div className="gg-zone-coach-loading" role="status" aria-live="polite">
               <Loader2 size={22} className="gg-spin" aria-hidden="true" />
-              <span>Reviewing your spells...</span>
+              <span key={thinkingStep} className="gg-zone-coach-thinking">
+                {ARCHMAGE_THINKING_LINES[thinkingStep % ARCHMAGE_THINKING_LINES.length]}
+              </span>
             </div>
           ) : (
             <>

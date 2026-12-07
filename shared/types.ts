@@ -31,7 +31,12 @@ export type FallbackReason =
   | "no_api_key"
   | "forced_simulator"
   | "api_timeout"
-  | "api_error";
+  | "api_error"
+  | "invalid_api_key"
+  | "model_unavailable"
+  | "quota_exceeded"
+  | "rate_limited"
+  | "server_unreachable";
 
 export type FamiliarId = "scout_sprite" | "ward_golem" | "critic_wisp";
 

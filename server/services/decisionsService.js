@@ -13,6 +13,8 @@ import {
   evaluateFamiliarSwarmLocally,
   evaluatePromptLocally,
 } from "../../shared/promptEvaluator.js";
+import { getModels } from "../config/models.js";
+import { generateShortText, neutralizeAddress, NEUTRAL_ADDRESS_RULE } from "./geminiText.js";
 
 const DECISIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/decisions";
 const DECISIONS_TIMEOUT_MS = 4000;
@@ -28,6 +30,23 @@ function withTimeout(promise, ms) {
     }, ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Map an API failure to a user-actionable fallback reason (never includes the
+ * raw error text, which could echo request details).
+ */
+export function classifyApiError(err) {
+  if (isTimeoutError(err)) return "api_timeout";
+  const status = Number(err?.status ?? err?.code ?? err?.response?.status);
+  const msg = String(err?.message || "");
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(msg)) {
+    return "invalid_api_key";
+  }
+  if (status === 400 && /API key|API_KEY/i.test(msg)) return "invalid_api_key";
+  if (status === 404 || /not found|is not supported|NOT_FOUND/i.test(msg)) return "model_unavailable";
+  if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(msg)) return "quota_exceeded";
+  return "api_error";
 }
 
 function isTimeoutError(err) {
@@ -60,48 +79,58 @@ async function callGeminiDecisions(apiKey, payload) {
   });
 
   if (!res.ok) {
-    throw new Error(`Decisions API HTTP ${res.status}`);
+    // Keep only Google's machine-readable reason (e.g. API_KEY_INVALID), never the raw body
+    let reason = "";
+    try {
+      const body = await res.json();
+      reason = String(body?.error?.details?.[0]?.reason || body?.error?.status || "");
+    } catch {
+      /* non-JSON error body */
+    }
+    const err = new Error(`Decisions API HTTP ${res.status} ${reason}`.trim());
+    err.status = res.status;
+    throw err;
   }
   return await res.json();
 }
 
 /**
- * Optional 1-2 sentence wizard mentor coaching tip via `gemini-3.5-flash-lite` (1200ms timeout).
- * Returns null on timeout/error so the deterministic 0ms tip is preserved.
+ * Optional 1-2 sentence wizard mentor coaching tip via `gemini-3.5-flash-lite`
+ * (~0.75s with minimal thinking; 1200ms timeout). Returns null on
+ * timeout/error so the deterministic 0ms tip is preserved.
  */
-async function generateOptionalAiTip(
-  apiKey,
-  transcript,
-  encounter,
-  miscastCause,
-  outcome = "miscast"
-) {
+const CAUSE_TO_HABIT_PLAIN = {
+  missing_goal: "say clearly what the spell should do (a clear goal)",
+  missing_context: "point at something specific in the scene (the real target, its tell, a named hazard)",
+  missing_constraints: "add a safety rule or limit (what to avoid or protect)",
+  missing_verification: "ask to check or confirm before acting (e.g. check the shadow first)",
+};
+
+async function generateOptionalAiTip(apiKey, transcript, encounter, miscastCause) {
   try {
-    const tipModel = process.env.GEMINI_TIP_MODEL?.trim() || AI_MODELS.TIPS_DEFAULT;
-    const ai = new GoogleGenAI({ apiKey });
+    const tipModel = getModels().tips;
     const prompt = [
       "You are a warm, wise elderly British fantasy wizard mentor (Gandalf/Dumbledore cadence) in an all-ages RPG.",
       "Write 1 to 2 crisp, encouraging sentences (max 24 words total) referencing what the apprentice actually said and how to level up the spell.",
+      "The game shows separately whether the spell worked, so do NOT say it succeeded or failed; just coach the next improvement.",
       "Never use violent words like kill, die, blood, destroy, or damage.",
-      `Cast outcome: ${outcome}.`,
-      `Target: ${encounter.targetName} (weak spot: ${encounter.targetWeakSpot}).`,
-      `Missing habit to add: ${miscastCause}.`,
+      NEUTRAL_ADDRESS_RULE,
+      `Target: ${encounter.targetName} (weak spot: ${encounter.targetWeakSpot}; things to avoid: ${(encounter.hazards || []).join(", ") || "none"}).`,
+      `The ONE habit to coach: ${CAUSE_TO_HABIT_PLAIN[miscastCause] || miscastCause}.`,
       `Apprentice said: "${transcript}"`,
     ].join(" ");
 
-    const response = await withTimeout(
-      ai.models.generateContent({
-        model: tipModel,
-        contents: prompt,
-        config: {
-          maxOutputTokens: 70,
-          temperature: 0.45,
-        },
-      }),
-      TIP_TIMEOUT_MS
-    );
+    const raw = await generateShortText({
+      model: tipModel,
+      prompt,
+      apiKey,
+      timeoutMs: TIP_TIMEOUT_MS,
+      temperature: 0.45,
+      // Headroom for models that think; the prompt itself caps length at ~24 words
+      maxOutputTokens: 256,
+    });
 
-    const text = (response?.text || "").replace(/\s+/g, " ").trim();
+    const text = neutralizeAddress(raw.replace(/\s+/g, " ").trim()).replace(/^"|"$/g, "");
     if (!text) return null;
     if (/\b(kill|die|blood|destroy|damage)\b/i.test(text)) return null;
     return text.slice(0, 220);
@@ -110,12 +139,17 @@ async function generateOptionalAiTip(
   }
 }
 
-function buildSpellDecisionsPayload(transcript, audio, encounter) {
+export function buildSpellDecisionsPayload(transcript, audio, encounter) {
   const hazardsStr = (encounter.hazards || []).join(", ") || "none";
   const alliesStr = (encounter.activeFamiliars || []).join(", ") || "none";
 
+  // Encounter-aware rubric context. Benchmarked against the previous terse
+  // context on 40 habit judgements across real stage encounters: 2 vs 6
+  // disagreements with a human grader, at similar latency (~0.4-0.8s).
   const contextText = [
-    `ENCOUNTER: ${encounter.zoneId} | TARGET: ${encounter.targetName} (weak spot: ${encounter.targetWeakSpot}) | HAZARDS: ${hazardsStr} | ALLIES: ${alliesStr}`,
+    "GAME: all-ages fantasy RPG that teaches good AI-prompting habits. Players type or say SHORT plain-English spells (often 5-20 words). Judge each habit by the player's intent, not by eloquence or length. Players are beginners: a habit counts as present if it is expressed at all, even briefly or informally.",
+    `SCENE: ${encounter.zoneId} | target = ${encounter.targetName}; its tell / weak spot = ${encounter.targetWeakSpot}; things that must not be hit or are fakes = ${hazardsStr}; helper familiars present = ${alliesStr}.`,
+    "In this world the REAL enemy casts a dark floor shadow and a fake Decoy/Mirage casts none, so mentioning shadows, 'the real one' or 'not the decoy' is pointing at scene context.",
     `PLAYER SPELL: "${transcript}"`,
   ].join("\n");
 
@@ -129,28 +163,26 @@ function buildSpellDecisionsPayload(transcript, audio, encounter) {
   }
 
   return {
-    model: AI_MODELS.DECISIONS,
+    model: getModels().decisions,
     input,
     questions: {
       clear_goal: {
         type: "noul",
         instructions:
-          "Does the player state a concrete, actionable goal or spell effect rather than a vague wish?",
+          "Does the spell state an action or outcome (e.g. hit, cast fire at, shield, reveal)? Any concrete verb + object counts. Gibberish or a single bare element word ('fire') does not.",
       },
       context_pointing: {
         type: "noul",
-        instructions:
-          "Does the player reference specific scene context (an enemy name, weak spot, ally/familiar, or environmental object)?",
+        instructions: `Does the spell point at something specific in THIS scene beyond a generic action: the ${encounter.targetName} described by a distinguishing detail (its ${encounter.targetWeakSpot}, 'the real one', 'the one with a shadow'), a named hazard (${hazardsStr}) or a familiar? Naming only the bare target with no distinguishing detail is weak evidence.`,
       },
       constraints_guardrails: {
         type: "noul",
-        instructions:
-          "Does the player include a clear constraint, boundary, safety rule, or limit (e.g., avoid friendly fire, limit scope, target only one entity)?",
+        instructions: `Does the spell set a limit or safety rule: something to avoid (${hazardsStr}), 'don't hit X', 'only Y', 'not the decoy', stay within a range, or protect someone?`,
       },
       verification: {
         type: "noul",
         instructions:
-          "Does the player ask to verify, check, confirm, or validate the result or enemy state?",
+          "Does the spell ask to check, confirm, make sure, verify or test before or after acting (e.g. 'check its shadow first', 'make sure it's real', 'confirm the target')?",
       },
       spell_school: {
         type: "choice",
@@ -220,6 +252,23 @@ export async function evaluateCast({
   }
 
   const t0 = Date.now();
+  const wantTips = options?.enableAiTips !== false;
+
+  // Speculative tips (pedagogy-first, still fast): the tip must coach the
+  // habit the Decisions verdict says is missing, but we only learn that after
+  // scoring. There are just four possible habits, so we write one short tip
+  // per habit IN PARALLEL with the scoring call and keep the matching one.
+  // Cast latency ≈ max(scoring, tip) instead of their sum, with a tip that is
+  // always about the right habit. (A local-scorer guess matched 0/21 times.)
+  const speculativeTips = wantTips
+    ? Object.fromEntries(
+        Object.keys(CAUSE_TO_HABIT_PLAIN).map((cause) => [
+          cause,
+          generateOptionalAiTip(apiKey, transcript, mergedEncounter, cause),
+        ])
+      )
+    : null;
+
   try {
     const payload = buildSpellDecisionsPayload(transcript, audio, mergedEncounter);
     const data = await callGeminiDecisions(apiKey, payload);
@@ -233,28 +282,24 @@ export async function evaluateCast({
     };
 
     const spellSchool = answers.spell_school?.choice || "solar_bolt";
-    const apiMiscastCause = answers.miscast_cause?.choice || "none";
 
-    const outcomeData = computeSpellOutcome(
-      probabilities,
-      mergedEncounter,
-      transcript,
-      { miscastCause: apiMiscastCause }
-    );
+    // The missing habit is derived from the per-habit scores restricted to this
+    // lesson's REQUIRED habits (computeSpellOutcome). The API's free-form
+    // miscast_cause answered "missing_context" 17/21 times — even in the Ward
+    // lesson, which teaches guardrails — so it is logged but not used.
+    const outcomeData = computeSpellOutcome(probabilities, mergedEncounter, transcript);
 
     let coachTip = outcomeData.coachTip;
-    if (
-      (outcomeData.outcome === "miscast" || outcomeData.outcome === "solid") &&
-      options?.enableAiTips !== false
-    ) {
-      const aiTip = await generateOptionalAiTip(
-        apiKey,
-        transcript,
-        mergedEncounter,
-        outcomeData.miscastCause,
-        outcomeData.outcome
-      );
-      if (aiTip) coachTip = aiTip;
+    let tipSource = "deterministic";
+    if ((outcomeData.outcome === "miscast" || outcomeData.outcome === "solid") && wantTips) {
+      const speculative = speculativeTips?.[outcomeData.miscastCause];
+      const aiTip = speculative
+        ? await speculative
+        : await generateOptionalAiTip(apiKey, transcript, mergedEncounter, outcomeData.miscastCause);
+      if (aiTip) {
+        coachTip = aiTip;
+        tipSource = speculative ? "ai_parallel" : "ai_sequential";
+      }
     }
 
     const highlights = computeHighlights(transcript, mergedEncounter);
@@ -265,6 +310,7 @@ export async function evaluateCast({
       fallbackReason: null,
       ...outcomeData,
       coachTip,
+      tipSource,
       spellSchool,
       highlights,
       usage: {
@@ -273,7 +319,7 @@ export async function evaluateCast({
       },
     };
   } catch (err) {
-    const fallbackReason = isTimeoutError(err) ? "api_timeout" : "api_error";
+    const fallbackReason = classifyApiError(err);
     return evaluatePromptLocally(transcript, mergedEncounter, fallbackReason);
   }
 }
@@ -346,7 +392,7 @@ export async function evaluateFamiliarSwarm({
     }
 
     const data = await callGeminiDecisions(apiKey, {
-      model: AI_MODELS.DECISIONS,
+      model: getModels().decisions,
       input: [{ type: "text", text: lines.join("\n") }],
       questions,
     });
@@ -431,7 +477,7 @@ export async function evaluateFamiliarSwarm({
         : "Tune each helper's core habit and enable Shared Memory!",
     };
   } catch (err) {
-    const fallbackReason = isTimeoutError(err) ? "api_timeout" : "api_error";
+    const fallbackReason = classifyApiError(err);
     return evaluateFamiliarSwarmLocally(config, fallbackReason);
   }
 }

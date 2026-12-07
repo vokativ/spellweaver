@@ -370,8 +370,8 @@
         and <strong>Multi-Agent Teamwork</strong> through live play &mdash; zero jargon, zero scary visuals, and zero quizzes.
       </p>
       <div class="hero-actions no-print">
-        <a class="btn btn-primary" href="https://genie-grimoire-427879760293.asia-southeast1.run.app" target="_blank" rel="noopener">
-          Play Live Demo (Cloud Run)
+        <a class="btn btn-primary" href="setup-guide.html">
+          Run It Yourself
         </a>
         <button class="btn btn-secondary" type="button" onclick="window.print()">
           Print / Save as PDF
@@ -389,7 +389,7 @@
         <li>
           <label>
             <input type="checkbox" />
-            <span><strong>Open the Live Link:</strong> Launch <a href="https://genie-grimoire-427879760293.asia-southeast1.run.app" target="_blank" rel="noopener">genie-grimoire-427879760293.asia-southeast1.run.app</a> in Chrome or Edge. No student logins or downloads needed.</span>
+            <span><strong>Open Your Self-Hosted Link:</strong> Open the URL your IT team (or you) self-hosted in Chrome or Edge &mdash; e.g. <code>http://localhost:5173</code> when running on your own machine (<a href="setup-guide.html">setup guide</a>). To share with student devices on the classroom network, IT runs the production build with <code>npm start</code> (port 8080); the dev server only listens on the teacher's machine. Voice casting needs <code>localhost</code> or HTTPS &mdash; on a plain-http network address students can still type spells. No student logins or downloads needed.</span>
           </label>
         </li>
         <li>
@@ -629,7 +629,8 @@
     <section class="card">
       <h2>Helpful Links &amp; Optional Gemini API Key Setup</h2>
       <p>
-        Spellweaver works out of the box in <strong>Zero-Key Simulator Mode</strong>, or with a free-to-start Gemini API key entered in Settings &#9881;&#65039; (BYOK):
+        Spellweaver works out of the box in <strong>Zero-Key Simulator Mode</strong>, or with a free-to-start Gemini API key entered in Settings &#9881;&#65039; (BYOK).
+        A pasted key is stored in the browser and sent to the server hosting the game, which forwards it to Google &mdash; only paste it into an instance you or someone you trust runs:
       </p>
       <div class="links-row">
         <a class="btn btn-primary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a Gemini API Key (Google AI Studio)</a>

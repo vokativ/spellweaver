@@ -3,16 +3,28 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "description": "Calm 20-minute browser RPG that teaches universal AI prompting habits and multi-agent teamwork.",
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=9"
+  },
   "scripts": {
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "predev": "node scripts/doctor.mjs --quick",
+    "dev": "concurrently --names api,web --prefix-colors blue,magenta \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "node server/index.js",
     "dev:client": "vite",
     "build": "vite build",
-    "start": "NODE_ENV=production node server/index.js"
+    "prestart": "node scripts/doctor.mjs --quick --prod",
+    "start": "cross-env NODE_ENV=production node server/index.js",
+    "doctor": "node scripts/doctor.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test",
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
     "cors": "^2.8.5",
+    "cross-env": "^7.0.3",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "lucide-react": "^0.468.0",

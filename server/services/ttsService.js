@@ -5,8 +5,8 @@
  * Security hygiene: NEVER log apiKey, request headers, or raw error objects.
  */
 
-const TTS_PRIMARY_MODEL = "gemini-3.8-flash-lite-tts";
-const TTS_FALLBACK_MODEL = "gemini-3.8-flash-tts";
+import { getModels } from "../config/models.js";
+
 const TTS_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const TTS_TIMEOUT_MS = 8000;
 const MAX_TEXT_LENGTH = 420;
@@ -198,8 +198,8 @@ export async function synthesizeWizardSpeech({ text, apiKey }) {
   }
 
   const modelsToTry = [
-    process.env.GEMINI_TTS_MODEL?.trim() || TTS_PRIMARY_MODEL,
-    TTS_FALLBACK_MODEL,
+    getModels().tts,
+    getModels().ttsFallback,
   ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
   let lastReason = "tts_error";

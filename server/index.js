@@ -1,6 +1,15 @@
 /**
- * Spellweaver Express server (Node 22 ESM).
+ * Spellweaver Express server (Node 20+ ESM).
  * Serves `/api/*` and, in production, the static Vite `dist/` bundle.
+ *
+ * Environment (all optional — see .env.example):
+ *   PORT            API/app port. Default 3001 in dev, 8080 in production.
+ *   HOST            Bind address. Default 127.0.0.1 in dev (a key in .env is not
+ *                   reachable from your LAN), 0.0.0.0 in production / containers.
+ *   CORS_ORIGINS    Comma-separated origins allowed to call the API cross-origin.
+ *                   Default: none (the game itself is always same-origin).
+ *   TRUST_PROXY     Set to 1 behind one reverse proxy (Cloud Run, nginx) so rate
+ *                   limiting sees the real client IP.
  */
 
 import "dotenv/config";
@@ -16,38 +25,111 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(ROOT_DIR, "dist");
 
-const app = express();
-const PORT = Number(process.env.PORT) || 3001;
-const IS_PROD = process.env.NODE_ENV === "production";
+export function resolveServerConfig(env = process.env) {
+  const isProd = env.NODE_ENV === "production";
+  const port = Number(env.PORT) || (isProd ? 8080 : 3001);
+  const host = env.HOST?.trim() || (isProd ? "0.0.0.0" : "127.0.0.1");
+  const corsOrigins = (env.CORS_ORIGINS || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const trustProxy = /^(1|true|yes)$/i.test(env.TRUST_PROXY?.trim() || "");
+  return { isProd, port, host, corsOrigins, trustProxy };
+}
 
-app.disable("x-powered-by");
-app.use(cors());
-app.use(express.json({ limit: "4mb" }));
+export function createApp(config = resolveServerConfig()) {
+  const app = express();
 
-// API routes
-app.use("/api", castRouter);
+  app.disable("x-powered-by");
+  if (config.trustProxy) app.set("trust proxy", 1);
 
-// Serve static Vite build in production
-if (IS_PROD && fs.existsSync(DIST_DIR)) {
-  app.use(express.static(DIST_DIR));
-  app.get("*", (req, res, next) => {
-    if (req.path.startsWith("/api")) return next();
-    res.sendFile(path.join(DIST_DIR, "index.html"));
+  if (config.corsOrigins.length > 0) {
+    app.use("/api", cors({ origin: config.corsOrigins }));
+  }
+
+  app.use(express.json({ limit: "4mb" }));
+
+  // API routes
+  app.use("/api", castRouter);
+
+  // Unknown API paths get JSON, not the SPA shell
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ ok: false, error: "Not found" });
+  });
+
+  // Serve static Vite build in production
+  const servingDist = config.isProd && fs.existsSync(path.join(DIST_DIR, "index.html"));
+  if (servingDist) {
+    app.use(express.static(DIST_DIR));
+    app.get("*", (_req, res) => {
+      res.sendFile(path.join(DIST_DIR, "index.html"));
+    });
+  } else if (config.isProd) {
+    app.get("*", (_req, res) => {
+      res
+        .status(503)
+        .type("text/plain")
+        .send("Spellweaver: no production build found. Run `npm run build` first, then `npm start`.");
+    });
+  }
+
+  // Generic safe error handler (never echo headers, bodies or secrets)
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    if (err?.type === "entity.parse.failed") {
+      res.status(400).json({ ok: false, error: "Request body must be valid JSON" });
+      return;
+    }
+    if (err?.type === "entity.too.large") {
+      res.status(413).json({ ok: false, error: "Request body too large" });
+      return;
+    }
+    console.error(JSON.stringify({ event: "unhandled_error", name: err?.name || "Error" }));
+    res.status(500).json({ ok: false, error: "Internal server error" });
+  });
+
+  return { app, servingDist };
+}
+
+function start() {
+  const config = resolveServerConfig();
+  const { app, servingDist } = createApp(config);
+
+  const server = app.listen(config.port, config.host, () => {
+    const shownHost = config.host === "0.0.0.0" || config.host === "::" ? "localhost" : config.host;
+    console.info(
+      JSON.stringify({
+        event: "server_started",
+        host: config.host,
+        port: config.port,
+        env: process.env.NODE_ENV || "development",
+        servingDist,
+        geminiKey: process.env.GEMINI_API_KEY?.trim() ? "configured" : "not set (Simulator Mode / BYOK)",
+      })
+    );
+    if (servingDist) {
+      console.info(`\n  Spellweaver is running → http://${shownHost}:${config.port}\n`);
+    } else if (!config.isProd) {
+      console.info(`\n  API ready on http://${shownHost}:${config.port} — open the game at the Vite URL (default http://localhost:5173)\n`);
+    }
+  });
+
+  server.on("error", (err) => {
+    if (err?.code === "EADDRINUSE") {
+      console.error(
+        `\n  Port ${config.port} is already in use. Stop the other process or set a different PORT ` +
+          `(e.g. in .env: PORT=3002). Run \`npm run doctor\` for details.\n`
+      );
+    } else if (err?.code === "EACCES") {
+      console.error(`\n  No permission to listen on ${config.host}:${config.port}. Try a port above 1024.\n`);
+    } else {
+      console.error(JSON.stringify({ event: "listen_error", code: err?.code || "unknown" }));
+    }
+    process.exit(1);
   });
 }
 
-// Generic safe error handler (never echo headers or secrets)
-app.use((_err, _req, res, _next) => {
-  res.status(500).json({ ok: false, error: "Internal server error" });
-});
-
-app.listen(PORT, () => {
-  console.info(
-    JSON.stringify({
-      event: "server_started",
-      port: PORT,
-      env: process.env.NODE_ENV || "development",
-      servingDist: IS_PROD && fs.existsSync(DIST_DIR),
-    })
-  );
-});
+// Only start listening when run directly (tests import createApp instead)
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
+if (isDirectRun) start();

@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
+# Delete the Spellweaver Cloud Run service.
+#   PROJECT_ID=my-project REGION=europe-west1 ./infra/teardown.sh
 set -euo pipefail
 
-SERVICE_NAME="${SERVICE_NAME:-genie-grimoire}"
-REGION="${REGION:-asia-southeast1}"
-PROJECT_ID="${PROJECT_ID:-build-with-gemini-2026-12-05}"
+if [[ -z "${PROJECT_ID:-}" ]]; then
+  echo "ERROR: PROJECT_ID is required, e.g.: PROJECT_ID=my-gcp-project ./infra/teardown.sh" >&2
+  exit 1
+fi
+
+SERVICE_NAME="${SERVICE_NAME:-spellweaver}"
+REGION="${REGION:-europe-west1}"
 
 gcloud run services delete "$SERVICE_NAME" \
   --project "$PROJECT_ID" \

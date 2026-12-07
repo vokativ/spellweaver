@@ -47,6 +47,8 @@ export interface HudTopBarProps {
   boss: BossHudInfo | null;
   battle?: BattleHudState | null;
   engineMode: "live" | "simulator";
+  /** Why live mode fell back to the Simulator (shown in the badge tooltip). */
+  engineNote?: string;
   muted: boolean;
   musicEnabled: boolean;
   avatarDataUrl?: string | null;
@@ -148,6 +150,7 @@ export function HudTopBar({
   boss,
   battle,
   engineMode,
+  engineNote,
   muted,
   musicEnabled,
   avatarDataUrl,
@@ -261,16 +264,18 @@ export function HudTopBar({
             className="gg-mode-badge"
             onClick={onOpenSettings}
             title={
-              engineMode === "live"
-                ? "Live Gemini active — click for Settings"
-                : "Simulator Mode — click to add API key"
+              engineNote
+                ? `${engineNote} Click for Settings.`
+                : engineMode === "live"
+                  ? "Live Gemini active — click for Settings"
+                  : "Simulator Mode — click to add API key"
             }
           >
             <span
               className={`gg-mode-dot ${engineMode === "live" ? "is-live" : "is-sim"}`}
               aria-hidden="true"
             />
-            <span>{engineMode === "live" ? "Live" : "Sim"}</span>
+            <span>{engineMode === "live" ? "Live" : engineNote ? "Sim ⚠" : "Sim"}</span>
           </button>
 
           <button

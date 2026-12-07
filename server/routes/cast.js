@@ -19,20 +19,63 @@ import {
 import { synthesizeWizardSpeech } from "../services/ttsService.js";
 import { generateZoneCoachReview } from "../services/coachService.js";
 import { generateWizardAvatar } from "../services/avatarService.js";
+import { createRateLimiter, readLimit } from "../middleware/rateLimit.js";
 
 const router = Router();
 
-function resolveApiKey(req) {
+const ALL_KEYED_ROUTES = ["cast", "familiar-eval", "tts", "zone-coach", "avatar"];
+
+/**
+ * Which routes may spend the SERVER's GEMINI_API_KEY (BYOK header keys are
+ * always allowed). Unset = all routes (fine for localhost). Public deployments
+ * should restrict this, e.g. SERVER_KEY_ROUTES=cast,familiar-eval,zone-coach
+ */
+export function parseServerKeyRoutes(raw) {
+  if (typeof raw !== "string" || raw.trim() === "") return new Set(ALL_KEYED_ROUTES);
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "none") return new Set();
+  return new Set(
+    normalized
+      .split(",")
+      .map((r) => r.trim())
+      .filter(Boolean)
+  );
+}
+
+export function resolveApiKey(req, routeName) {
   const headerKey = req.header("x-gemini-api-key");
   if (typeof headerKey === "string" && headerKey.trim().length > 0) {
     return headerKey.trim();
   }
   const envKey = process.env.GEMINI_API_KEY;
   if (typeof envKey === "string" && envKey.trim().length > 0) {
-    return envKey.trim();
+    const allowed = parseServerKeyRoutes(process.env.SERVER_KEY_ROUTES);
+    if (!routeName || allowed.has(routeName)) return envKey.trim();
   }
   return "";
 }
+
+/** Express 4 does not catch rejected promises from async handlers. */
+const safe = (handler) => (req, res, next) => {
+  Promise.resolve(handler(req, res, next)).catch(next);
+};
+
+// Per-IP rate limits (in memory). Set a value to 0 to disable.
+const apiLimiter = createRateLimiter({
+  name: "api",
+  windowMs: 60_000,
+  max: readLimit(process.env.RATE_LIMIT_PER_MINUTE, 120),
+});
+const avatarLimiter = createRateLimiter({
+  name: "avatar",
+  windowMs: 60 * 60_000,
+  max: readLimit(process.env.AVATAR_RATE_LIMIT_PER_HOUR, 10),
+});
+
+router.use((req, res, next) => {
+  if (req.method === "GET" && req.path === "/health") return next();
+  return apiLimiter(req, res, next);
+});
 
 function resolveCastMode(req) {
   const raw = req.header("x-cast-mode");
@@ -57,7 +100,7 @@ router.get("/health", (_req, res) => {
   });
 });
 
-router.post("/cast", async (req, res) => {
+router.post("/cast", safe(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const transcript = typeof body.transcript === "string" ? body.transcript : "";
   const audio =
@@ -73,7 +116,7 @@ router.post("/cast", async (req, res) => {
   const options =
     body.options && typeof body.options === "object" ? body.options : {};
 
-  const apiKey = resolveApiKey(req);
+  const apiKey = resolveApiKey(req, "cast");
   const castMode = resolveCastMode(req);
 
   const result = await evaluateCast({
@@ -92,18 +135,19 @@ router.post("/cast", async (req, res) => {
       engine: result.engine,
       latencyMs: result.latencyMs,
       outcome: result.outcome,
+      tipSource: result.tipSource,
       fallbackReason: result.fallbackReason,
     })
   );
 
   res.json(result);
-});
+}));
 
-router.post("/familiar-eval", async (req, res) => {
+router.post("/familiar-eval", safe(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const config = body.config && typeof body.config === "object" ? body.config : body;
 
-  const apiKey = resolveApiKey(req);
+  const apiKey = resolveApiKey(req, "familiar-eval");
   const castMode = resolveCastMode(req);
 
   const result = await evaluateFamiliarSwarm({
@@ -122,12 +166,12 @@ router.post("/familiar-eval", async (req, res) => {
   );
 
   res.json(result);
-});
+}));
 
-router.post("/tts", async (req, res) => {
+router.post("/tts", safe(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const text = typeof body.text === "string" ? body.text : "";
-  const apiKey = resolveApiKey(req);
+  const apiKey = resolveApiKey(req, "tts");
 
   const result = await synthesizeWizardSpeech({ text, apiKey });
 
@@ -151,14 +195,14 @@ router.post("/tts", async (req, res) => {
   res.setHeader("Cache-Control", "private, max-age=3600");
   res.setHeader("X-TTS-Cache", result.cached ? "HIT" : "MISS");
   res.send(result.buffer);
-});
+}));
 
-router.post("/zone-coach", async (req, res) => {
+router.post("/zone-coach", safe(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const zoneId = Number(body.zoneId) || 1;
   const zoneName = typeof body.zoneName === "string" ? body.zoneName : "";
   const castHistory = Array.isArray(body.castHistory) ? body.castHistory : [];
-  const apiKey = resolveApiKey(req);
+  const apiKey = resolveApiKey(req, "zone-coach");
 
   const result = await generateZoneCoachReview({
     zoneId,
@@ -177,15 +221,15 @@ router.post("/zone-coach", async (req, res) => {
   );
 
   res.json(result);
-});
+}));
 
-router.post("/avatar", async (req, res) => {
+router.post("/avatar", avatarLimiter, safe(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const imageBase64 = typeof body.imageBase64 === "string" ? body.imageBase64 : "";
   const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg";
   const element = typeof body.element === "string" ? body.element : "fire";
   const spiritAnimal = typeof body.spiritAnimal === "string" ? body.spiritAnimal : "owl";
-  const apiKey = resolveApiKey(req);
+  const apiKey = resolveApiKey(req, "avatar");
 
   const result = await generateWizardAvatar({
     imageBase64,
@@ -207,6 +251,6 @@ router.post("/avatar", async (req, res) => {
   );
 
   res.json(result);
-});
+}));
 
 export default router;

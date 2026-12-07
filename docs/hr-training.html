@@ -523,16 +523,25 @@ Repository &amp; Setup Guide:
 - Full IT Setup Guide (Node.js / Docker / Scale-to-Zero Cloud Run):
   https://vokativ.github.io/spellweaver/setup-guide.html
 
+There is no shared hosted demo, so we would need to self-host it. Requirements: Node.js 20+ (22 LTS recommended), Git, and a modern browser. Works on macOS, Linux, and Windows 10/11.
+
 Two easy ways to host it:
 
-1. Zero-Cost Offline Simulator Mode ($0 API spend, zero data leaves our network)
-   - Clone the repo, run `npm install && npm run build && npm start` (or build the included Dockerfile).
-   - Leave `GEMINI_API_KEY` blank. Every stage and lesson works out of the box locally.
+1. Zero-Cost Offline Simulator Mode ($0 API spend; needs no API key and makes no external calls)
+   - Clone the repo, then run:
+       npm install
+       npm run doctor      (preflight: checks Node, dependencies, ports; never prints keys)
+       npm run build
+       npm start           (serves the game on http://localhost:8080 and on the LAN)
+   - Health check: http://localhost:8080/api/health should return "ok":true and "defaultMode":"simulator".
+   - Leave `GEMINI_API_KEY` unset. Every stage and lesson works out of the box.
+   - (For a single machine, `npm run dev` + http://localhost:5173 also works; the dev server only listens on localhost.)
 
 2. Live Gemini API Mode (dynamic custom coaching tips, ~$1–$5 total for 100–500 learners)
    - Step 1: Open Google AI Studio at https://aistudio.google.com/apikey and sign in.
    - Step 2: Click "Create API key" in a test or training Google Cloud project.
-   - Step 3: Set `GEMINI_API_KEY` in `.env` (or as a Cloud Run secret) and deploy with `./infra/deploy-cloud-run.sh` (pre-configured to scale to zero when idle).
+   - Step 3: Copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and run `npm run build` then `npm start`. Note: anyone who can reach the server can use that key, so keep it on our internal network.
+   - Optional Cloud Run: `PROJECT_ID=our-project REGION=europe-west1 ./infra/deploy-cloud-run.sh` (scales to zero when idle). By default it deploys without a server key (learners can paste their own key in Settings); baking in our key requires DEPLOY_WITH_SERVER_KEY=1, which also enables per-IP rate limiting.
 
 Could we spin up a quick pilot link for our first group this week? Happy to hop on a 5-minute call if you need anything from HR/L&amp;D.
 
