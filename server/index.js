@@ -18,7 +18,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express from "express";
+import { resetUsage, usageSnapshot } from "./services/usageMeter.js";
 import castRouter from "./routes/cast.js";
+import { playtestDir, playtestEnabled, playtestRouter, playtestUsageMiddleware } from "./playtest.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,6 +50,22 @@ export function createApp(config = resolveServerConfig()) {
   }
 
   app.use(express.json({ limit: "4mb" }));
+
+  // Development only: token totals since start (or since the last reset), to measure a play-through
+  if (!config.isProd) {
+    app.get("/api/usage", (_req, res) => res.json({ ok: true, usage: usageSnapshot() }));
+    app.post("/api/usage/reset", (_req, res) => {
+      resetUsage();
+      res.json({ ok: true });
+    });
+  }
+
+  // Play-test recorder (dev, or PLAYTEST_LOG=1): per-request usage + an event log on disk
+  if (playtestEnabled(process.env, config.isProd)) {
+    const dir = playtestDir(ROOT_DIR);
+    app.use("/api", playtestUsageMiddleware(dir));
+    app.use("/api", playtestRouter(dir));
+  }
 
   // API routes
   app.use("/api", castRouter);

@@ -161,3 +161,9 @@ test("fights use saved instructions: the player only casts their own spell", () 
   // naming a helper in the spell overrides its saved job for that cast
   assert.equal(judgeHelperCast(1, "Ward, shield the imp. Hit it with fire", {}, "top", all).effect, "collision");
 });
+
+test("a vague team rule ('be nice') is not a plan for taking turns", () => {
+  const full = "Scout, find the imp. Ward, protect the lantern. Critic, check it's real first. Hit it with fire.";
+  assert.equal(judgeHelperCast(3, full + " Team, everyone be nice.").teamRule, false);
+  assert.equal(judgeHelperCast(3, full + " Team, take turns and share what you find.").teamRule, true);
+});

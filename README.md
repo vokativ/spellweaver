@@ -24,6 +24,7 @@ All guides live under [`docs/`](docs/index.html) as zero-build static HTML pages
 | **HR & L&D Teams** | **[For HR & Training](docs/hr-training.html)** | Interactive 25 / 100 / 500-employee cost estimator and a **1-click copy-paste email to IT**. |
 | **Educators** | **[For Teachers](docs/teachers.html)** & **[Lesson Script](docs/teacher-guide.html)** | Why calm turn-based play works in mixed-age classrooms, Silent Mode, zero-login privacy, and a printable 20–30 min script. |
 | **IT & Developers** | **[IT Setup & Self-Hosting Guide](docs/setup-guide.html)** | Local quickstart, Docker/Cloud Run scale-to-zero deploy, Gemini API key steps, and Zero-Cost Simulator Mode. |
+| **Developers** | **[Architecture](docs/architecture.html)** | How a spell travels from the browser to Gemini and back, which model does what, fallbacks, and where cost comes from. |
 
 ---
 
@@ -150,6 +151,32 @@ npm start          # → http://localhost:8080
 | `npm test` | Unit + API tests (offline, never uses your key) |
 | `npm run typecheck` | TypeScript check |
 | `npm run check` | typecheck + tests + build, the same as CI |
+| `node scripts/measure-usage.mjs` | Measure real tokens per kind of Gemini call (uses your key, a few cents at most) |
+| `node scripts/estimate-cost.mjs` | Recompute the per-student cost estimate (no API calls) |
+| `node scripts/playtest-report.mjs` | Turn a play-test recording into a readable report: spells, what was recognised, what the game did, likely misfires, cost (see [Play-test recorder](#play-test-recorder)) |
+| `node scripts/generate-wizard-voices.mjs` | Pre-record fixed wizard lines (only new or changed lines; `--dry-run` to preview) |
+
+### Play-test recorder
+
+Watching a real player is the best way to find what confuses them. Turn on **Settings → Play-test recorder** (or open the game with `?playtest=1`; `?playtest=0` turns it off). A **● REC** badge shows in the corner while it records. Optionally type who is playing; it goes into the file name.
+
+It writes down, in order:
+
+- every spell typed, and where the player was (zone, lesson, what the spell had to do);
+- what the scorer recognised: each habit with its score, the highlighted words, the tip, and any fallback;
+- what the game did next: its pass/miss verdict, every caption, every wizard line and where its voice came from (pre-recorded, Gemini TTS, browser speech, or skipped), lines cut off, battle phases and health, victories, stuck hints;
+- the tokens and model of every Gemini call, including the TTS and the parallel tips that finish after the reply.
+
+On a dev server the recording is saved to `playtests/<date>-<name>.jsonl` (git-ignored). The browser keeps a copy too, so **Download log** works on any server. Then:
+
+```bash
+node scripts/playtest-report.mjs                 # newest recording
+node scripts/playtest-report.mjs path/to/file.jsonl
+```
+
+The report (`.md` next to the recording) has a summary per encounter, the API cost of the run, a list of **possible misfires** (the scorer and the game disagreeing, failed or slow calls, the wizard cut off or a line dropped, repeated captions) and the full timeline per spell.
+
+The recording contains what the player typed, so treat it like any classroom notes. It never contains the API key or a photo.
 
 ---
 
@@ -179,6 +206,7 @@ Everything is optional. All settings are listed with explanations in [`.env.exam
 | `SERVER_KEY_ROUTES` | all | Which routes may spend the server key (`cast,familiar-eval,zone-coach,stuck-coach,tts,avatar` or `none`) |
 | `RATE_LIMIT_PER_MINUTE` / `AVATAR_RATE_LIMIT_PER_HOUR` | `120` / `10` | Per-IP limits (`0` disables) |
 | `TRUST_PROXY` | off | Set `1` behind Cloud Run/nginx so limits see real client IPs |
+| `PLAYTEST_LOG` | on in dev, off in production | Set `1` to let a production server save play-test recordings to `playtests/` |
 | `GEMINI_DECISIONS_MODEL`, `GEMINI_TIP_MODEL`, `GEMINI_COACH_MODEL`, `GEMINI_STUCK_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_AVATAR_MODEL` | see `.env.example` | Swap models without code changes |
 
 ---
@@ -199,8 +227,38 @@ All painted art, orchestral music and core wizard narration clips are bundled in
 | Mode | 25 Learners | 100 Learners | 500 Learners | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | **Offline Simulator Mode** | **$0** | **$0** | **$0** | Runs locally or on internal hosting. Zero external API calls. |
-| **Live Gemini Flash API** | **< $0.25** | **< $1** | **$1–$5** | ~20–30 short text evaluations per learner (fractions of a cent each). Estimate. Set a budget alert in Google Cloud. |
+| **Live Gemini API** (typical learner) | **~$3–$5** | **~$13–$18** | **~$65–$90** | Measured: ~$0.13–$0.18 per learner for a typical run (~36 spells), $0.03–$0.56 from a perfect run to 5 tries per step. See [cost breakdown](docs/cost/ESTIMATE.md). Set a budget alert in Google Cloud. |
 | **Cloud Run Hosting** | **~$0–$1/mo** | **~$0–$2/mo** | **~$1–$5/mo** | Scale-to-zero (`--min-instances=0`, `512Mi`). `--max-instances` caps servers, **not** API spend. |
+
+### Where the API money goes (per learner)
+
+Every Gemini call logs the tokens it used (one JSON line per call, never the prompt or key), so the estimate is built from measured usage, not guesses. Prices below are Gemini API Standard paid tier, checked 2026-12-07; some double on 2027-01-01, so both are shown.
+
+| Learner | Spells cast | Until 2026-12-31 | From 2027-01-01 |
+| :--- | :--- | :--- | :--- |
+| Perfect (every step right first time) | 20 | $0.034 | $0.057 |
+| Typical (2 tries per step) | 36 | $0.13 | $0.18 |
+| Struggling (5 tries per step) | 84 | $0.34 | $0.56 |
+
+| What a learner triggers | Model | Cost per call |
+| :--- | :--- | :--- |
+| Spell scoring (every cast) | `gemini-decision-1` | ~$0.0001 |
+| 4 short coaching tips written in parallel (every cast) | `gemini-3.5-flash-lite` | ~$0.0001 each |
+| Wizard voice for a generated line (AI tips, hints) | `gemini-3.8-flash-lite-tts` | ~$0.0013 (≈ 8 s of audio) |
+| "Stuck" hint after 2 misses in a row | `gemini-3.8-flash` (low thinking) | ~$0.0023 |
+| After-zone review (optional) | `gemini-3.8-flash` | ~$0.0011 |
+| Wizard portrait from a photo (optional, once) | `gemini-3.1-flash-image` | ~$0.067 |
+
+**Generated voice lines are the biggest share for students who struggle;** the optional portrait is the biggest single item. Fixed wizard lines are pre-recorded MP3s and cost nothing. To spend less: turn off AI tips or the wizard voice in Settings, limit `SERVER_KEY_ROUTES` (e.g. drop `avatar`), or use Simulator Mode.
+
+Full breakdown: [`docs/cost/ESTIMATE.md`](docs/cost/ESTIMATE.md). To re-measure for your own models and prompts:
+
+```bash
+node scripts/measure-usage.mjs   # ~30 real calls with your key (well under $0.05); writes docs/cost/measured-usage.json
+node scripts/estimate-cost.mjs   # no API calls; combines usage + docs/cost/prices.json + docs/cost/scenarios.json
+```
+
+While `npm run dev` is running, `GET http://localhost:3001/api/usage` shows the tokens used since start (development only; `POST /api/usage/reset` clears it), so you can play a session and see exactly what it cost.
 
 ### Deploy to Google Cloud Run (Scale-to-Zero)
 

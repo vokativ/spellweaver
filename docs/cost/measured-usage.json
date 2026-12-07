@@ -1,0 +1,57 @@
+{
+  "measuredAt": "2026-12-07",
+  "note": "Average tokens per API call, from scripts/measure-usage.mjs. 'cast' rows are per scoring call; the tip rows are the parallel coaching tips a cast may add.",
+  "castsSampled": 8,
+  "rows": [
+    {
+      "feature": "cast",
+      "model": "gemini-decision-1",
+      "calls": 8,
+      "avgInTok": 1109,
+      "avgOutTok": 0,
+      "avgThinkTok": 0,
+      "avgAudioOutTok": 0,
+      "avgImageOutTok": 0
+    },
+    {
+      "feature": "tip",
+      "model": "gemini-3.5-flash-lite",
+      "calls": 32,
+      "avgInTok": 194,
+      "avgOutTok": 25,
+      "avgThinkTok": 0,
+      "avgAudioOutTok": 0,
+      "avgImageOutTok": 0
+    },
+    {
+      "feature": "stuck",
+      "model": "gemini-3.8-flash",
+      "calls": 2,
+      "avgInTok": 386,
+      "avgOutTok": 32,
+      "avgThinkTok": 510,
+      "avgAudioOutTok": 0,
+      "avgImageOutTok": 0
+    },
+    {
+      "feature": "zone-coach",
+      "model": "gemini-3.8-flash",
+      "calls": 1,
+      "avgInTok": 714,
+      "avgOutTok": 142,
+      "avgThinkTok": 0,
+      "avgAudioOutTok": 0,
+      "avgImageOutTok": 0
+    },
+    {
+      "feature": "tts",
+      "model": "gemini-3.8-flash-tts",
+      "calls": 3,
+      "avgInTok": 22,
+      "avgOutTok": 0,
+      "avgThinkTok": 0,
+      "avgAudioOutTok": 214,
+      "avgImageOutTok": 0
+    }
+  ]
+}

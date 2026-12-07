@@ -420,7 +420,7 @@ export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput
   // Miscast tips (crisp 6-12 words)
   switch (miscastCause) {
     case "missing_goal":
-      return `State an action! Try: "Frost bolt the ${target}."`;
+      return `State an action! Try: "Hit the ${target} with your spell."`;
     case "missing_context":
       return `Point at the target! Mention ${target}'s ${weakSpot}.`;
     case "missing_constraints":

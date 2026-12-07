@@ -9,6 +9,8 @@
 
 import { getModels } from "../config/models.js";
 
+import { recordUsage } from "./usageMeter.js";
+
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const AVATAR_TIMEOUT_MS = 20000;
 const MAX_BASE64_LENGTH = 3_500_000; // ~2.5MB binary cap
@@ -107,6 +109,7 @@ async function callGeminiImageModel(model, prompt, imageBase64, mimeType, apiKey
   }
 
   const json = await res.json();
+  recordUsage(model, "avatar", json);
   const img = extractGeneratedImage(json);
   if (!img) {
     throw new Error("Gemini Avatar response contained no image");

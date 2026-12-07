@@ -680,6 +680,26 @@ PROJECT_ID=your-project ./infra/teardown.sh</pre>
       </ul>
     </section>
 
+    <section class="card">
+      <h2>What Live Mode costs <span class="pill">Measured</span></h2>
+      <p>Gemini API cost for one student's full play-through (Zones 1&ndash;4), Standard paid tier, prices checked 2026-12-07 (some double on 2027-01-01):</p>
+      <ul>
+        <li><strong>Perfect run</strong> (every step right first time, ~20 spells): about <strong>$0.03&ndash;$0.06</strong></li>
+        <li><strong>Typical run</strong> (2 tries per step, ~36 spells, with the optional portrait): about <strong>$0.13&ndash;$0.18</strong>, or roughly <strong>$4&ndash;$5 for a class of 30</strong></li>
+        <li><strong>Struggling run</strong> (5 tries per step, ~84 spells): about <strong>$0.34&ndash;$0.56</strong></li>
+      </ul>
+      <p>
+        Generated wizard voice lines and &ldquo;stuck&rdquo; hints grow with mistakes; scoring itself is about a hundredth of a cent per spell.
+        To spend less, turn off AI tips or the voice in Settings, drop <code>avatar</code> from <code>SERVER_KEY_ROUTES</code>, or use Simulator Mode ($0).
+        Always set a budget alert on the Google Cloud project that owns the key.
+      </p>
+      <p>
+        Full breakdown and how it is measured: <a href="./cost/ESTIMATE.md">docs/cost/ESTIMATE.md</a> and the
+        <a href="./architecture.html">architecture page</a>. Re-measure for your setup with
+        <code>node scripts/measure-usage.mjs</code> then <code>node scripts/estimate-cost.mjs</code>.
+      </p>
+    </section>
+
     <footer>
       Spellweaver &bull; Open-Source AI Literacy RPG &bull; Self-Hosting &amp; Setup Guide
     </footer>

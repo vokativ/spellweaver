@@ -12,6 +12,8 @@
  * Security hygiene: NEVER log apiKey, request headers, or raw error objects.
  */
 
+import { recordUsage } from "./usageMeter.js";
+
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
 /** Fastest thinking setting that still returned valid output, per model family. */
@@ -49,6 +51,7 @@ export async function generateShortText({
   json = false,
   temperature = 0.45,
   maxOutputTokens = 512,
+  feature = "text",
 }) {
   const deadline = Date.now() + timeoutMs;
   const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
@@ -85,6 +88,7 @@ export async function generateShortText({
     }
 
     const data = await res.json();
+    recordUsage(model, feature, data);
     return (data?.candidates?.[0]?.content?.parts || [])
       .map((p) => (typeof p?.text === "string" ? p.text : ""))
       .join("")

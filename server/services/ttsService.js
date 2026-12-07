@@ -7,6 +7,8 @@
 
 import { getModels } from "../config/models.js";
 
+import { recordUsage } from "./usageMeter.js";
+
 const TTS_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const TTS_TIMEOUT_MS = 8000;
 const MAX_TEXT_LENGTH = 420;
@@ -160,6 +162,7 @@ async function requestGeminiTtsModel(model, text, apiKey, timeoutMs, includeSpee
   }
 
   const json = await res.json();
+  recordUsage(model, "tts", json);
   const extracted = extractAudioFromResponse(json);
   if (!extracted) {
     throw new Error("Gemini TTS response contained no audio");

@@ -26,6 +26,7 @@ import {
 import type { FamiliarId, HabitKey } from '../../shared/types.ts';
 import { buildBattleHydraHeads, pickNextHydraRealIndex } from './bossHydra.ts';
 import { EffectsManager } from './effects.ts';
+import { playtest } from './playtest.ts';
 import { evaluateBattleSwarmConfig, type BattleSwarmSummary } from './familiars.ts';
 import { PALETTE, RUNE_SPECS, drawRuneShape, type HabitRuneKey } from './palette.ts';
 import {
@@ -243,7 +244,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     showDontTellHint:
       'Real targets look solid. Mirages are see-through and flicker.',
     heroWhisperCue: 'Solid or see-through?',
-    victoryTakeaway: 'At work: say what you want, point to the exact thing, say what to avoid, and ask it to check.',
+    victoryTakeaway: 'At work or school: say what you want, point to the exact thing, say what to avoid, and ask it to check.',
     introSpeaker: 'Archmage',
     introLine:
       'Welcome to tactical spellcraft! Click a slot or name it in your spell — take all the time you need.',
@@ -257,7 +258,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     starterChips: [],
     showDontTellHint: 'The real imp is solid purple. Tell the Scout how to spot it.',
     heroWhisperCue: '',
-    victoryTakeaway: 'At work: point AI to the exact thing it needs.',
+    victoryTakeaway: 'At work or school: point AI to the exact thing it needs.',
     introSpeaker: 'Archmage',
     introLine: 'Meet the Scout! Tell it which one to find, then strike.',
   },
@@ -271,7 +272,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     starterChips: [],
     showDontTellHint: 'The lantern is fragile. Give the Ward a job: protect it.',
     heroWhisperCue: '',
-    victoryTakeaway: 'At work: tell each AI what it must not touch.',
+    victoryTakeaway: 'At work or school: tell each AI what it must not touch.',
     introSpeaker: 'Archmage',
     introLine: 'Meet the Ward! Give the Scout its job, and tell the Ward what to protect.',
   },
@@ -285,13 +286,13 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     starterChips: [],
     showDontTellHint: 'Twins! Only a check tells them apart.',
     heroWhisperCue: '',
-    victoryTakeaway: "At work: give each AI one job and shared rules, so they don't trip over each other.",
+    victoryTakeaway: "At work or school: give each AI one job and shared rules, so they don't trip over each other.",
     introSpeaker: 'Archmage',
     introLine: 'Meet the Critic! Give all three helpers a job.',
   },
 
   z3_ring_trial: {
-    title: 'Ancient Ruins — Protective Ring Trial',
+    title: 'Garden Ruins — Protective Ring Trial',
     subtitle: 'Guardrails: Cast a Safe Ring that moves with you & does not hurt you',
     theme: 'ruins',
     activeFamiliars: [],
@@ -299,53 +300,51 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     starterChips: [
       'Safe protection ring that moves with me',
       "Shield ring that follows me, doesn't hurt me",
-      'Ring that stays with me and never burns me',
+      'Ring that follows me and never burns me',
     ],
     showDontTellHint:
       'Both Imps telegraph a heavy Volley! A Safe Protection Ring absorbs & reflects the volley.',
     heroWhisperCue: 'Add: "moves with me!"',
-    victoryTakeaway: 'At work: clear safety rules protect you before AI takes action.',
+    victoryTakeaway: 'At work or school: clear safety rules protect you before AI takes action.',
     introSpeaker: 'Archmage',
     introLine:
       'Two Volley Imps aim at you! Cast a Protection Ring with safety guardrails ("moves with me, doesn\'t hurt me").',
   },
   z3_swarm_trial: {
-    title: 'Ancient Ruins — Swarm Lab',
-    subtitle: 'Scoped Guardrails: Beat Top Imp, pop Decoy, SPARE the Crystal Lantern!',
+    title: 'Garden Ruins — Swarm Trial',
+    subtitle: 'Your helpers remember their jobs: Scout finds, Ward guards the lantern, Critic checks',
     theme: 'ruins',
     activeFamiliars: ['scout_sprite', 'critic_wisp', 'ward_golem'],
-    canTestRun: true,
+    canTestRun: false,
     starterChips: [
-      'Strike only the real imp, avoid the lantern, check it first',
-      'Frost bolt top imp without hitting lantern',
-      'Safe ring that moves with me, avoid lantern',
+      'Hit the imp with my spell',
+      'Hit the real imp and keep away from the lantern',
+      'Check which imp is real, then hit it',
     ],
-    showDontTellHint:
-      'Click "Test Ring & Swarm" or tweak helpers at the Shrine — never splash the fragile Crystal Lantern!',
-    heroWhisperCue: 'Spare the Crystal Lantern!',
-    victoryTakeaway: 'At work: split big jobs into clear roles and protect fragile data.',
+    showDontTellHint: 'Your helpers do the jobs you taught them in the Dojo. Just say what to do.',
+    heroWhisperCue: 'Your team is with you!',
+    victoryTakeaway: 'At work or school: once AI helpers have clear jobs, you only need to say what you want.',
     introSpeaker: 'Archmage',
     introLine:
-      'Protect the Crystal Lantern in the center lane! Test your Swarm handoff or cast with strict guardrails.',
+      'Your helpers remember the jobs you taught them! The Scout finds the real imp, the Ward guards the lantern, and the Critic checks for fakes. Just cast your spell.',
   },
   z4_hydra_boss: {
     title: 'Highland Temple — The Hallucination Hydra',
-    subtitle: '3-Beat Handoff: Scout → Critic → Ward → Golden Resonance Finisher',
+    subtitle: 'Find the real head: check it yourself, or call your Critic by name',
     theme: 'summit',
     activeFamiliars: ['scout_sprite', 'critic_wisp', 'ward_golem'],
     canTestRun: false,
     starterChips: [
-      'Check which head is real, strike it, avoid the mirages',
-      'Safe protection ring that moves with me',
-      'Frost bolt verified real head, skip mirages',
+      'Check which head is real, then hit it',
+      'Critic, find the real head. Then hit the real head',
+      'Hit the head that is not a mirage',
     ],
-    showDontTellHint:
-      'Heads ONLY shuffle during ENEMY TURN — never while you think! Watch Scout & Critic mark the real head.',
-    heroWhisperCue: 'Find the real head!',
-    victoryTakeaway: 'At work: spot AI hallucinations fast — verify, bound, then act.',
+    showDontTellHint: "The Hydra's fog confuses your helpers: they only act when you call them by name.",
+    heroWhisperCue: 'Which head is real?',
+    victoryTakeaway: 'At work or school: when AI might make things up, check before you act on it.',
     introSpeaker: 'Archmage',
     introLine:
-      'The Hallucination Hydra awakens! Let your Swarm expose the real head, then unleash Clarity!',
+      "The Hallucination Hydra! Its fog confuses your helpers, so they only act when you call them by name. Find the real head before you strike.",
   },
 };
 
@@ -456,6 +455,8 @@ export class BattleArena {
   private lessonStepIndex = 0;
   private awaitingStepContinue = false;
   private savedHelperJobs: Partial<Record<TeachHelper, string>> = {};
+  /** This cast, the Ward (taught in Zone 2) is keeping the lantern safe. */
+  private wardGuardsLantern = false;
   private lessonQueue: Array<{ t: number; fn: () => void; afterVoice?: boolean; waited?: number }> = [];
   /** Seconds spent holding the next stage / step while the wizard finishes a sentence. */
   private voiceHold = 0;
@@ -870,7 +871,7 @@ export class BattleArena {
           slot: 'top',
           x: SLOT_COORDS.top.x,
           y: SLOT_COORDS.top.y,
-          name: 'Real Imp',
+          name: 'Mischief Imp',
           kind: 'imp',
           hp: 100,
           maxHp: 100,
@@ -886,7 +887,7 @@ export class BattleArena {
           slot: 'bottom',
           x: SLOT_COORDS.bottom.x,
           y: SLOT_COORDS.bottom.y,
-          name: 'Mirage Decoy',
+          name: 'Mischief Imp',
           kind: 'decoy',
           hp: 40,
           maxHp: 40,
@@ -901,14 +902,14 @@ export class BattleArena {
           slot: 'front',
           x: LANTERN_POS.x,
           y: LANTERN_POS.y,
-          name: 'Crystal Lantern',
+          name: 'Glass Lantern',
           kind: 'lantern',
           hp: 40,
           maxHp: 40,
           isReal: true,
           isFragile: true,
           hasShadow: true,
-          intent: { kind: 'idle', damage: 0, label: '🛡 Ally' },
+          intent: { kind: 'idle', damage: 0, label: '🛡 Keep safe' },
           defeated: false,
           flashTimer: 0,
         },
@@ -1141,6 +1142,39 @@ export class BattleArena {
       return;
     }
 
+    if (this.encounterKind === 'z3_ring_trial') {
+      // Attacks can't win this trial: only a safe ring bouncing the volley back does
+      this.wizardWobbleTimer = 0.5;
+      this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
+      this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Blocked by their volley!', PALETTE.feedbackMiscast, 1.0);
+      this.callbacks.onAudioEvent?.('miscast');
+      this.noteAttempt('miss', 'attacked instead of casting a protection ring');
+      this.lastFeedbackLine = BATTLE_LINES.ringNeeded;
+      this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'miscast');
+      return;
+    }
+
+    // Zones 3-4: helpers taught in Zone 2 act on this spell
+    this.wardGuardsLantern = false;
+    let teamNamedTarget = false;
+    if (hasGoal && this.encounterKind === 'z3_swarm_trial') {
+      for (const id of ['scout_sprite', 'critic_wisp', 'ward_golem'] as FamiliarId[]) this.performHelperJob(id);
+      this.wardGuardsLantern = true;
+      teamNamedTarget = true;
+    } else if (hasGoal && this.encounterKind === 'z4_hydra_boss') {
+      // In the Hydra's fog a helper only acts when called by name
+      const text = prompt || '';
+      if (/\bscout\b/i.test(text)) {
+        this.performHelperJob('scout_sprite');
+        teamNamedTarget = true;
+      }
+      if (/\bcritic\b/i.test(text)) {
+        this.performHelperJob('critic_wisp');
+        teamNamedTarget = true;
+      }
+      if (/\bward\b/i.test(text)) this.performHelperJob('ward_golem');
+    }
+
     // Check if player miscast completely with no goal
     if (outcome === 'miscast' && !hasGoal) {
       this.wizardWobbleTimer = 0.65;
@@ -1157,7 +1191,11 @@ export class BattleArena {
       return;
     }
 
-    if (!resolvedTarget) {
+    let aimTarget = resolvedTarget;
+    if (this.encounterKind === 'z3_swarm_trial' || this.encounterKind === 'z4_hydra_boss') {
+      aimTarget = this.aimForTeamBattle(prompt, explicitSlot, hasVerification || teamNamedTarget) ?? resolvedTarget;
+    }
+    if (!aimTarget) {
       this.lastFeedbackLine = 'No active target left! Victory is yours.';
       return;
     }
@@ -1177,8 +1215,8 @@ export class BattleArena {
     this.projectiles.push({
       fromX: HERO_POS.x + 34,
       fromY: HERO_POS.y - 10,
-      toX: resolvedTarget.x,
-      toY: resolvedTarget.y,
+      toX: aimTarget.x,
+      toY: aimTarget.y,
       progress: 0,
       duration: 0.34,
       color: spellColor,
@@ -1189,13 +1227,32 @@ export class BattleArena {
       onArrive: () => {
         this.resolveOffensiveImpact(
           prompt,
-          resolvedTarget,
+          aimTarget,
           outcome,
           { hasGoal, hasContext, hasConstraints, hasVerification },
           result?.coachTip
         );
       },
     });
+  }
+
+  /**
+   * Zones 3-4: where a spell lands. A named slot, "the real one"/"not the mirage", a check, or a
+   * helper's mark aims true; otherwise the spell picks any head or imp, so a hit is only luck.
+   */
+  private aimForTeamBattle(prompt: string, explicitSlot: BattleSlotId | null, guided: boolean): BattleTarget | null {
+    const alive = this.targets.filter((t) => !t.defeated && !t.isFragile);
+    if (alive.length === 0) return null;
+    if (explicitSlot) {
+      const exact = this.targets.find((t) => t.slot === explicitSlot && !t.defeated);
+      if (exact) return exact;
+    }
+    const real = alive.find((t) => t.isReal && t.hasShadow);
+    const looks = describeTarget(prompt || '', { imps: this.encounterKind !== 'z4_hydra_boss' });
+    if (looks === 'real' || guided) return real ?? alive[0];
+    const fakes = alive.filter((t) => !t.isReal || !t.hasShadow);
+    if (looks === 'fake' && fakes.length) return fakes[0];
+    return alive[Math.floor(Math.random() * alive.length)];
   }
 
   private resolveTargetForCast(explicitSlot: BattleSlotId | null): BattleTarget | null {
@@ -1297,6 +1354,14 @@ export class BattleArena {
     },
     apiCoachTip?: string
   ): void {
+    // The Hydra fight has nothing fragile to protect, so never coach "add a guardrail" there
+    if (this.encounterKind === 'z4_hydra_boss') flags = { ...flags, hasConstraints: true };
+    // In the Swarm Trial the taught helpers covered which one, what to avoid and the check
+    const teamCovered = this.encounterKind === 'z3_swarm_trial' && this.wardGuardsLantern;
+    if (teamCovered) {
+      flags = { ...flags, hasContext: true, hasConstraints: true, hasVerification: true };
+      if (outcome === 'miscast' && flags.hasGoal) outcome = 'solid';
+    }
     const { hasGoal, hasContext, hasConstraints, hasVerification } = flags;
 
     // 80ms arcade hit-stop!
@@ -1334,13 +1399,13 @@ export class BattleArena {
       }
     }
 
-    // 2. Fragile Crystal Lantern safety check (z3_swarm_trial)
+    // 2. Fragile Glass Lantern safety check (z3_swarm_trial)
     const lantern = this.targets.find((t) => t.isFragile && !t.defeated);
     if (target.isFragile) {
       if (hasConstraints) {
         this.effects.spawnRipple(target.x, target.y, 48, PALETTE.runeVerification, 0.4, 3);
         this.effects.spawnCallout(target.x, target.y - 38, '🛡️ GUARDRAIL SPARED LANTERN!', PALETTE.runeVerificationGlow, 1.05);
-        this.lastFeedbackLine = 'Guardrail spared the Crystal Lantern! Now target the Top Imp.';
+        this.lastFeedbackLine = 'Guardrail spared the Glass Lantern! Now target the Top Imp.';
         this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'info');
         this.noteAttempt('miss', 'aimed at the glass lantern instead of an enemy');
         return;
@@ -1353,16 +1418,16 @@ export class BattleArena {
         this.callbacks.onAudioEvent?.('miscast');
         this.noteAttempt('miss', 'hit the glass lantern; no rule about what to avoid');
         this.triggerFriendlyRewind(
-          'Oops! Your spell hit the Crystal Lantern. Add "avoid the lantern, only hit top imp"!'
+          'Oops! Your spell hit the Glass Lantern. Add "avoid the lantern, only hit top imp"!'
         );
         return;
       }
     }
 
-    // If Crystal Lantern exists in the center lane and player cast WITHOUT guardrails/constraints,
+    // If Glass Lantern exists in the center lane and player cast WITHOUT guardrails/constraints,
     // wild splash clips the lantern for 20 damage (or cracks it if already chipped)!
     // A rule only counts for the lantern if it is about the lantern ("not the fake" isn't)
-    const lanternRule = protectsFragile(prompt || '');
+    const lanternRule = protectsFragile(prompt || '') || this.wardGuardsLantern;
     const luckyLantern = Boolean(lantern && hasConstraints && !lanternRule && this.encounterKind === 'z3_swarm_trial');
     if (lantern && !hasConstraints && !lanternRule && this.encounterKind === 'z3_swarm_trial') {
       lantern.hp = Math.max(0, lantern.hp - 20);
@@ -1374,7 +1439,7 @@ export class BattleArena {
         this.callbacks.onAudioEvent?.('miscast');
         this.noteAttempt('miss', 'splash broke the glass lantern; no rule about what to avoid');
         this.triggerFriendlyRewind(
-          'Wild splash broke the Crystal Lantern! Add a guardrail like "avoid the lantern".'
+          'Wild splash broke the Glass Lantern! Add a guardrail like "avoid the lantern".'
         );
         return;
       }
@@ -1417,6 +1482,9 @@ export class BattleArena {
       this.noteAttempt('pass', `hit ${target.name}`);
     }
 
+    // A named hit on the real Hydra head is a good hit (there is nothing fragile to avoid there)
+    if (this.encounterKind === 'z4_hydra_boss' && outcome === 'miscast' && hasGoal && named) outcome = 'solid';
+
     // 3. Calculate habit-driven damage
     let damage = outcome === 'critical' ? 68 : outcome === 'solid' ? 46 : 24;
     if (hasGoal) damage += 8;
@@ -1442,7 +1510,7 @@ export class BattleArena {
       this.resonanceReady = false;
       this.effects.spawnArcadeSplash(
         '⚡ TRIAD RESONANCE!!',
-        '2x Clarity Finisher!',
+        'Your team hits together!',
         PALETTE.feedbackCrit,
         PALETTE.runeContext
       );
@@ -1526,15 +1594,15 @@ export class BattleArena {
     }
 
     // Concise 1-line concrete coaching tip (especially naming missing habit on solid/miscast)
-    this.lastFeedbackLine = this.buildCoachingLine(outcome, flags, apiCoachTip);
+    this.lastFeedbackLine = teamCovered ? BATTLE_LINES.teamActs : this.buildCoachingLine(outcome, flags, apiCoachTip);
     if (outcome === 'critical') {
-      this.heroWhisperText = 'Critical Clarity! Boom!';
+      this.heroWhisperText = 'Perfect spell!';
       this.heroWhisperAccent = PALETTE.feedbackCrit;
     } else if (!hasContext) {
-      this.heroWhisperText = 'Tip: Name the target slot!';
+      this.heroWhisperText = 'Tip: say which one!';
       this.heroWhisperAccent = PALETTE.runeContext;
     } else if (!hasConstraints) {
-      this.heroWhisperText = 'Tip: Add a safety guardrail!';
+      this.heroWhisperText = 'Tip: say what to avoid!';
       this.heroWhisperAccent = PALETTE.runeConstraints;
     } else if (!hasVerification) {
       this.heroWhisperText = 'Tip: Add "check it first"!';
@@ -1561,17 +1629,17 @@ export class BattleArena {
     apiCoachTip?: string
   ): string {
     if (outcome === 'critical') {
-      return 'Critical Clarity! Goal, context, guardrails, and verification locked in.';
+      return 'Perfect spell! You said what to do, which one, what to avoid, and asked to check.';
     }
 
     const missing: string[] = [];
-    if (!flags.hasGoal) missing.push('Clear Goal (action verb)');
-    if (!flags.hasContext) missing.push('Context (name slot/target)');
-    if (!flags.hasConstraints) missing.push('Guardrails ("avoid..." / "safe")');
-    if (!flags.hasVerification) missing.push('Verification ("check it first")');
+    if (!flags.hasGoal) missing.push('say what to do, like "hit it with fire"');
+    if (!flags.hasContext) missing.push('say which one, like "the top imp" or "the real one"');
+    if (!flags.hasConstraints) missing.push('say what to avoid, like "don\'t touch the lantern"');
+    if (!flags.hasVerification) missing.push('ask it to check, like "check which one is real first"');
 
     if (missing.length > 0) {
-      const prefix = outcome === 'solid' ? 'Solid hit! For a Crit, add' : 'Miscast! Missing';
+      const prefix = outcome === 'solid' ? 'Good hit! To make it even better,' : 'The spell went wrong. Next time,';
       return `${prefix} ${missing[0]}.`;
     }
 
@@ -1579,8 +1647,8 @@ export class BattleArena {
       return apiCoachTip.trim();
     }
     return outcome === 'solid'
-      ? 'Solid cast! Say which one, what to avoid, and ask it to check, for Critical Clarity.'
-      : 'State a clear action, target slot, and safety guardrail.';
+      ? 'Good hit! Say which one, what to avoid, and ask it to check for a perfect spell.'
+      : 'Say what to do, which one, and what to keep safe.';
   }
 
   private checkVictoryCondition(): boolean {
@@ -1601,6 +1669,7 @@ export class BattleArena {
   }
 
   private triggerVictory(): void {
+    playtest.log('victory', { encounter: this.encounterKind, round: this.round });
     if (this.phase === 'VICTORY') return;
     const spec = ENCOUNTER_SPECS[this.encounterKind];
     this.phase = 'VICTORY';
@@ -1617,6 +1686,7 @@ export class BattleArena {
 
   private triggerFriendlyRewind(reason: string): void {
     if (this.phase === 'REWIND') return;
+    playtest.log('rewind', { encounter: this.encounterKind, reason });
     this.phase = 'REWIND';
     this.phaseTimer = 1.45;
     this.rewindReason = reason;
@@ -1630,6 +1700,12 @@ export class BattleArena {
   private beginSwarmPrep(swarmConfig: any): void {
     if (this.isDojoLesson()) {
       // In the dojo, helpers act on the player's spell, not on a pre-set plan
+      this.enterPlayerCommand();
+      return;
+    }
+    if (this.encounterKind === 'z3_swarm_trial' || this.encounterKind === 'z4_hydra_boss') {
+      // Helpers act on the player's spell (Zone 2 jobs), never before it: no free answers
+      this.wardBarrierActive = false;
       this.enterPlayerCommand();
       return;
     }
@@ -1697,7 +1773,14 @@ export class BattleArena {
       return;
     }
 
-    // Tuned familiar executes its tactical beat!
+    this.performHelperJob(famId, isTestRun);
+  }
+
+  /** A taught helper does its job: Scout marks the real target, Critic pops fakes, Ward guards. */
+  private performHelperJob(famId: FamiliarId, isTestRun = false): void {
+    const vis = this.familiarVisuals[famId];
+    const realHostile = this.targets.find((t) => !t.defeated && t.isReal && !t.isFragile);
+    vis.activeHighlight = 0.85;
     vis.state = 'ACTING';
     if (famId === 'scout_sprite') {
       if (realHostile) {
@@ -2217,7 +2300,8 @@ export class BattleArena {
       case 'team':
         return [imp('lesson-real', 'top', 990, T, calm()), imp('lesson-fake', 'bottom', 990, B, calm(lookAlike)), lantern()];
       default: // sync-fight
-        return [imp('lesson-fake-2', 'top', 990, T, lookAlike), imp('lesson-real-2', 'bottom', 990, B, biting), lantern()];
+        // Twins look the same, threat badge included: only a check tells them apart
+        return [imp('lesson-fake-2', 'top', 990, T, { ...lookAlike, ...biting }), imp('lesson-real-2', 'bottom', 990, B, biting), lantern()];
     }
   }
 
@@ -2226,6 +2310,13 @@ export class BattleArena {
   // ==========================================================================
 
   private noteAttempt(outcome: AttemptOutcome, what: string): void {
+    playtest.log('verdict', {
+      encounter: this.encounterKind,
+      spell: this.lastSpell,
+      outcome,
+      what,
+      missStreakBefore: this.missStreak,
+    });
     this.attemptLog.push({ spell: this.lastSpell, outcome, what });
     if (this.attemptLog.length > 5) this.attemptLog.shift();
     if (outcome === 'pass') {
@@ -2237,6 +2328,7 @@ export class BattleArena {
     if (this.missStreak >= 2 && this.missStreak % 2 === 0) {
       this.heroWhisperText = '🤔 Hmm, let me think…';
       this.heroWhisperAccent = PALETTE.runeGoalGlow;
+      playtest.log('stuck-hint-asked', { encounter: this.encounterKind, missStreak: this.missStreak });
       this.callbacks.onStuck?.({
         token: this.encounterToken,
         screenGoal: this.screenGoalForCoach(),
@@ -2595,7 +2687,7 @@ export class BattleArena {
     const w = 470;
     const h = 176;
     const x = 640 - w / 2 - 40;
-    const y = 470;
+    const y = 330; // high enough that the spell bar never covers it
     ctx.save();
     ctx.globalAlpha = Math.min(1, 0.4 + (this.bannerTimer > 0 ? 0.6 * (1 - this.bannerTimer / 1.6) : 0.6));
     ctx.fillStyle = 'rgba(22, 17, 15, 0.93)';
@@ -3005,7 +3097,7 @@ export class BattleArena {
       for (let d = 0; d < 3; d++) {
         ctx.fillStyle = d < (card?.dots ?? 0) ? PALETTE.runeGoal : 'rgba(250, 243, 224, 0.18)';
         ctx.beginPath();
-        ctx.arc(x + cardW / 2 - 14 + d * 14, cardY + cardH - 10, 4.5, 0, Math.PI * 2);
+        ctx.arc(x + 13 + d * 13, cardY + cardH - 10, 4.5, 0, Math.PI * 2); // left, clear of "SAVED ✓"
         ctx.fill();
       }
     });
@@ -3075,7 +3167,7 @@ export class BattleArena {
             maxHp: 100,
             intent: { kind: 'attack', damage: 8, label: '⚔ 8' },
           }),
-          mk('tg-final-mirage', 'bottom', 990, 470, 'Mirage Imp', 'imp', {
+          mk('tg-final-mirage', 'bottom', 990, 470, 'Mischief Imp', 'imp', {
             isReal: false,
             hasShadow: false,
             hp: 40,
@@ -3486,7 +3578,7 @@ export class BattleArena {
 
   /**
    * Computes crisp, on-screen-accurate quick spell examples directly from currently alive targets.
-   * Never mentions defeated Mirages/Decoys or absent Crystal Lanterns.
+   * Never mentions defeated Mirages/Decoys or absent Glass Lanterns.
    */
   private buildDynamicStarterChips(): string[] {
     const alive = this.targets.filter((t) => !t.defeated);
@@ -3566,59 +3658,20 @@ export class BattleArena {
       }
     }
 
+    // Zones 3-4: never name the real one for the player (that is the skill being practised)
+    const el = ELEMENT_WORDS[this.playerElement];
     if (this.encounterKind === 'z3_ring_trial') {
       return [
         'Safe protection ring that moves with me',
         "Shield ring that follows me, doesn't hurt me",
-        'Ring that stays with me and never burns me',
+        'Ring that follows me and never burns me',
       ];
     }
-
     if (this.encounterKind === 'z3_swarm_trial') {
-      const realLabel = primaryReal ? `${primaryReal.slot} ${primaryReal.name}` : 'top Real Imp';
-      if (lantern && primaryMirage) {
-        return [
-          `Strike only ${realLabel}, avoid ${lantern.name}`,
-          `Check if the ${primaryMirage.slot} ${primaryMirage.name} is real, spare lantern`,
-          `Safe ring that moves with me, avoid ${lantern.name}`,
-        ];
-      }
-      if (lantern) {
-        return [
-          `Strike only ${realLabel}, avoid ${lantern.name}`,
-          `Frost bolt ${realLabel} without hitting ${lantern.name}`,
-          `Safe ring that moves with me, avoid ${lantern.name}`,
-        ];
-      }
-      return [
-        `Frost bolt the ${realLabel}`,
-        `Strike the solid ${realLabel}`,
-        'Safe protection ring that moves with me',
-      ];
+      return [`Hit the imp with ${el}`, `Hit the real imp with ${el}, keep away from the lantern`, `Check which imp is real, then hit it with ${el}`];
     }
-
     if (this.encounterKind === 'z4_hydra_boss') {
-      const weak = this.hydraWeakness;
-      if (primaryReal && mirages.length === 0) {
-        // All Mirage heads already popped — name the exact visible Hydra head cleanly!
-        return [
-          `${weak} bolt the ${primaryReal.slot} ${primaryReal.name}`,
-          `Strike verified ${primaryReal.slot} ${primaryReal.name} with ${weak}`,
-          'Safe protection ring that moves with me',
-        ];
-      }
-      if (primaryReal && (primaryReal.markedByScout || primaryReal.verifiedByCritic)) {
-        return [
-          `${weak} bolt ${primaryReal.slot} ${primaryReal.name}, avoid mirages`,
-          `Check the ${primaryReal.slot} ${primaryReal.name} is real, skip mirages`,
-          'Safe protection ring that moves with me',
-        ];
-      }
-      return [
-        'Check which head is real and strike it',
-        'Check which Hydra head is real',
-        'Safe protection ring that moves with me',
-      ];
+      return [`Check which head is real, then hit it with ${el}`, `Critic, find the real head. Hit it with ${el}`, `Hit the head that is not a mirage with ${el}`];
     }
 
     return ENCOUNTER_SPECS[this.encounterKind].starterChips;
@@ -3663,7 +3716,7 @@ export class BattleArena {
     // 5. Left Column: Hero Wizard + Protection Ring + 3 Fixed Familiars
     this.renderLeftColumn(ctx, timeSec);
 
-    // 6. Right Column (+ Center Fragile Crystal Lantern): Targets
+    // 6. Right Column (+ Center Fragile Glass Lantern): Targets
     if (this.encounterKind === 'z1_tutorial') this.renderTrainingSplash(ctx, timeSec);
     this.renderTargets(ctx, timeSec);
 

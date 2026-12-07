@@ -1,0 +1,28 @@
+{
+  "source": "https://aistudio.google.com/docs/pricing (Gemini API, Standard paid tier, USD per 1M tokens)",
+  "checkedAt": "2026-12-07",
+  "note": "Prices change; re-check the source before relying on these. Several models are free of charge on the free tier (with lower rate limits). Two periods are listed because some prices double on 2027-01-01.",
+  "periods": {
+    "until-2026-12-31": {
+      "gemini-decision-1": { "in": 0.1, "out": 0 },
+      "gemini-3.5-flash-lite": { "in": 0.3, "out": 2.5 },
+      "gemini-3.8-flash": { "in": 0.75, "out": 3.75 },
+      "gemini-3.8-flash-lite-tts": { "in": 0.5, "audioOut": 6.0 },
+      "gemini-3.8-flash-tts": { "in": 0.5, "audioOut": 9.0 },
+      "gemini-3.1-flash-image": { "in": 0.5, "out": 3.0, "imageOut": 60.0 },
+      "gemini-2.5-flash-image": { "in": 0.3, "out": 2.5, "imageOut": 30.0 }
+    },
+    "from-2027-01-01": {
+      "gemini-decision-1": { "in": 0.1, "out": 0 },
+      "gemini-3.5-flash-lite": { "in": 0.3, "out": 2.5 },
+      "gemini-3.8-flash": { "in": 1.5, "out": 7.5 },
+      "gemini-3.8-flash-lite-tts": { "in": 1.0, "audioOut": 12.0 },
+      "gemini-3.8-flash-tts": { "in": 1.0, "audioOut": 18.0 },
+      "gemini-3.1-flash-image": { "in": 0.5, "out": 3.0, "imageOut": 60.0 },
+      "gemini-2.5-flash-image": { "in": 0.3, "out": 2.5, "imageOut": 30.0 }
+    }
+  },
+  "fixed": {
+    "avatarImage1K": { "model": "gemini-3.1-flash-image", "usdPerImage": 0.067, "note": "listed per-image price for a 1K image" }
+  }
+}

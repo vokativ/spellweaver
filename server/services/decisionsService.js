@@ -15,6 +15,7 @@ import {
 } from "../../shared/promptEvaluator.js";
 import { getModels } from "../config/models.js";
 import { generateShortText, neutralizeAddress, NEUTRAL_ADDRESS_RULE } from "./geminiText.js";
+import { recordUsage } from "./usageMeter.js";
 
 const DECISIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/decisions";
 const DECISIONS_TIMEOUT_MS = 4000;
@@ -61,11 +62,13 @@ function isTimeoutError(err) {
  * Calls `gemini-decision-1` via `@google/genai` when available, with a direct
  * `v1beta/decisions` REST fallback guaranteeing zero output tokens and 4s timeout.
  */
-async function callGeminiDecisions(apiKey, payload) {
+async function callGeminiDecisions(apiKey, payload, feature = "cast") {
   const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
 
   if (typeof ai?.decisions?.create === "function") {
-    return await withTimeout(ai.decisions.create(payload), DECISIONS_TIMEOUT_MS);
+    const out = await withTimeout(ai.decisions.create(payload), DECISIONS_TIMEOUT_MS);
+    recordUsage(payload?.model ?? "decisions", feature, out);
+    return out;
   }
 
   const res = await fetch(DECISIONS_ENDPOINT, {
@@ -91,7 +94,9 @@ async function callGeminiDecisions(apiKey, payload) {
     err.status = res.status;
     throw err;
   }
-  return await res.json();
+  const out = await res.json();
+  recordUsage(payload?.model ?? "decisions", feature, out);
+  return out;
 }
 
 /**
@@ -103,7 +108,7 @@ const CAUSE_TO_HABIT_PLAIN = {
   missing_goal: "say clearly what the spell should do (a clear goal)",
   missing_context: "point at something specific in the scene (the real target, its tell, a named hazard)",
   missing_constraints: "add a safety rule or limit (what to avoid or protect)",
-  missing_verification: "ask to check or confirm before acting (e.g. check the shadow first)",
+  missing_verification: "ask to check which one is real before acting (e.g. check which one is real first)",
 };
 
 async function generateOptionalAiTip(apiKey, transcript, encounter, miscastCause) {
@@ -112,7 +117,7 @@ async function generateOptionalAiTip(apiKey, transcript, encounter, miscastCause
     const prompt = [
       "You are a warm, wise elderly British fantasy wizard mentor (Gandalf/Dumbledore cadence) in an all-ages RPG.",
       "Write 1 to 2 crisp, encouraging sentences (max 24 words total) referencing what the apprentice actually said and how to level up the spell.",
-      "The game shows separately whether the spell worked, so do NOT say it succeeded or failed; just coach the next improvement.",
+      "The game shows separately whether the spell worked, so do NOT say it succeeded or failed, and do not open with praise (no \"well spoken\" or \"well done\"): start straight with the next improvement. Use only words for the target that appear in its name; do not invent materials or details.",
       "Never use violent words like kill, die, blood, destroy, or damage.",
       NEUTRAL_ADDRESS_RULE,
       `Target: ${encounter.targetName} (weak spot: ${encounter.targetWeakSpot}; things to avoid: ${(encounter.hazards || []).join(", ") || "none"}).`,
@@ -125,6 +130,7 @@ async function generateOptionalAiTip(apiKey, transcript, encounter, miscastCause
       prompt,
       apiKey,
       timeoutMs: TIP_TIMEOUT_MS,
+      feature: "tip",
       temperature: 0.45,
       // Headroom for models that think; the prompt itself caps length at ~24 words
       maxOutputTokens: 256,
@@ -395,7 +401,7 @@ export async function evaluateFamiliarSwarm({
       model: getModels().decisions,
       input: [{ type: "text", text: lines.join("\n") }],
       questions,
-    });
+    }, "familiar");
 
     const answers = data?.answers || {};
     const localBaseline = evaluateFamiliarSwarmLocally(config, null);

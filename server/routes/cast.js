@@ -11,6 +11,7 @@
  */
 
 import { Router } from "express";
+import { playtestEnabled } from "../playtest.js";
 import { AI_MODELS } from "../../shared/constants.js";
 import {
   evaluateCast,
@@ -94,6 +95,7 @@ router.get("/health", (_req, res) => {
     ok: true,
     serverKeyConfigured,
     defaultMode: serverKeyConfigured ? "live" : "simulator",
+    playtestServerLog: playtestEnabled(),
     models: {
       decisions: AI_MODELS.DECISIONS,
       tips: process.env.GEMINI_TIP_MODEL?.trim() || AI_MODELS.TIPS_DEFAULT,

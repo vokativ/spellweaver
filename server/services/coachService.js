@@ -138,6 +138,7 @@ async function callGeminiCoachModel(model, prompt, apiKey, timeoutMs) {
     json: true,
     temperature: 0.45,
     maxOutputTokens: 1024,
+    feature: "zone-coach",
   });
   const parsed = parseJsonObject(text);
   if (!parsed || typeof parsed !== "object") {

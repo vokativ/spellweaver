@@ -35,6 +35,8 @@ import { HudTopBar } from "./components/HudTopBar";
 import { SpellCastBar } from "./components/SpellCastBar";
 import { CaptionToast, type CaptionTone } from "./components/CaptionToast";
 import { ShrineModal } from "./components/ShrineModal";
+import { PlaytestBadge } from "./components/PlaytestPanel";
+import { playtest } from "./game/playtest";
 import { SettingsModal } from "./components/SettingsModal";
 import { VictoryModal } from "./components/VictoryModal";
 import {
@@ -112,7 +114,7 @@ const DOJO_STAGE_META: Record<
   },
   3: {
     title: "Dojo complete: team in sync!",
-    fallbackPrompt: "Head east to the Moonlit Courtyard.",
+    fallbackPrompt: "Head east to the Garden Ruins.",
     activeHelper: null,
   },
 };
@@ -219,6 +221,20 @@ export default function App() {
     },
     []
   );
+
+  // Play-test recorder: note the settings that change what the game does
+  useEffect(() => {
+    playtest.log("settings", {
+      castMode: settings.castMode,
+      aiTips: settings.enableAiTips,
+      voice: settings.voiceCoachEnabled,
+      silentClassroom: settings.classroomSilentMode,
+      muted: settings.muteSfx,
+      element: settings.playerElement,
+      ownKey: Boolean(byokApiKey),
+      serverKey: serverKeyConfigured,
+    });
+  }, [settings, byokApiKey, serverKeyConfigured]);
 
   // Discover backend health & server API key availability
   useEffect(() => {
@@ -881,6 +897,7 @@ export default function App() {
         onSpeakSummary={handleSpeakStoryNarration}
         onCancelVoice={() => engineRef.current?.cancelVoiceCoach()}
         onDismiss={() => setZoneReviewPayload(null)}
+        currentZoneId={hud?.zoneId}
       />
 
       {/* Medieval Illuminated-Manuscript Chronicle Scroll (Chapter 1 & Chapter 2) */}
@@ -928,6 +945,7 @@ export default function App() {
       />
 
       {/* Settings & BYOK Modal */}
+      <PlaytestBadge />
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

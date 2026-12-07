@@ -236,7 +236,7 @@ const WARD_JOB = /\b(protect|shield|guard|avoid|defend|block|cover|save|spare|ke
 const WARD_PROTECTS_ENEMY = /\b(protect|shield|guard|defend|cover|save|heal)\s+(the\s+|that\s+|this\s+)?(imp|imps|enemy|target|monster)\b/i;
 const CRITIC_JOB = /\b(check|verify|confirm|make sure|test|inspect|double[-\s]?check|prove|real|fake)\b/i;
 const TEAM_RULE =
-  /\b(share|tell each other|talk to each other|listen to each other|help each other|one job|own job|each (do|take|stick)|out of (each other'?s|one another'?s) way|in (each other'?s|one another'?s) way|bump|take turns|turns|in order|coordinate|work together|team ?work|together|sync|overlap|collide|crowd|wait for|one at a time|stick to|don'?t fight|no fighting|be nice|plan)\b/i;
+  /\b(share|tell each other|talk to each other|listen to each other|help each other|one job|own job|each (do|take|stick)|out of (each other'?s|one another'?s) way|in (each other'?s|one another'?s) way|bump|take turns|turns|in order|coordinate|work together|team ?work|sync|overlap|collide|crowd|wait for|one at a time|stick to)\b/i;
 const WIZARD_ACTION = new RegExp(`\\b(${STRIKE_VERB}|defeat|destroy|stop|knock|beat|take down|finish)\\b`, "i");
 
 const slotOf = (text) => extractSpatialSlot(String(text || "").replace(/\bfirst\b(?!\s+(imp|dummy|one))/gi, " "));

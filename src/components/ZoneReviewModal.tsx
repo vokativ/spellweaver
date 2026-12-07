@@ -45,6 +45,8 @@ export interface ZoneReviewModalProps {
   onSpeakSummary: (text: string) => void;
   onCancelVoice: () => void;
   onDismiss: () => void;
+  /** The zone the player is in now: the offer fades soon after they move on. */
+  currentZoneId?: number;
 }
 
 const ARCHMAGE_THINKING_LINES = [
@@ -125,7 +127,7 @@ const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
   1: {
     stageLabel: "Stage 1 · The Four Habits",
     habitRule: "Say what you want, which one, what to avoid, and ask it to check.",
-    inGamePrompt: [["Hit the dummy with fire", "goal"], ", ", ["the one with a shadow", "context"], ", ", ["don't touch the lanterns", "guard"], ", ", ["check it's the real one first", "check"], "."],
+    inGamePrompt: [["Hit the dummy with fire", "goal"], ", ", ["the solid one", "context"], ", ", ["don't touch the lanterns", "guard"], ", ", ["check it's the real one first", "check"], "."],
     inGameWhy: "One spell with all four habits: the real dummy, nothing broken, mirage skipped.",
     realWorldPrompt: [["Summarize Q3 sales in 3 bullets", "goal"], " ", ["from the attached PDF", "context"], ". ", ["Don't change any figures", "guard"], ". ", ["Quote the page number for each", "check"], "."],
     realWorldWhy: "Works in Gemini, Copilot, ChatGPT, or Claude—no vague guesses.",
@@ -149,12 +151,12 @@ const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
   3: {
     stageLabel: "Stage 3 · Safety Guardrails & Scope",
     habitRule: "Tell AI what NOT to touch before it takes action.",
-    inGamePrompt: [["Strike", "goal"], " ", ["only the top imp", "context"], ". ", ["Avoid the Crystal Lantern", "guard"], "."],
+    inGamePrompt: [["Strike", "goal"], " ", ["only the top imp", "context"], ". ", ["Avoid the Glass Lantern", "guard"], "."],
     inGameWhy: "Clear boundaries protect fragile allies and stop costly side effects.",
     realWorldPrompt: [["Rewrite", "goal"], " ", ["this client email", "context"], " ", ["in a calm tone", "goal"], ". ", ["Do not change prices, dates, or legal terms", "guard"], "."],
     realWorldWhy: "Protects sensitive numbers, names, and policies in daily work.",
     fallbackTip:
-      "For the Hydra Boss, combine all 4 habits: verify the shadow first, then strike.",
+      "For the Hydra, check which head is real first, then strike only that one.",
     fallbackSpoken:
       "Ruins cleared! Always set clear guardrails before letting AI edit or act.",
   },
@@ -166,7 +168,7 @@ const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
     realWorldPrompt: [["List 3 sources", "goal"], " ", ["for this claim", "context"], ". ", ["Don't invent any", "guard"], ". ", ["Mark any quote you cannot verify as [UNVERIFIED]", "check"], "."],
     realWorldWhy: "Catches fabricated citations and bad math before you share them.",
     fallbackTip:
-      "Carry these 4 habits—Goal, Context, Guardrails, Check—into every AI chat.",
+      "Carry these 4 habits into every AI chat: what, which one, what to avoid, and check.",
     fallbackSpoken:
       "Hydra tamed! Always verify AI claims with evidence before you trust or share.",
   },
@@ -202,8 +204,17 @@ export function ZoneReviewModal({
   onSpeakSummary,
   onCancelVoice,
   onDismiss,
+  currentZoneId,
 }: ZoneReviewModalProps) {
   const [optedIn, setOptedIn] = useState(false);
+  // Once the player has moved on to the next zone, the unanswered offer fades after a few seconds
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  useEffect(() => {
+    if (!payload || optedIn || currentZoneId === undefined || currentZoneId === payload.zoneId) return;
+    const t = window.setTimeout(() => dismissRef.current(), 8000);
+    return () => window.clearTimeout(t);
+  }, [payload, optedIn, currentZoneId]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ZoneCoachResult | null>(null);
   const [thinkingStep, setThinkingStep] = useState(0);

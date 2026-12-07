@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spellweaver — Architecture</title>
+  <meta name="description" content="How Spellweaver works: the browser game, the shared rules, the small API server, which Gemini model does what, fallbacks, and where the cost comes from." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --forest: #1f3826;
+      --forest-mid: #2b4a33;
+      --parchment: #faf3e0;
+      --parchment-deep: #f1e6c9;
+      --ink: #2b1e16;
+      --ink-soft: #5a4838;
+      --gold: #c89b3c;
+      --gold-dark: #8c6a32;
+      --azure: #2e8bc0;
+      --berry: #c85a7c;
+      --emerald: #2e9e6b;
+      --radius: 14px;
+      --shadow: 0 10px 28px rgba(24, 42, 28, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      line-height: 1.6;
+      background: linear-gradient(180deg, #2d5136 0%, #233e2a 360px, #efe6cf 360px, #f6eedb 100%);
+    }
+    .container { max-width: 1040px; margin: 0 auto; padding: 0 20px 60px; }
+    .hero { color: var(--parchment); padding: 56px 0 40px; }
+    .hero-badge {
+      display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+      padding: 5px 12px; border-radius: 999px; background: rgba(200, 155, 60, 0.22); color: #f3d98d;
+    }
+    h1 { font-family: 'Cinzel', serif; font-size: clamp(28px, 4vw, 40px); margin: 14px 0 10px; }
+    .lead { max-width: 760px; font-size: 17px; color: #e9dfc4; margin: 0; }
+    .nav { margin-top: 18px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+    .nav a { color: #f3d98d; }
+    h2 { font-family: 'Cinzel', serif; font-size: 22px; margin: 0 0 12px; color: var(--forest); }
+    h3 { font-size: 16px; margin: 18px 0 8px; }
+    .card {
+      background: var(--parchment); border: 1px solid #e2d3ad; border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 26px 28px; margin-bottom: 22px;
+    }
+    p { margin: 0 0 12px; }
+    code, .mono { font-family: 'JetBrains Mono', monospace; font-size: 0.86em; }
+    code { background: var(--parchment-deep); padding: 1px 5px; border-radius: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 4px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e4d7b6; vertical-align: top; }
+    th { background: var(--parchment-deep); font-weight: 600; }
+    .diagram { width: 100%; height: auto; display: block; margin: 6px 0 8px; }
+    .steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
+    .steps li { position: relative; padding: 0 0 12px 42px; }
+    .steps li::before {
+      counter-increment: step; content: counter(step); position: absolute; left: 0; top: 0;
+      width: 28px; height: 28px; border-radius: 50%; background: var(--forest-mid); color: var(--parchment);
+      display: grid; place-items: center; font-weight: 700; font-size: 13px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    .tile { background: #fffaf0; border: 1px solid #e6d8b5; border-radius: 10px; padding: 14px 16px; }
+    .tile h3 { margin-top: 0; }
+    .tile p { font-size: 14px; color: var(--ink-soft); margin: 0; }
+    .note { border-left: 4px solid var(--gold); background: #fff7e3; padding: 10px 14px; border-radius: 6px; font-size: 14px; }
+    footer { text-align: center; color: var(--ink-soft); font-size: 13px; margin-top: 30px; }
+    @media (max-width: 640px) { .card { padding: 20px; } th, td { padding: 6px; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <span class="hero-badge">For developers &amp; self-hosters</span>
+      <h1>How Spellweaver Works</h1>
+      <p class="lead">
+        A browser game, a set of shared rules, and a small API server that talks to Gemini.
+        Everything important runs in the browser; the server exists to keep the API key off
+        students' machines and to make the few calls that need a model.
+      </p>
+      <nav class="nav" aria-label="Other guides">
+        <a href="./index.html">Overview</a>
+        <a href="./setup-guide.html">Setup &amp; self-hosting</a>
+        <a href="./cost/ESTIMATE.md">Cost breakdown</a>
+        <a href="https://github.com/vokativ/spellweaver" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </header>
+
+    <section class="card">
+      <h2>The big picture</h2>
+      <svg class="diagram" viewBox="0 0 960 330" role="img" aria-labelledby="dg-title dg-desc">
+        <title id="dg-title">Spellweaver architecture</title>
+        <desc id="dg-desc">The browser holds the game and the shared rules. It calls a small Express server, which calls Gemini models. In Simulator Mode the browser and server score spells locally with no external calls.</desc>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#2b4a33" />
+          </marker>
+        </defs>
+        <!-- Browser -->
+        <rect x="10" y="20" width="330" height="290" rx="14" fill="#fffaf0" stroke="#c89b3c" stroke-width="2" />
+        <text x="30" y="50" font-family="Cinzel, serif" font-size="18" font-weight="700" fill="#1f3826">Browser</text>
+        <rect x="30" y="66" width="290" height="60" rx="8" fill="#e8f1ea" stroke="#2b4a33" />
+        <text x="44" y="90" font-size="14" font-weight="600" fill="#2b1e16">React HUD</text>
+        <text x="44" y="110" font-size="12" fill="#5a4838">spell bar, settings, story &amp; review modals</text>
+        <rect x="30" y="136" width="290" height="60" rx="8" fill="#e8f1ea" stroke="#2b4a33" />
+        <text x="44" y="160" font-size="14" font-weight="600" fill="#2b1e16">Canvas game engine (60 fps)</text>
+        <text x="44" y="180" font-size="12" fill="#5a4838">map, battles, helpers, effects, voice playback</text>
+        <rect x="30" y="206" width="290" height="88" rx="8" fill="#f6ead0" stroke="#8c6a32" />
+        <text x="44" y="230" font-size="14" font-weight="600" fill="#2b1e16">Shared rules (shared/*.js)</text>
+        <text x="44" y="250" font-size="12" fill="#5a4838">what each lesson needs, "which one" matching,</text>
+        <text x="44" y="268" font-size="12" fill="#5a4838">lucky / miss / pass, offline scorer (Simulator)</text>
+        <text x="44" y="286" font-size="12" fill="#5a4838">also used by the server and the tests</text>
+        <!-- Server -->
+        <rect x="390" y="20" width="250" height="290" rx="14" fill="#fffaf0" stroke="#c89b3c" stroke-width="2" />
+        <text x="410" y="50" font-family="Cinzel, serif" font-size="18" font-weight="700" fill="#1f3826">API server</text>
+        <text x="410" y="72" font-size="12" fill="#5a4838">Express · holds the key · rate limits</text>
+        <g font-family="JetBrains Mono, monospace" font-size="12" fill="#2b1e16">
+          <text x="410" y="104">POST /api/cast</text>
+          <text x="410" y="128">POST /api/tts</text>
+          <text x="410" y="152">POST /api/stuck-coach</text>
+          <text x="410" y="176">POST /api/zone-coach</text>
+          <text x="410" y="200">POST /api/familiar-eval</text>
+          <text x="410" y="224">POST /api/avatar</text>
+          <text x="410" y="248">GET  /api/health</text>
+        </g>
+        <text x="410" y="282" font-size="12" fill="#5a4838">every call logs its token usage</text>
+        <!-- Gemini -->
+        <rect x="690" y="20" width="260" height="290" rx="14" fill="#fffaf0" stroke="#c89b3c" stroke-width="2" />
+        <text x="710" y="50" font-family="Cinzel, serif" font-size="18" font-weight="700" fill="#1f3826">Gemini API</text>
+        <g font-size="12" fill="#2b1e16">
+          <text x="710" y="104">gemini-decision-1 · scoring</text>
+          <text x="710" y="128">3.8-flash-lite-tts · voice</text>
+          <text x="710" y="152">3.8-flash · stuck hints</text>
+          <text x="710" y="176">3.8-flash · zone review</text>
+          <text x="710" y="200">gemini-decision-1 · helpers</text>
+          <text x="710" y="224">3.1-flash-image · portrait</text>
+          <text x="710" y="248">3.5-flash-lite · tips</text>
+        </g>
+        <text x="710" y="282" font-size="12" fill="#5a4838">each with a fallback model</text>
+        <!-- arrows -->
+        <line x1="340" y1="165" x2="386" y2="165" stroke="#2b4a33" stroke-width="2.5" marker-end="url(#arrow)" />
+        <line x1="640" y1="165" x2="686" y2="165" stroke="#2b4a33" stroke-width="2.5" marker-end="url(#arrow)" />
+        <text x="344" y="155" font-size="11" fill="#5a4838">JSON</text>
+        <text x="644" y="155" font-size="11" fill="#5a4838">HTTPS</text>
+      </svg>
+      <p class="note">
+        <strong>Simulator Mode</strong> (no key, or forced in Settings): the server answers from the same
+        shared offline scorer and makes no external calls. The game is fully playable; tips and hints
+        come from fixed templates and voices from pre-recorded clips or the browser's speech.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>What happens when a student casts a spell</h2>
+      <ol class="steps">
+        <li>The student types or says a spell. While typing, the <strong>offline scorer</strong> lights the four habit gems instantly (no network).</li>
+        <li>The browser posts the spell and the current scene (target, fakes, the lantern, helpers) to <code>/api/cast</code>.</li>
+        <li>The server asks <code>gemini-decision-1</code> four yes/no-style questions in one request (goal? which one? what to avoid? check?) and, in parallel, writes one short coaching tip per habit with <code>gemini-3.5-flash-lite</code>, keeping the tip that matches what was missing. Scoring has a 4 s budget; on any error it falls back to the offline scorer.</li>
+        <li>Back in the browser, the <strong>lesson rules</strong> decide what happens on screen: a pass, a miss (the spell hits the fake, cracks the lantern, fizzles) or a <em>lucky</em> hit (right target, but the spell never said which one, or never mentioned the lantern). Some rules are judged on the words themselves (e.g. a lantern rule must be about the lantern; "the non-mirage one" means the real one).</li>
+        <li>The wizard explains the result. Fixed lines play from pre-recorded MP3s; generated lines (AI tips, hints) go to <code>/api/tts</code>. The next instruction waits until he finishes talking.</li>
+        <li>After two misses or lucky hits in a row, the browser sends the last few spells to <code>/api/stuck-coach</code>; <code>gemini-3.8-flash</code> (low thinking) writes one plain hint about the pattern, which the wizard says once his current sentence ends.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>Code map</h2>
+      <div class="grid">
+        <div class="tile">
+          <h3><code>src/game/engine.ts</code></h3>
+          <p>Game loop, input, zones and progression. Zone 2 runs its three helper lessons back to back as battle screens.</p>
+        </div>
+        <div class="tile">
+          <h3><code>src/game/battleArena.ts</code></h3>
+          <p>Turn-based battles: boards, lesson steps, outcomes (pass / lucky / miss), the Protection Ring, the Hydra, struggle tracking.</p>
+        </div>
+        <div class="tile">
+          <h3><code>src/game/sprites.ts</code>, <code>world.ts</code>, <code>effects.ts</code></h3>
+          <p>All drawing is Canvas 2D on a fixed 1280×720 world, letterboxed to any window.</p>
+        </div>
+        <div class="tile">
+          <h3><code>src/game/sfx.ts</code></h3>
+          <p>Music crossfades and the wizard's voice: pre-recorded clip → Gemini TTS → browser speech.</p>
+        </div>
+        <div class="tile">
+          <h3><code>shared/trainingGround.js</code>, <code>helperLessons.js</code></h3>
+          <p>What each Zone 1 stage and Zone 2 lesson needs, and the fixed wizard lines (pre-recorded).</p>
+        </div>
+        <div class="tile">
+          <h3><code>shared/targetLooks.js</code></h3>
+          <p>How kids say which one: "the purple one", "not the blue one", "the non-mirage one"; and whether a rule protects the lantern.</p>
+        </div>
+        <div class="tile">
+          <h3><code>shared/promptEvaluator.js</code></h3>
+          <p>The offline four-habit scorer behind the live gems and Simulator Mode.</p>
+        </div>
+        <div class="tile">
+          <h3><code>server/services/*</code></h3>
+          <p>One file per feature (scoring, coach, stuck hints, TTS, avatar) plus <code>usageMeter.js</code> for token accounting.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Models, budgets and fallbacks</h2>
+      <table>
+        <thead><tr><th>Feature</th><th>Model (env override)</th><th>Time budget</th><th>If it fails</th></tr></thead>
+        <tbody>
+          <tr><td>Spell scoring</td><td><code>gemini-decision-1</code> (<code>GEMINI_DECISIONS_MODEL</code>)</td><td>4 s</td><td>Offline scorer</td></tr>
+          <tr><td>Coaching tips</td><td><code>gemini-3.5-flash-lite</code> (<code>GEMINI_TIP_MODEL</code>)</td><td>~1.2 s</td><td>Fixed tip</td></tr>
+          <tr><td>Stuck hints</td><td><code>gemini-3.8-flash</code> (<code>GEMINI_STUCK_MODEL</code>)</td><td>~7 s, then 2 s</td><td><code>3.5-flash-lite</code>, then a template</td></tr>
+          <tr><td>After-zone review</td><td><code>gemini-3.8-flash</code> (<code>GEMINI_COACH_MODEL</code>)</td><td>up to 8 s</td><td><code>3.5-flash-lite</code>, then a template from the cast history</td></tr>
+          <tr><td>Wizard voice</td><td><code>gemini-3.8-flash-lite-tts</code> (<code>GEMINI_TTS_MODEL</code>)</td><td>up to 8 s</td><td><code>3.8-flash-tts</code>, then browser speech</td></tr>
+          <tr><td>Portrait (opt-in)</td><td><code>gemini-3.1-flash-image</code> (<code>GEMINI_AVATAR_MODEL</code>)</td><td>up to 20 s</td><td><code>2.5-flash-image</code>, then the drawn wizard</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Keys, safety and privacy</h2>
+      <ul>
+        <li><strong>Server key</strong> in <code>.env</code> never reaches the browser. <code>SERVER_KEY_ROUTES</code> limits which features may spend it; per-IP rate limits cap bursts.</li>
+        <li><strong>Bring your own key</strong>: a key pasted in Settings stays in that browser and is forwarded per request; it always wins over the server key.</li>
+        <li>Logs carry route, model, latency and token counts only: never prompts, spells, photos or keys.</li>
+        <li>Photos for the portrait are sent only on opt-in and are never stored.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Where the cost comes from</h2>
+      <p>
+        Measured per learner (Standard paid tier, prices checked 2026-12-07): about <strong>$0.03</strong> for a perfect run,
+        <strong>$0.13</strong> for a typical one (2 tries per step) and <strong>$0.34</strong> for a student who needs 5 tries
+        per step; roughly 1.4–1.7× that from 2027-01-01. Generated voice lines and stuck hints grow with mistakes; the optional
+        portrait is the largest single call (~$0.07). Scoring itself is about a hundredth of a cent.
+      </p>
+      <p>
+        Every call is metered by <code>server/services/usageMeter.js</code>. In development, <code>GET /api/usage</code> shows totals since start.
+        <code>scripts/measure-usage.mjs</code> measures tokens per call type with your key, and <code>scripts/estimate-cost.mjs</code>
+        turns that into the per-student table in <a href="./cost/ESTIMATE.md">docs/cost/ESTIMATE.md</a> using
+        <code>docs/cost/prices.json</code> and <code>docs/cost/scenarios.json</code>, both easy to edit.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Testing</h2>
+      <p>
+        <code>npm run check</code> runs the TypeScript check, the <code>node:test</code> suite (lesson rules, phrasing, server routes,
+        key handling; always offline, never spends a key) and a production build. The shared rules are tested directly, so a
+        change to what counts as "saying which one" is caught before it reaches a classroom.
+      </p>
+      <p>
+        <strong>Play-test recorder.</strong> Turned on in Settings or with <code>?playtest=1</code>,
+        <code>src/game/playtest.ts</code> wraps <code>fetch</code> for <code>/api/*</code> and receives events from the engine
+        (captions, verdicts, battle phase and health, zone changes) and from <code>sfx.ts</code> (each wizard line and its voice source).
+        The server (<code>server/playtest.js</code>) runs play-test requests inside an <code>AsyncLocalStorage</code> context, so
+        <code>usageMeter.js</code> can attribute every Gemini call to that session, even calls that finish after the reply.
+        Everything is appended to <code>playtests/&lt;session&gt;.jsonl</code> (dev, or <code>PLAYTEST_LOG=1</code>), and
+        <code>scripts/playtest-report.mjs</code> turns it into a timeline with likely misfires and the cost of that run.
+      </p>
+    </section>
+
+    <footer>Spellweaver &bull; Open-Source AI Literacy RPG &bull; Architecture</footer>
+  </div>
+</body>
+</html>

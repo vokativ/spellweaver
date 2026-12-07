@@ -13,6 +13,7 @@ import {
 } from '../../shared/constants.js';
 import { ZONE1_NARRATION_LINES, ZONE2_RECALL_LINES } from '../../shared/narration.js';
 import { fetchStuckCoaching } from './stuckCoach';
+import { playtest } from './playtest.ts';
 import {
   detectDojoFamiliarCoaching,
   isRecommendedExplainRequest,
@@ -526,16 +527,16 @@ export class GameEngine implements IGameEngine {
       this.exitBattleToExploration(() => {
         this.effects.spawnArcadeSplash(
           'ZONE 1 COMPLETE!',
-          'Zone 2 Familiar Glade Unlocked!',
+          'Zone 2 Familiar Dojo Unlocked!',
           PALETTE.runeVerification,
           PALETTE.runeGoal
         );
         this.pushCaption(
           'Archmage',
-          'All 4 Runes mastered! Step through the glowing East Archway to the Familiar Glade!',
+          'You practised all four habits! Step through the glowing East Archway to the Familiar Dojo!',
           'crit'
         );
-        this.sfx.speakHint('Trial complete! Step east into the Familiar Glade!', true);
+        this.sfx.speakHint('Trial complete! Step east into the Familiar Dojo!', true);
         this.fireZoneCompleted(1);
         this.emitHudSnapshot();
       });
@@ -574,15 +575,16 @@ export class GameEngine implements IGameEngine {
       this.tamedImps += 2;
       this.exitBattleToExploration(() => {
         this.player.x = Math.min(this.player.x, 660);
+        this.spawnZone3Camp();
         this.effects.spawnArcadeSplash(
           '🛡️ RING TRIAL CLEARED!',
-          'Tune at Shrine, then step east for Swarm Trial!',
+          'Next: the Swarm Trial, further east',
           PALETTE.runeConstraints,
           PALETTE.runeVerification
         );
         this.pushCaption(
           'Archmage',
-          'Protection Ring Trial cleared! Tune your Swarm at the Shrine, then step east or press [E] for the Swarm Trial!',
+          'Ring Trial cleared! More imps wait by the lantern, and one is a fake. Walk up to them and press E for the Swarm Trial.',
           'swarm'
         );
         this.emitHudSnapshot();
@@ -596,6 +598,7 @@ export class GameEngine implements IGameEngine {
       this.xp += 60;
       this.tamedImps += 3;
       this.exitBattleToExploration(() => {
+        this.enemies = [];
         this.effects.spawnArcadeSplash(
           'COURTYARD CLEARED!!',
           'Zone 4 Boss Gate Unlocked!',
@@ -615,6 +618,7 @@ export class GameEngine implements IGameEngine {
 
     if (kind === 'z4_hydra_boss') {
       this.xp = Math.max(this.xp + 120, 450);
+      this.hydra.hp = 0; // the map bar shows the tamed Hydra
       this.exitBattleToExploration(() => {
         this.pushCaption(
           'Archmage',
@@ -773,6 +777,12 @@ export class GameEngine implements IGameEngine {
 
   /** "yes" (typed or spoken) while a fight prompt is showing starts the fight. Returns true if consumed. */
   tryConfirmEncounter(text: string): boolean {
+    const handled = this.tryConfirmEncounterInner(text);
+    if (handled) playtest.log('local-command', { text, note: 'handled in the game, no API call' });
+    return handled;
+  }
+
+  private tryConfirmEncounterInner(text: string): boolean {
     if (this.mode === 'battle' && this.battleArena.isAwaitingVictoryContinue()) {
       // While the lesson card waits, any spell or "continue" just moves on (no API call)
       return this.battleArena.continueFromVictory();
@@ -922,10 +932,10 @@ export class GameEngine implements IGameEngine {
   }
 
   private getDojoStagePrompt(): string {
-    if (this.activeDojoStage === 0) return 'Walk to the first training post and press E to meet your first helper.';
-    if (this.activeDojoStage === 1) return 'A new helper waits at the next post. Walk there and press E to meet it.';
-    if (this.activeDojoStage === 2) return 'One more helper waits at the last post. Walk there and press E.';
-    return 'Your team is in sync! Head east to the Moonlit Courtyard.';
+    if (this.activeDojoStage === 0) return 'Your first helper is on the way. Get ready to meet the Scout!';
+    if (this.activeDojoStage === 1) return 'Next up: meet the Ward.';
+    if (this.activeDojoStage === 2) return 'Last one: meet the Critic.';
+    return 'Your team is ready! On to the Garden Ruins.';
   }
 
 
@@ -956,7 +966,7 @@ export class GameEngine implements IGameEngine {
     if (announceSplash) {
       this.effects.spawnArcadeSplash(
         '⚡ SWARM SYNC READY!',
-        'Zone 3 Moonlit Courtyard Unlocked!',
+        'Zone 3 Garden Ruins Unlocked!',
         PALETTE.feedbackCrit,
         PALETTE.runeVerification
       );
@@ -964,10 +974,10 @@ export class GameEngine implements IGameEngine {
     if (!skipSpeech) {
       this.pushCaption(
         'Archmage',
-        'All 3 Helpers awakened and synced! Head east through the archway to the Moonlit Courtyard!',
+        'All 3 Helpers awakened and synced! Head east through the archway to the Garden Ruins!',
         'swarm'
       );
-      this.sfx.speakHint('Swarm Sync ready! Head east to the Moonlit Courtyard!', true);
+      this.sfx.speakHint('Swarm Sync ready! Head east to the Garden Ruins!', true);
     }
     this.fireZoneCompleted(2);
   }
@@ -1217,9 +1227,15 @@ export class GameEngine implements IGameEngine {
   }
 
   jumpToZone(zoneId: ZoneId): void {
+    // A zone's narration never follows the player into another zone
+    if (this.narrationIndex >= 0) {
+      this.narrationIndex = -1;
+      this.sfx.cancelVoiceCoach();
+    }
     this.mode = 'exploration';
     this.battleArena.reset();
     this.encounterTriggerCooldown = 1.2;
+    playtest.log('zone-enter', { zone: zoneId, from: this.zoneId });
     this.zoneId = zoneId;
     const layout = ZONE_LAYOUTS[zoneId];
     this.player.x = layout.spawn.x;
@@ -1268,7 +1284,7 @@ export class GameEngine implements IGameEngine {
         this.pushCaption(
           'Archmage',
           this.isAllDojoTrained()
-            ? 'Familiar Dojo: your team is in sync! Head east to the Moonlit Courtyard.'
+            ? 'Familiar Dojo: your team is in sync! Head east to the Garden Ruins.'
             : this.getDojoStagePrompt(),
           'swarm'
         );
@@ -1283,11 +1299,14 @@ export class GameEngine implements IGameEngine {
           ? 2
           : 1;
       this.zone3ArchUnlocked = this.completedEncounters.has('z3_swarm_trial');
+      this.spawnZone3Camp();
       this.pushCaption(
         'Archmage',
         this.zone3ArchUnlocked
-          ? 'Courtyard cleared! Tune your Swarm at the Shrine or head east to the Hydra Temple!'
-          : 'Zone 3 Garden Ruins: Tune your Swarm at the Shrine, or walk east to begin the Ring & Swarm Trials!',
+          ? 'The ruins are safe. Head east through the archway to the Hydra Temple!'
+          : this.completedEncounters.has('z3_ring_trial')
+            ? 'More imps by the lantern, and one is a fake. Walk up to them and press E for the Swarm Trial.'
+            : 'Two imps guard the ruins. Walk up to them and press E for the Ring Trial.',
         'info'
       );
     } else if (zoneId === 4) {
@@ -1464,6 +1483,14 @@ export class GameEngine implements IGameEngine {
    * Apply evaluated spell cast from /api/cast (Gemini Decisions API or local Simulator)
    */
   applyCastResult(result: CastResponse, transcript: string): void {
+    playtest.log('cast-applied', {
+      transcript,
+      outcome: result.outcome,
+      engine: result.engine,
+      zone: this.zoneId,
+      mode: this.mode,
+      encounter: this.mode === 'battle' ? this.battleArena.getHudState().encounterKind : undefined,
+    });
     this.player.arcaneFocus = false;
     this.prevLitHabits.clear();
     this.sfx.setMusicZone(this.zoneId, false);
@@ -1767,7 +1794,7 @@ export class GameEngine implements IGameEngine {
         );
         this.pushCaption(
           'Archmage',
-          'All 4 Runes mastered! Step through the glowing East Archway to the Familiar Dojo!',
+          'You practised all four habits! Step through the glowing East Archway to the Familiar Dojo!',
           'crit'
         );
         this.sfx.speakHint('Decoy shattered! Step east into the Familiar Dojo!', true);
@@ -2040,32 +2067,19 @@ export class GameEngine implements IGameEngine {
     });
   }
 
-  private spawnZone3Wave(wave: 1 | 2): void {
+  /** Zone 3 imps stand at a camp and wait: walk up to them and press E to start that trial. */
+  private spawnZone3Camp(): void {
     this.enemies = [];
     this.hazards = [];
-    if (wave === 1) {
-      // Wave 1: 4 Ambiguity Imps
-      const spots = [
-        { x: 840, y: 185 },
-        { x: 980, y: 280 },
-        { x: 960, y: 455 },
-        { x: 800, y: 525 },
-      ];
-      spots.forEach((s) => this.spawnImp(s.x, s.y, false));
-      this.pushCaption('Archmage', 'Wave 1: Clarify 4 Imps! Kite with WASD and Hop with Shift.', 'info');
-    } else {
-      // Wave 2: 3 Real Imps + 2 shadowless Decoys
-      this.spawnImp(860, 195, false);
-      this.spawnImp(980, 355, false);
-      this.spawnImp(860, 515, false);
-      this.spawnImp(750, 260, true, false, 'Totally real!');
-      this.spawnImp(750, 450, true, false, 'Pick me!');
-      this.pushCaption(
-        'Critic',
-        'Wave 2: Watch out for fake Decoys! Let Critic check them first.',
-        'swarm'
-      );
+    const next = this.getNextZone3EncounterKind();
+    if (next === 'z3_ring_trial') {
+      this.spawnImp(800, 300, false, false, 'Volley ready!');
+      this.spawnImp(800, 420, false);
+    } else if (next === 'z3_swarm_trial') {
+      this.spawnImp(960, 300, false, false, 'Guard the lantern!');
+      this.spawnImp(960, 420, true);
     }
+    for (const e of this.enemies) e.isDojoProp = true; // they wait at their camp, no chasing
   }
 
   private triggerVictory(): void {
@@ -2102,6 +2116,7 @@ export class GameEngine implements IGameEngine {
   ): void {
     this.captionSeq += 1;
     this.caption = { id: this.captionSeq, speaker, text, tone };
+    playtest.log('caption', { speaker, text, tone, zone: this.zoneId, mode: this.mode });
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
@@ -2175,6 +2190,8 @@ export class GameEngine implements IGameEngine {
     if (this.encounterTriggerCooldown > 0) {
       this.encounterTriggerCooldown = Math.max(0, this.encounterTriggerCooldown - realDt);
     }
+
+    if (playtest.enabled) this.watchPlaytestState();
 
     // Tactical Battle Mode: run BattleArena only (no exploration kiting, WASD, or focus drain)
     if (this.mode === 'battle') {
@@ -2377,7 +2394,7 @@ export class GameEngine implements IGameEngine {
         refundMana: (amt) => {
           this.mana = Math.min(this.maxMana, this.mana + amt);
         },
-        enemies: this.enemies,
+        enemies: this.zoneId === 3 ? [] : this.enemies,
         hazards: this.hazards,
         effects: this.effects,
         sfx: this.sfx,
@@ -2574,43 +2591,6 @@ export class GameEngine implements IGameEngine {
       }
     }
 
-    // Zone 3 Courtyard wave progression check (real imps all clarified)
-    if (this.zoneId === 3 && this.zone3Wave > 0 && this.zone3Wave < 3) {
-      const remainingReal = this.enemies.filter((e) => !e.isMirage && e.hp > 0);
-      if (remainingReal.length === 0) {
-        // Poof any leftover mirages
-        for (const m of this.enemies) {
-          if (m.isMirage && m.poofTimer <= 0) m.poofTimer = 0.1;
-        }
-        if (this.zone3Wave === 1) {
-          this.zone3Wave = 2;
-          this.resolve = this.maxResolve;
-          this.sfx.playShrine();
-          this.spawnZone3Wave(2);
-          this.emitHudSnapshot();
-        } else if (this.zone3Wave === 2) {
-          this.zone3Wave = 3;
-          this.zone3ArchUnlocked = true;
-          this.resolve = this.maxResolve;
-          this.xp += 60;
-          this.sfx.playShrine();
-          this.effects.spawnArcadeSplash(
-            'COURTYARD CLEARED!!',
-            'Zone 4 Boss Gate Unlocked!',
-            PALETTE.runeVerification,
-            PALETTE.feedbackCrit
-          );
-          this.effects.spawnCallout(this.player.x, this.player.y - 45, 'Zone 4 Boss Gate Unlocked!', PALETTE.runeVerificationGlow, 1.1);
-          this.pushCaption(
-            'Archmage',
-            'Courtyard cleared! Tune your Familiars at the Shrine, then head right to the Hydra!',
-            'crit'
-          );
-          this.fireZoneCompleted(3);
-          this.emitHudSnapshot();
-        }
-      }
-    }
   }
 
   private updateHazards(dt: number, layout: (typeof ZONE_LAYOUTS)[ZoneId]): void {
@@ -2730,7 +2710,7 @@ export class GameEngine implements IGameEngine {
       tutorialStep: this.tutorialStep,
       shrineHighlighted:
         (this.zoneId === 2 && !this.isAllDojoTrained()) ||
-        (this.zoneId === 3 && this.zone3Wave <= 1),
+        false,
       reducedMotion: this.settings.reducedMotion,
       dojoTrained: this.dojoTrained,
     });
@@ -2969,7 +2949,7 @@ export class GameEngine implements IGameEngine {
     // The dojo teaches helpers inside the spell; the Shrine returns from Zone 3 on
     if (layout.shrinePos && this.zoneId !== 2) {
       if (Math.hypot(this.player.x - layout.shrinePos.x, this.player.y - layout.shrinePos.y) < 84) {
-        return { label: 'Press [E] to Open Summoning Shrine', kind: 'shrine' };
+        return { label: 'Open the Summoning Shrine?', kind: 'shrine' };
       }
     }
     if (layout.archwayNext) {
@@ -2982,17 +2962,17 @@ export class GameEngine implements IGameEngine {
               ? this.zone3ArchUnlocked
               : false;
       if (unlocked && Math.hypot(this.player.x - layout.archwayNext.x, this.player.y - layout.archwayNext.y) < 76) {
-        return { label: `Press [E] to Enter ${layout.archwayNext.label}`, kind: 'archway_next' };
+        return { label: `Go to ${layout.archwayNext.label}?`, kind: 'archway_next' };
       }
     }
     if (layout.archwayPrev) {
       if (Math.hypot(this.player.x - layout.archwayPrev.x, this.player.y - layout.archwayPrev.y) < 72) {
-        return { label: `Press [E] — ${layout.archwayPrev.label}`, kind: 'archway_prev' };
+        return { label: `Back to ${layout.archwayPrev.label}?`, kind: 'archway_prev' };
       }
     }
     if (layout.archmagePos) {
       if (Math.hypot(this.player.x - layout.archmagePos.x, this.player.y - layout.archmagePos.y) < 75) {
-        return { label: 'Press [E] to Talk to Archmage Mentor', kind: 'archmage' };
+        return { label: 'Talk to the Archmage?', kind: 'archmage' };
       }
     }
     return null;
@@ -3120,7 +3100,7 @@ export class GameEngine implements IGameEngine {
             lessonId: 'battle_z3_swarm_trial',
             targetName: 'Imp',
             targetWeakSpot: 'solid, not see-through',
-            hazards: ['Crystal Lantern', 'Decoy'],
+            hazards: ['Glass Lantern', 'see-through fake imp'],
             activeFamiliars,
             requiredHabits: [
               'clear_goal',
@@ -3130,20 +3110,14 @@ export class GameEngine implements IGameEngine {
             ],
           };
         case 'z4_hydra_boss': {
-          const realHead = this.hydra.getRealHead();
           return {
             zoneId: 'zone4_hydra',
             lessonId: 'battle_z4_hydra_boss',
-            targetName: 'Hydra',
-            targetWeakSpot: `${realHead.weaknessElement} collar rune`,
-            hazards: ['Decoy', 'glitter breath'],
+            targetName: 'Hydra head',
+            targetWeakSpot: 'the real head is solid; the two mirage heads are see-through',
+            hazards: ['mirage heads'],
             activeFamiliars,
-            requiredHabits: [
-              'clear_goal',
-              'context_pointing',
-              'constraints_guardrails',
-              'verification',
-            ],
+            requiredHabits: ['clear_goal', 'context_pointing', 'verification'],
           };
         }
       }
@@ -3409,6 +3383,28 @@ export class GameEngine implements IGameEngine {
     this.promptBubbleRect = { x, y, w, h };
   }
 
+
+  private playtestStateKey = '';
+
+  /** Play-test recorder: logs each change of mode, battle phase or target health, in order. */
+  private watchPlaytestState(): void {
+    const b = this.mode === 'battle' ? this.battleArena.getHudState() : null;
+    const targets = b?.targets.map((t) => `${t.name}@${t.slot} ${t.hp}/${t.maxHp}${t.defeated ? ' defeated' : ''}`) ?? [];
+    const key = `${this.mode}|${this.zoneId}|${b?.encounterKind ?? ''}|${b?.phase ?? ''}|${b?.ringActive ? 'ring' : ''}|${b?.training?.stage ?? ''}|${targets.join(',')}`;
+    if (key === this.playtestStateKey) return;
+    this.playtestStateKey = key;
+    playtest.log('state', {
+      mode: this.mode,
+      zone: this.zoneId,
+      encounter: b?.encounterKind,
+      phase: b?.phase,
+      round: b?.round,
+      ring: b ? { active: b.ringActive, safe: b.ringSafe, turns: b.ringTurns } : undefined,
+      targets: b ? targets : undefined,
+      training: b?.training ? `${b.training.stage}/${b.training.total} ${b.training.title} (help: ${b.training.help})` : undefined,
+      chips: b?.starterChips?.length ? b.starterChips : undefined,
+    });
+  }
 
   private emitHudSnapshot(): void {
     this.callbacks.onHudUpdate(this.getSnapshot());

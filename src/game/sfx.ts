@@ -1,3 +1,4 @@
+import { playtest } from './playtest.ts';
 // Adaptive Fantasy RPG Soundtrack (Lyria-3.5 BGM + Web Audio Synth Fallback),
 // Procedural Web Audio API SFX & Spoken Archmage Coach.
 // Respects muted, musicEnabled, voiceCoachEnabled, and classroomSilentMode.
@@ -807,6 +808,7 @@ export class SoundEffects {
     ) {
       return;
     }
+    playtest.log('voice', { text: clean, source: 'browser speech (fallback)' });
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(clean);
@@ -916,6 +918,9 @@ export class SoundEffects {
    * Web Speech synthesis if unavailable or timed out.
    * Instantly silenced when `cancelVoiceCoach()` is called.
    */
+  /** The line now playing, for the play-test recorder's "cut off" note. */
+  private playtestVoiceText = '';
+
   speakHint(text: string, priority = false): void {
     if (
       this.muted ||
@@ -923,6 +928,7 @@ export class SoundEffects {
       this.classroomSilentMode ||
       typeof window === 'undefined'
     ) {
+      playtest.log('voice', { text, source: 'skipped (voice off, muted or silent mode)' });
       return;
     }
 
@@ -934,20 +940,28 @@ export class SoundEffects {
     if (!clean) return;
 
     const now = Date.now();
-    if (!priority && now - this.lastSpokenAt < 7000) return;
-    if (!priority && clean === this.lastSpokenText && now - this.lastSpokenAt < 12000) return;
+    if (!priority && now - this.lastSpokenAt < 7000) {
+      playtest.log('voice', { text: clean, source: 'skipped (another line < 7 s ago)' });
+      return;
+    }
+    if (!priority && clean === this.lastSpokenText && now - this.lastSpokenAt < 12000) {
+      playtest.log('voice', { text: clean, source: 'skipped (same line < 12 s ago)' });
+      return;
+    }
 
     this.lastSpokenAt = now;
     this.lastSpokenText = clean;
 
     // Immediately stop any previous line (pre-recorded audio, Gemini TTS, or Web Speech)
     this.cancelVoiceCoach();
+    this.playtestVoiceText = clean;
     const seq = this.voiceRequestSeq;
 
     const manifestKey = this.normalizeManifestKey(clean);
     if (this.voiceManifest) {
       const staticUrl = this.voiceManifest[manifestKey];
       if (staticUrl) {
+        playtest.log('voice', { text: clean, source: 'pre-recorded' });
         this.playCachedAudioUrl(staticUrl, seq, clean);
         return;
       }
@@ -956,6 +970,7 @@ export class SoundEffects {
     const cacheKey = clean.toLowerCase();
     const cachedUrl = this.ttsAudioCache.get(cacheKey);
     if (cachedUrl) {
+      playtest.log('voice', { text: clean, source: 'gemini-tts (cached in browser)' });
       // Refresh LRU position
       this.ttsAudioCache.delete(cacheKey);
       this.ttsAudioCache.set(cacheKey, cachedUrl);
@@ -968,14 +983,17 @@ export class SoundEffects {
         if (seq !== this.voiceRequestSeq) return;
         const staticUrl = manifest[manifestKey];
         if (staticUrl) {
+          playtest.log('voice', { text: clean, source: 'pre-recorded' });
           this.playCachedAudioUrl(staticUrl, seq, clean);
           return;
         }
+        playtest.log('voice', { text: clean, source: 'gemini-tts (requested)' });
         this.fetchDynamicTts(clean, cacheKey, seq);
       });
       return;
     }
 
+    playtest.log('voice', { text: clean, source: 'gemini-tts (requested)' });
     this.fetchDynamicTts(clean, cacheKey, seq);
   }
 
@@ -989,6 +1007,9 @@ export class SoundEffects {
   }
 
   cancelVoiceCoach(): void {
+    if (playtest.enabled && this.isVoiceBusy()) {
+      playtest.log('voice-cut', { text: this.playtestVoiceText, note: 'stopped before it finished' });
+    }
     this.voiceRequestSeq += 1;
     this.pendingAutoplayVoice = null;
     this.disarmAutoplayUnlockListeners();

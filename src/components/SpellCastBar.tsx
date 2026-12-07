@@ -221,7 +221,7 @@ function getQuickChipsForEncounter(encounter: EncounterContext) {
       chipClass: "chip-verification",
       shape: "▲",
       text: humanizeLabel(
-        enemy === "Decoy" ? "verify Decoy" : enemy === "Hydra" ? "verify Hydra" : "verify shadow"
+        enemy === "Decoy" ? "verify Decoy" : enemy === "Hydra" ? "verify Hydra" : "check which is real"
       ),
     },
   ];
@@ -841,7 +841,7 @@ export function SpellCastBar({
             placeholder={
               isListening
                 ? isMicHot
-                  ? "Speak Goal, Context, Rules & Check..."
+                  ? "Say what, which one, what to avoid & check..."
                   : "Warming mic..."
                 : classroomSilentMode
                   ? "Silent Mode: press ENTER to type..."

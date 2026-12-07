@@ -23,12 +23,14 @@ export const ZONE2_RECALL_LINES = [
 ];
 
 export const CHAPTER_NARRATION_LINES = {
-  1: "Hear the summons, Apprentice. You have been called to the Astral Observatory to become a true Spellweaver — to master the ancient craft of guiding AI with clarity, and one day command a council of arcane helpers. Speak or inscribe your intent using the Four Runes: Goal, Context, Guardrails, and Verification.",
+  1: "Hear the summons, Apprentice. You have been called to the Astral Observatory to become a true Spellweaver — to master the ancient craft of guiding AI with clarity, and one day command a council of arcane helpers. Speak or write your spell with four habits: say what to do, say which one, say what to avoid, and ask it to check.",
   2: "Well done, Apprentice. A true Spellweaver does not cast alone. Here in the Familiar Dojo you will meet three helpers, one at a time: the Scout finds the right target, the Ward protects what matters, and the Critic checks before you strike. Teach each one its job once, and it remembers.",
 };
 
 /** Fixed battle coaching lines (pre-recorded): the Protection Ring trial and lucky hits. */
 export const BATTLE_LINES = {
+  teamActs: "Your team did their jobs! The Scout found the real imp, the Ward kept the lantern safe, and the Critic popped the fake.",
+  ringNeeded: "Their volley blocks every attack! First cast a Protection Ring that moves with you and never hurts you, so the volley bounces back.",
   ringSafe: "Great rules! Your ring moves with you and never hurts you. Watch the volley bounce right off!",
   ringWatch: "Ring up! Watch what happens when the imps fire.",
   ringStatic:

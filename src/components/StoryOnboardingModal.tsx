@@ -45,32 +45,32 @@ const FOUR_RUNES_RUBRIC = [
   {
     key: "goal",
     shape: "◆",
-    name: "Goal",
-    gloss: "Clear intent",
+    name: "What",
+    gloss: "Say what to do",
     color: "#B45309",
     icon: <Target size={14} aria-hidden="true" />,
   },
   {
     key: "context",
     shape: "●",
-    name: "Context",
-    gloss: "Point to target",
+    name: "Which",
+    gloss: "Say which one",
     color: "#0369A1",
     icon: <Compass size={14} aria-hidden="true" />,
   },
   {
     key: "guardrails",
     shape: "⬡",
-    name: "Guardrails",
-    gloss: "Safe limits",
+    name: "Avoid",
+    gloss: "Say what to keep safe",
     color: "#9D174D",
     icon: <Shield size={14} aria-hidden="true" />,
   },
   {
     key: "verification",
     shape: "▲",
-    name: "Verification",
-    gloss: "Check the result",
+    name: "Check",
+    gloss: "Check it's the real one",
     color: "#047857",
     icon: <CheckCircle2 size={14} aria-hidden="true" />,
   },
@@ -80,7 +80,7 @@ const COUNCIL_HELPERS = [
   {
     id: "scout_sprite",
     name: "Scout Sprite",
-    rune: "● Context",
+    rune: "● Which",
     color: "#0369A1",
     desc: "Finds the right target (which one). Tell it how to spot the real one.",
     icon: <Compass size={18} aria-hidden="true" />,
@@ -88,7 +88,7 @@ const COUNCIL_HELPERS = [
   {
     id: "ward_golem",
     name: "Ward Golem",
-    rune: "⬡ Guardrails",
+    rune: "⬡ Avoid",
     color: "#9D174D",
     desc: "Protects what matters (what to avoid). Tell it what to keep safe.",
     icon: <Shield size={18} aria-hidden="true" />,
@@ -96,9 +96,9 @@ const COUNCIL_HELPERS = [
   {
     id: "critic_wisp",
     name: "Critic Wisp",
-    rune: "▲ Verification",
+    rune: "▲ Check",
     color: "#047857",
-    desc: "Checks before you strike (check it worked). Ask it to verify.",
+    desc: "Checks which one is real before you strike. Ask it to check.",
     icon: <CheckCircle2 size={18} aria-hidden="true" />,
   },
 ];
@@ -302,8 +302,8 @@ export function StoryOnboardingModal({
                 <strong>Spellweaver</strong> — to master the ancient craft of
                 guiding AI with clarity, and one day command a council of arcane
                 helpers. Speak or inscribe your intent using the{" "}
-                <strong>Four Runes</strong>: Goal, Context, Guardrails, and
-                Verification.
+                <strong>four habits</strong>: say what to do, say which one,
+                say what to avoid, and ask it to check.
               </p>
 
               {/* Illuminated Four Runes Rubric */}
@@ -569,8 +569,12 @@ export function StoryOnboardingModal({
           {/* Wax-Seal CTA Footer */}
           <footer className="gg-chronicle-footer">
             <span className="gg-chronicle-controls">
-              <kbd className="gg-parchment-kbd">WASD</kbd> Move &bull;{" "}
-              <kbd className="gg-parchment-kbd">E</kbd> Start / talk &bull;{" "}
+              {isChapter1 && (
+                <>
+                  <kbd className="gg-parchment-kbd">WASD</kbd> Move &bull;{" "}
+                  <kbd className="gg-parchment-kbd">E</kbd> Start / talk &bull;{" "}
+                </>
+              )}
               <kbd className="gg-parchment-kbd">SPACE</kbd> Speak &bull;{" "}
               <kbd className="gg-parchment-kbd">ENTER</kbd> Type a spell
             </span>

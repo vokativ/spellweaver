@@ -77,10 +77,15 @@ export function localStuckHint(attempts = []) {
   return "Let's slow down. Say what you want, which one, what to avoid, and ask it to check.";
 }
 
-function cleanHint(text) {
-  const t = neutralizeAddress(String(text || "").replace(/\s+/g, " ").replace(/^["']|["']$/g, "").trim());
+export function cleanHint(text) {
+  let t = String(text || "").replace(/\s+/g, " ").trim();
+  // Drop quotes only when they wrap the whole hint, never the closing quote of an example spell
+  if (/^"[^"]*"$/.test(t) || /^'[^']*'$/.test(t)) t = t.slice(1, -1).trim();
+  t = neutralizeAddress(t);
   if (!t || t.length < 12) return "";
-  return t.slice(0, 320);
+  t = t.slice(0, 320);
+  if ((t.match(/"/g) || []).length % 2 === 1) t = `${t}"`; // close an example spell left open
+  return t;
 }
 
 export async function generateStuckCoaching({ body, apiKey = "" }) {
@@ -97,7 +102,7 @@ export async function generateStuckCoaching({ body, apiKey = "" }) {
     const budget = idx === models.length - 1 ? remaining : Math.max(500, remaining - FALLBACK_RESERVE_MS);
     try {
       const line = cleanHint(
-        await generateShortText({ model, prompt, apiKey, timeoutMs: budget, temperature: 0.4, maxOutputTokens: 700 })
+        await generateShortText({ model, prompt, apiKey, timeoutMs: budget, temperature: 0.4, maxOutputTokens: 700, feature: "stuck" })
       );
       if (line) return { engine: model, line, latencyMs: Date.now() - startedAt };
     } catch {

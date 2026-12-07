@@ -16,6 +16,7 @@ import {
   Loader2,
   Trash2,
 } from "lucide-react";
+import { PlaytestPanel } from "./PlaytestPanel";
 import type {
   AppSettings,
   CastModePreference,
@@ -469,6 +470,8 @@ export function SettingsModal({
             />
           </div>
         </section>
+
+        <PlaytestPanel />
 
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button type="button" className="gg-btn gg-btn-primary" onClick={onClose}>

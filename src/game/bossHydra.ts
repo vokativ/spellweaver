@@ -1,5 +1,5 @@
 // Zone 3 Boss: The Hallucination Hydra
-// 300 Resolve (3 crowns), 3 plush heads (1 Real Core + 2 Mirages shuffling every 10s),
+// 240 Resolve (same as the battle), 3 plush heads (1 Real Core + 2 Mirages shuffling every 10s),
 // and the 4-Beat Swarm Resonance Loop (Scout -> Critic -> Ward -> Player Finisher).
 
 import type { EffectsManager } from './effects.ts';
@@ -13,7 +13,7 @@ const ELEMENTS: Array<'Frost' | 'Spark' | 'Sun'> = ['Frost', 'Spark', 'Sun'];
 const MIRAGE_BOASTS = [
   "I'm definitely real!",
   'Pick me! Trust me!',
-  'No shadow needed!',
+  'Nobody can tell!',
 ];
 
 export interface HydraUpdateContext {
@@ -36,8 +36,8 @@ export interface HydraUpdateContext {
 export class HallucinationHydra {
   x = 890;
   y = 355;
-  hp = 300;
-  maxHp = 300;
+  hp = 240;
+  maxHp = 240;
   crownsRemaining = 3;
   tamed = false;
   tameAnimProgress = 0;
@@ -58,8 +58,8 @@ export class HallucinationHydra {
   }
 
   reset(): void {
-    this.hp = 300;
-    this.maxHp = 300;
+    this.hp = 240;
+    this.maxHp = 240;
     this.crownsRemaining = 3;
     this.tamed = false;
     this.tameAnimProgress = 0;
@@ -167,12 +167,12 @@ export class HallucinationHydra {
       if (scoutReady) {
         ctx.familiars.blackboard.hydraRealHeadId = realHead.id;
         ctx.familiars.blackboard.hydraWeakness = realHead.weaknessElement;
-        scoutRt.callout = `Real shadow! Weak to ${realHead.weaknessElement}!`;
+        scoutRt.callout = `Solid! Weak to ${realHead.weaknessElement}!`;
         scoutRt.calloutTimer = 2.4;
         ctx.effects.spawnBeam(scoutRt.x, scoutRt.y, realHead.x, realHead.y, PALETTE.runeContext, 'tether', 0.9, 3.5);
         ctx.onCoachCaption(
           'Scout',
-          `Found the Real Core! It casts a shadow and is weak to ${realHead.weaknessElement}!`,
+          `Found the real head! It's solid, not see-through, and weak to ${realHead.weaknessElement}!`,
           'swarm'
         );
         this.cycleStep = 'scout_marked';

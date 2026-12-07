@@ -74,14 +74,14 @@ const REAL_WORLD_CHEATSHEET = [
   {
     stage: "Stage 3 · ⬡ Safety Guardrails",
     accent: "#F472B6",
-    inGame: '"Strike only top imp. Avoid the Crystal Lantern."',
+    inGame: '"Strike only top imp. Avoid the Glass Lantern."',
     realWorld:
       '"Edit this email for clarity. Do not change prices, dates, or policy terms."',
   },
   {
     stage: "Stage 4 · ▲ Verification",
     accent: "#34D399",
-    inGame: '"Check ground shadows. Strike only the real Hydra head."',
+    inGame: '"Check which head is real. Strike only that one."',
     realWorld:
       '"Cite the exact source for each claim. Mark any guess as [UNVERIFIED]."',
   },
@@ -95,7 +95,7 @@ function getRank(
     return {
       title: "Grand Archmage of Clarity",
       blurb:
-        "Clear goals, grounded context, firm guardrails, and sharp checks—you mastered all four AI habits.",
+        "You said what to do, which one, what to avoid, and asked to check, again and again.",
     };
   }
   if (avg >= 65) {
@@ -346,10 +346,10 @@ export function VictoryModal({
       );
 
       const bars = [
-        { label: "◆ GOAL — Clear Intent", pct: Math.round(habits.clear_goal), color: "#FBBF24" },
-        { label: "● CONTEXT — Grounded Clues", pct: Math.round(habits.context_pointing), color: "#38BDF8" },
-        { label: "⬡ RULES — Guardrails", pct: Math.round(habits.constraints_guardrails), color: "#F472B6" },
-        { label: "▲ CHECK — Verification", pct: Math.round(habits.verification), color: "#34D399" },
+        { label: "◆ WHAT — say what to do", pct: Math.round(habits.clear_goal), color: "#FBBF24" },
+        { label: "● WHICH — say which one", pct: Math.round(habits.context_pointing), color: "#38BDF8" },
+        { label: "⬡ AVOID — say what to keep safe", pct: Math.round(habits.constraints_guardrails), color: "#F472B6" },
+        { label: "▲ CHECK — check it's real", pct: Math.round(habits.verification), color: "#34D399" },
       ];
 
       let barY = 192;
@@ -419,28 +419,28 @@ export function VictoryModal({
   const habitRows = [
     {
       key: "clear_goal",
-      label: "◆ GOAL — Clear Action & Intent",
+      label: "◆ WHAT — say what to do",
       pct: Math.round(habits.clear_goal),
       color: "#FBBF24",
       icon: <Target size={16} color="#FBBF24" />,
     },
     {
       key: "context_pointing",
-      label: "● CONTEXT — Grounded Scene Clues",
+      label: "● WHICH — say which one",
       pct: Math.round(habits.context_pointing),
       color: "#38BDF8",
       icon: <Compass size={16} color="#38BDF8" />,
     },
     {
       key: "constraints_guardrails",
-      label: "⬡ RULES — Constraints & Guardrails",
+      label: "⬡ AVOID — say what to keep safe",
       pct: Math.round(habits.constraints_guardrails),
       color: "#F472B6",
       icon: <Shield size={16} color="#F472B6" />,
     },
     {
       key: "verification",
-      label: "▲ CHECK — Verification & Fact-Checking",
+      label: "▲ CHECK — check it's real",
       pct: Math.round(habits.verification),
       color: "#34D399",
       icon: <CheckCircle2 size={16} color="#34D399" />,
