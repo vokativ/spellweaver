@@ -1,5 +1,5 @@
 // Spellweaver — Main 60fps HTML5 2D Canvas GameEngine
-// Owns simulation, physics, input, Zone 1 Hook/Tutorial, Zone 2 Familiar Dojo,
+// Owns simulation, physics, input, Zone 1 Hook/Tutorial, Zone 2 Summoning Circle,
 // Zone 3 Courtyard Waves, Zone 4 Hallucination Hydra, Generous Dynamic Bullet Time,
 // Live Rune Lock Juice, Japanese Arcade Splashes, and throttled (~10Hz) HudSnapshot emission.
 
@@ -11,7 +11,7 @@ import {
   SLOW_MO_SCALES,
   XP_REWARDS,
 } from '../../shared/constants.js';
-import { ZONE1_NARRATION_LINES, ZONE2_RECALL_LINES } from '../../shared/narration.js';
+import { ZONE1_NARRATION_LINES } from '../../shared/narration.js';
 import { fetchStuckCoaching } from './stuckCoach';
 import { playtest } from './playtest.ts';
 import {
@@ -102,8 +102,9 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 const CONFIRM_RE = /^(yes|yeah|yep|yup|ok|okay|sure|ready|go|let'?s go|let'?s do it|fight|start|begin)\b/i;
 
 type NarrationLine = { habit: HabitKey | null; text: string };
+/** The loop the Zone 3 imp pack patrols (an ellipse through the east half of the ruins). */
+const ZONE3_PATROL = { cx: 780, cy: 360, rx: 220, ry: 140 };
 const ZONE1_NARRATION = ZONE1_NARRATION_LINES as NarrationLine[];
-const ZONE2_RECALL = ZONE2_RECALL_LINES as NarrationLine[];
 
 export class GameEngine implements IGameEngine {
   private canvas: HTMLCanvasElement;
@@ -152,7 +153,9 @@ export class GameEngine implements IGameEngine {
   private narrationTimer = 0;
   private narrationQuiet = 0; // seconds since the wizard stopped talking
   private zone1NarrationDone = false;
-  private zone2RecallDone = false;
+  // Zone 2 has no walking: on arrival the next helper lesson starts after this short beat
+  // (long enough for the Chapter 2 scroll to open and pause the game first)
+  private zone2LessonDelay = -1;
   private narrationLines: NarrationLine[] = ZONE1_NARRATION;
   // Clickable fight-confirm bubble above the wizard (world coords)
   private promptBubbleRect: { x: number; y: number; w: number; h: number } | null = null;
@@ -169,6 +172,8 @@ export class GameEngine implements IGameEngine {
   private dojoHoloRespawnTimer = 0;
   private zone2ArchUnlocked = false;
   private zone3Wave = 0; // 0 = not started, 1 = Wave 1, 2 = Wave 2, 3 = Cleared
+  // Zone 3 imps roam the ruins as one pack; bumping into it starts the next trial
+  private zone3Pack: { x: number; y: number; patrol: number; spin: number } | null = null;
   private zone3ArchUnlocked = false;
   private dummyHitWobble = 0;
 
@@ -463,7 +468,7 @@ export class GameEngine implements IGameEngine {
     );
   }
 
-  /** Zone 2 has no walking: once the recall is over, the next helper lesson simply begins. */
+  /** Zone 2 has no walking: the next helper lesson simply begins. */
   private startNextDojoLesson(): void {
     if (this.zoneId !== 2 || this.mode !== 'exploration') return;
     const next = this.getNextDojoEncounterKind();
@@ -527,16 +532,16 @@ export class GameEngine implements IGameEngine {
       this.exitBattleToExploration(() => {
         this.effects.spawnArcadeSplash(
           'ZONE 1 COMPLETE!',
-          'Zone 2 Familiar Dojo Unlocked!',
+          'Zone 2 Summoning Circle Unlocked!',
           PALETTE.runeVerification,
           PALETTE.runeGoal
         );
         this.pushCaption(
           'Archmage',
-          'You practised all four habits! Step through the glowing East Archway to the Familiar Dojo!',
+          'You practised all four habits! Step through the glowing East Archway to the Summoning Circle!',
           'crit'
         );
-        this.sfx.speakHint('Trial complete! Step east into the Familiar Dojo!', true);
+        this.sfx.speakHint('Trial complete! Step east into the Summoning Circle!', true);
         this.fireZoneCompleted(1);
         this.emitHudSnapshot();
       });
@@ -575,16 +580,16 @@ export class GameEngine implements IGameEngine {
       this.tamedImps += 2;
       this.exitBattleToExploration(() => {
         this.player.x = Math.min(this.player.x, 660);
-        this.spawnZone3Camp();
+        this.spawnZone3Pack();
         this.effects.spawnArcadeSplash(
           '🛡️ RING TRIAL CLEARED!',
-          'Next: the Swarm Trial, further east',
+          'Next: catch the new imp pack for the Swarm Trial',
           PALETTE.runeConstraints,
           PALETTE.runeVerification
         );
         this.pushCaption(
           'Archmage',
-          'Ring Trial cleared! More imps wait by the lantern, and one is a fake. Walk up to them and press E for the Swarm Trial.',
+          'Ring Trial cleared! A new pack is roaming the ruins, and some are fakes. Bump into them for the Swarm Trial.',
           'swarm'
         );
         this.emitHudSnapshot();
@@ -734,12 +739,6 @@ export class GameEngine implements IGameEngine {
     this.advanceNarration();
   }
 
-  private startZone2Recall(): void {
-    this.narrationLines = ZONE2_RECALL;
-    this.narrationIndex = -1;
-    this.advanceNarration();
-  }
-
   /** Enter / click skips to the next line. */
   advanceNarration(): void {
     this.narrationIndex += 1;
@@ -747,18 +746,11 @@ export class GameEngine implements IGameEngine {
     const line = raw && { ...raw, text: this.withPlayerElement(raw.text) };
     if (!line) {
       this.narrationIndex = -1;
-      if (this.narrationLines === ZONE2_RECALL) {
-        this.zone2RecallDone = true;
-        this.syncDojoFollowers();
-        this.startNextDojoLesson();
-      } else {
-        this.zone1NarrationDone = true;
-      }
+      this.zone1NarrationDone = true;
       this.emitHudSnapshot();
       return;
     }
-    const minSec = this.narrationLines === ZONE2_RECALL ? 1.7 : 2.4;
-    this.narrationTimer = Math.max(minSec, line.text.length * 0.068 + 1.1);
+    this.narrationTimer = Math.max(2.4, line.text.length * 0.068 + 1.1);
     this.narrationQuiet = 0;
     this.pushCaption('Archmage', line.text, 'info');
     this.sfx.unlockFromGesture();
@@ -1216,7 +1208,6 @@ export class GameEngine implements IGameEngine {
   jumpToZoneFromMenu(zoneId: ZoneId): void {
     if (zoneId === 2) {
       this.dojoTrained = { scout_sprite: false, ward_golem: false, critic_wisp: false };
-      this.zone2RecallDone = false;
       this.zone2ArchUnlocked = false;
       this.battleArena.clearSavedHelperJobs();
       for (const k of ['z2_dojo_scout', 'z2_dojo_ward', 'z2_dojo_critic'] as BattleEncounterKind[]) {
@@ -1276,21 +1267,14 @@ export class GameEngine implements IGameEngine {
       );
       this.syncDojoFollowers();
       this.spawnDojoProps();
-      if (!this.isAllDojoTrained() && !this.zone2RecallDone) {
-        this.startZone2Recall();
-      } else if (!this.isAllDojoTrained()) {
-        this.startNextDojoLesson();
+      if (!this.isAllDojoTrained()) {
+        this.zone2LessonDelay = 0.6;
       } else {
-        this.pushCaption(
-          'Archmage',
-          this.isAllDojoTrained()
-            ? 'Familiar Dojo: your team is in sync! Head east to the Garden Ruins.'
-            : this.getDojoStagePrompt(),
-          'swarm'
-        );
+        this.pushCaption('Archmage', 'Summoning Circle: your team is in sync! Head east to the Garden Ruins.', 'swarm');
       }
     } else if (zoneId === 3) {
       this.familiars.unlockAll();
+      this.replaceChaosHelpers();
       this.zone1ArchUnlocked = true;
       this.zone2ArchUnlocked = true;
       this.zone3Wave = this.completedEncounters.has('z3_swarm_trial')
@@ -1299,18 +1283,19 @@ export class GameEngine implements IGameEngine {
           ? 2
           : 1;
       this.zone3ArchUnlocked = this.completedEncounters.has('z3_swarm_trial');
-      this.spawnZone3Camp();
+      this.spawnZone3Pack();
       this.pushCaption(
         'Archmage',
         this.zone3ArchUnlocked
           ? 'The ruins are safe. Head east through the archway to the Hydra Temple!'
           : this.completedEncounters.has('z3_ring_trial')
-            ? 'More imps by the lantern, and one is a fake. Walk up to them and press E for the Swarm Trial.'
-            : 'Two imps guard the ruins. Walk up to them and press E for the Ring Trial.',
+            ? 'A new pack of imps is roaming the ruins, and some are fakes. Bump into them to start the Swarm Trial.'
+            : 'A pack of imps is roaming the ruins! Bump into them to start the Ring Trial.',
         'info'
       );
     } else if (zoneId === 4) {
       this.familiars.unlockAll();
+      this.replaceChaosHelpers();
       this.zone1ArchUnlocked = true;
       this.zone2ArchUnlocked = true;
       this.zone3ArchUnlocked = true;
@@ -1326,6 +1311,18 @@ export class GameEngine implements IGameEngine {
     this.familiars.resetPositions(this.player.x, this.player.y);
     this.sfx.playShrine();
     this.emitHudSnapshot();
+  }
+
+  /**
+   * Zone 2 starts the helpers with a deliberately broken setup. Skipping ahead with the zone
+   * tabs would carry it into Zones 3 and 4, where the helpers then misbehave on the map and
+   * talk over the Archmage: give them the well-behaved starter setup instead.
+   */
+  private replaceChaosHelpers(): void {
+    if (this.familiars.config.presetId !== 'chaos_demo') return;
+    this.familiars.updateConfig(
+      structuredClone(PRESET_FAMILIAR_CONFIGS.storybook_starter) as FamiliarSwarmConfig
+    );
   }
 
   resetGame(sandbox = false): void {
@@ -1788,16 +1785,16 @@ export class GameEngine implements IGameEngine {
         this.effects.spawnConfettiPoof(hx, hy, 18);
         this.effects.spawnArcadeSplash(
           '▲ DECOY SHATTERED!',
-          'Zone 2 Familiar Dojo Unlocked!',
+          'Zone 2 Summoning Circle Unlocked!',
           PALETTE.runeVerification,
           PALETTE.runeGoal
         );
         this.pushCaption(
           'Archmage',
-          'You practised all four habits! Step through the glowing East Archway to the Familiar Dojo!',
+          'You practised all four habits! Step through the glowing East Archway to the Summoning Circle!',
           'crit'
         );
-        this.sfx.speakHint('Decoy shattered! Step east into the Familiar Dojo!', true);
+        this.sfx.speakHint('Decoy shattered! Step east into the Summoning Circle!', true);
         this.fireZoneCompleted(1);
       } else {
         this.sfx.playMirageSqueak();
@@ -2067,19 +2064,85 @@ export class GameEngine implements IGameEngine {
     });
   }
 
-  /** Zone 3 imps stand at a camp and wait: walk up to them and press E to start that trial. */
-  private spawnZone3Camp(): void {
+  /**
+   * Zone 3 imps roam the ruins as one pack, circling each other (like the old imp waves).
+   * Bumping into the pack starts the next trial: the first pack is the Ring Trial, the second
+   * (with see-through decoys) the Swarm Trial.
+   */
+  private spawnZone3Pack(): void {
     this.enemies = [];
     this.hazards = [];
     const next = this.getNextZone3EncounterKind();
-    if (next === 'z3_ring_trial') {
-      this.spawnImp(800, 300, false, false, 'Volley ready!');
-      this.spawnImp(800, 420, false);
-    } else if (next === 'z3_swarm_trial') {
-      this.spawnImp(960, 300, false, false, 'Guard the lantern!');
-      this.spawnImp(960, 420, true);
+    if (!next) {
+      this.zone3Pack = null;
+      return;
     }
-    for (const e of this.enemies) e.isDojoProp = true; // they wait at their camp, no chasing
+    // Start on the east side of the patrol loop, away from the player
+    this.zone3Pack = { x: ZONE3_PATROL.cx + ZONE3_PATROL.rx, y: ZONE3_PATROL.cy, patrol: 0, spin: 0 };
+    const members: Array<{ mirage: boolean; callout?: string }> =
+      next === 'z3_ring_trial'
+        ? [{ mirage: false, callout: 'Volley ready!' }, { mirage: false }, { mirage: false }, { mirage: false }]
+        : [{ mirage: false, callout: 'Guard the lantern!' }, { mirage: false }, { mirage: true, callout: 'Totally real!' }, { mirage: true }];
+    members.forEach((m, i) => {
+      this.spawnImp(this.zone3Pack!.x, this.zone3Pack!.y, m.mirage, false, m.callout);
+      this.enemies[this.enemies.length - 1].packSlot = (i / members.length) * Math.PI * 2;
+    });
+    this.placeZone3Pack(ZONE_LAYOUTS[3]);
+  }
+
+  /** Move the pack along its patrol loop; it gets curious and comes at a player who walks close. */
+  private updateZone3Pack(dt: number, layout: (typeof ZONE_LAYOUTS)[ZoneId]): void {
+    const pack = this.zone3Pack;
+    if (!pack || dt <= 0) return;
+    pack.spin += dt * 1.6;
+    const toPlayer = Math.hypot(this.player.x - pack.x, this.player.y - pack.y);
+    const curious = toPlayer < 240 && this.encounterTriggerCooldown <= 0;
+    let tx: number;
+    let ty: number;
+    let speed: number;
+    if (curious) {
+      tx = this.player.x;
+      ty = this.player.y;
+      speed = 80;
+    } else {
+      pack.patrol += dt * 0.32;
+      tx = ZONE3_PATROL.cx + Math.cos(pack.patrol) * ZONE3_PATROL.rx;
+      ty = ZONE3_PATROL.cy + Math.sin(pack.patrol) * ZONE3_PATROL.ry;
+      speed = 70;
+    }
+    const d = Math.hypot(tx - pack.x, ty - pack.y);
+    if (d > 1) {
+      const step = Math.min(d, speed * dt);
+      pack.x += ((tx - pack.x) / d) * step;
+      pack.y += ((ty - pack.y) / d) * step;
+    }
+    this.placeZone3Pack(layout);
+  }
+
+  private placeZone3Pack(layout: (typeof ZONE_LAYOUTS)[ZoneId]): void {
+    const pack = this.zone3Pack;
+    if (!pack) return;
+    for (const e of this.enemies) {
+      if (e.packSlot === undefined || e.poofTimer > 0) continue;
+      const a = e.packSlot + pack.spin;
+      const r = 46 + Math.sin(pack.spin * 1.3 + e.phase) * 6;
+      const res = resolveWorldCollisions(pack.x + Math.cos(a) * r, pack.y + Math.sin(a) * r * 0.8, e.r, layout);
+      e.vx = res.x - e.x;
+      e.vy = res.y - e.y;
+      e.x = res.x;
+      e.y = res.y;
+    }
+  }
+
+  /** Did the player walk into the roaming pack? */
+  private touchingZone3Pack(): boolean {
+    return this.enemies.some(
+      (e) =>
+        e.packSlot !== undefined &&
+        e.hp > 0 &&
+        e.poofTimer <= 0 &&
+        Math.hypot(e.x - this.player.x, e.y - this.player.y) < e.r + 22
+    );
   }
 
   private triggerVictory(): void {
@@ -2163,6 +2226,7 @@ export class GameEngine implements IGameEngine {
 
   private tryArcaneHop(): void {
     if (this.hopCooldown > 0 || this.player.hopTimer > 0) return;
+    if (this.zoneId === 2 && !this.isAllDojoTrained()) return; // no walking in the lessons
     this.player.hopTimer = 0.2;
     this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.3);
     this.hopCooldown = 1.8;
@@ -2189,6 +2253,10 @@ export class GameEngine implements IGameEngine {
     }
     if (this.encounterTriggerCooldown > 0) {
       this.encounterTriggerCooldown = Math.max(0, this.encounterTriggerCooldown - realDt);
+    }
+    if (this.zone2LessonDelay >= 0 && !this.paused && !this.shrineOpen && !this.transition.active) {
+      this.zone2LessonDelay -= realDt;
+      if (this.zone2LessonDelay < 0) this.startNextDojoLesson();
     }
 
     if (playtest.enabled) this.watchPlaytestState();
@@ -2238,7 +2306,7 @@ export class GameEngine implements IGameEngine {
       if (this.settings.classroomSilentMode) {
         targetScale = SLOW_MO_SCALES.PAUSED;
       } else if (this.zoneId <= 2) {
-        // Safe learning zones (Z1 Observatory & Z2 Familiar Dojo) never drain Focus
+        // Safe learning zones (Z1 Observatory & Z2 Summoning Circle) never drain Focus
         targetScale = SLOW_MO_SCALES.TUTORIAL;
       } else if (this.focusBudget > 0) {
         targetScale = SLOW_MO_SCALES.COMBAT;
@@ -2282,6 +2350,11 @@ export class GameEngine implements IGameEngine {
       if (this.keys.has('s') || this.keys.has('arrowdown')) iy += 1;
       if (this.keys.has('a') || this.keys.has('arrowleft')) ix -= 1;
       if (this.keys.has('d') || this.keys.has('arrowright')) ix += 1;
+      // Zone 2 has no walking: the helper lessons run back to back
+      if (this.zoneId === 2 && !this.isAllDojoTrained()) {
+        ix = 0;
+        iy = 0;
+      }
 
       if (this.player.hopTimer > 0) {
         this.player.hopTimer = Math.max(0, this.player.hopTimer - dt);
@@ -2321,7 +2394,16 @@ export class GameEngine implements IGameEngine {
       s1.y += (s0.y + 2 - this.player.facingY * 5 - s1.y) * Math.min(1, dt * 10);
     }
 
-    // Fights never start on proximity: a confirm bubble appears instead (see computeInteractPrompt)
+    // Fights never start on proximity (a confirm bubble appears instead, see computeInteractPrompt),
+    // except Zone 3: bumping into the roaming imp pack starts the next trial
+    if (this.zoneId === 3 && this.encounterTriggerCooldown <= 0 && this.touchingZone3Pack()) {
+      const nextZ3 = this.getNextZone3EncounterKind();
+      if (nextZ3) {
+        playtest.log('pack-bump', { encounter: nextZ3 });
+        this.startBattleEncounter(nextZ3);
+        return;
+      }
+    }
 
     // Zone 1 Tutorial Step 0: Stepping into the glowing Astral Ring
     if (this.zoneId === 1 && this.tutorialStep === 0 && layout.tutorialCircle) {
@@ -2343,7 +2425,7 @@ export class GameEngine implements IGameEngine {
       }
     }
 
-    // Zone 2 Familiar Dojo: Clockwork Bubble Launcher & Holo-Imp respawn
+    // Zone 2 Summoning Circle: Clockwork Bubble Launcher & Holo-Imp respawn
     if (this.zoneId === 2 && dt > 0 && layout.dojoStations) {
       this.dojoBubbleTimer -= dt;
       if (this.dojoBubbleTimer <= 0) {
@@ -2515,6 +2597,7 @@ export class GameEngine implements IGameEngine {
   }
 
   private updateEnemies(dt: number, layout: (typeof ZONE_LAYOUTS)[ZoneId]): void {
+    if (this.zoneId === 3) this.updateZone3Pack(dt, layout);
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
@@ -2545,8 +2628,8 @@ export class GameEngine implements IGameEngine {
       const dy = this.player.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
 
-      if (e.isDojoProp) {
-        // Stationary Dojo targets & holo-imps stay at their station pedestals
+      if (e.isDojoProp || e.packSlot !== undefined) {
+        // Stationary Dojo targets stay at their pedestals; Zone 3 pack imps move with the pack
         continue;
       }
 
@@ -2734,7 +2817,7 @@ export class GameEngine implements IGameEngine {
                       : this.tutorialStep === 6
                         ? 'Check if it is real!'
                         : this.completedEncounters.has('z1_tutorial')
-                          ? 'Off to Zone 2 Dojo!'
+                          ? 'Off to the Summoning Circle!'
                           : 'Training ground: by the dummy!';
         drawArchmage(
           ctx,
@@ -2776,7 +2859,7 @@ export class GameEngine implements IGameEngine {
       }
     }
 
-    // 2b. Zone 2 Familiar Dojo Clockwork Bubble Launcher + Golden Active-Stage Spotlight Ring
+    // 2b. Zone 2 Summoning Circle Clockwork Bubble Launcher + Golden Active-Stage Spotlight Ring
     if (this.zoneId === 2 && layout.dojoStations) {
       if (this.activeDojoStage < 3) {
         const focusPt =

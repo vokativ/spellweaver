@@ -310,11 +310,11 @@ export const ZONE_LAYOUTS: Record<ZoneId, ZoneLayout> = {
     archmagePos: { x: 410, y: 235 },
     dummyPos: { x: 820, y: 350 },
     holoDummyPos: { x: 820, y: 470 },
-    archwayNext: { x: 1135, y: 355, r: 44, targetZone: 2, label: 'Z2: Familiar Dojo' },
+    archwayNext: { x: 1135, y: 355, r: 44, targetZone: 2, label: 'Z2: Summoning Circle' },
   },
   2: {
     id: 2,
-    name: 'Zone 2: Familiar Dojo',
+    name: 'Zone 2: Summoning Circle',
     subtitle: 'Train Your Helpers',
     bounds: { left: 90, top: 105, right: 1190, bottom: 600 },
     spawn: { x: 210, y: 360 },
@@ -353,7 +353,7 @@ export const ZONE_LAYOUTS: Record<ZoneId, ZoneLayout> = {
       { x: 390, y: 495, r: 130 },
       { x: 890, y: 495, r: 130 },
     ],
-    archwayPrev: { x: 135, y: 355, r: 40, targetZone: 2, label: 'Z2: Familiar Dojo' },
+    archwayPrev: { x: 135, y: 355, r: 40, targetZone: 2, label: 'Z2: Summoning Circle' },
     archwayNext: { x: 1135, y: 355, r: 44, targetZone: 4, label: 'Z4: Highland Temple' },
   },
   4: {
@@ -761,7 +761,7 @@ export function renderWorld(
     ctx.restore();
   }
 
-  // 7. Zone 2 Familiar Dojo Labeled Sandstone Pads
+  // 7. Zone 2 Summoning Circle Labeled Sandstone Pads
   if (layout.dojoStations) {
     const trained = options.dojoTrained;
     drawDojoPad(
@@ -1312,7 +1312,7 @@ function renderZoneFloorMarkings(
     }
     ctx.restore();
   } else if (layout.id === 2 && layout.gladeHubPos && layout.dojoStations) {
-    // Zone 2: Woodland Familiar Dojo cobblestone paths linking the signpost -> 3 Pads
+    // Zone 2: Woodland Summoning Circle cobblestone paths linking the signpost -> 3 Pads
     const s = layout.gladeHubPos;
     const st = layout.dojoStations;
     const links: Array<{ to: { x: number; y: number }; accent: string }> = [

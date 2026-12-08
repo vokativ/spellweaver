@@ -1,5 +1,5 @@
 /**
- * Zone 2 Familiar Dojo: three cumulative helper lessons (Scout, Ward, Critic + team sync).
+ * Zone 2 Summoning Circle: three cumulative helper lessons (Scout, Ward, Critic + team sync).
  * Each helper is met, taught once (its instruction is saved, like custom instructions for an AI
  * agent), then fights on its own. A spell can still address a helper by name to change its job.
  * Pure, deterministic rules shared by the battle arena and the engine, so Live and Simulator Mode
@@ -98,7 +98,7 @@ export const HELPER_INFO = {
     habit: CONTEXT,
     job: "finds the right target",
     meetLine:
-      "Meet your Scout! Its job is to find the RIGHT target for you. Teach it once, and it remembers.",
+      "Welcome to the Summoning Circle! Here you train helpers who do some of the four habits for you, one battle at a time. Meet your Scout! Its job is to find the RIGHT target for you. Teach it once, and it remembers.",
     teachLine:
       "Two imps: one is solid purple, one is a see-through mirage. Tell the Scout how to find the real one. Try: find the solid purple imp.",
     example: "Find the solid purple imp, not the see-through one",

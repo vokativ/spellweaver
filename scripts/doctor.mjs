@@ -336,7 +336,7 @@ async function checkKeyWithGoogle(key, env) {
     const configured = {
       GEMINI_TIP_MODEL: env.GEMINI_TIP_MODEL || "gemini-3.5-flash-lite",
       GEMINI_COACH_MODEL: env.GEMINI_COACH_MODEL || "gemini-3.8-flash",
-      GEMINI_TTS_MODEL: env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts",
+      GEMINI_TTS_MODEL: env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts",
       GEMINI_AVATAR_MODEL: env.GEMINI_AVATAR_MODEL || "gemini-3.1-flash-image",
     };
     for (const [name, model] of Object.entries(configured)) {

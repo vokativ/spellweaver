@@ -227,7 +227,7 @@ All painted art, orchestral music and core wizard narration clips are bundled in
 | Mode | 25 Learners | 100 Learners | 500 Learners | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | **Offline Simulator Mode** | **$0** | **$0** | **$0** | Runs locally or on internal hosting. Zero external API calls. |
-| **Live Gemini API** (typical learner) | **~$3–$5** | **~$13–$18** | **~$65–$90** | Measured: ~$0.13–$0.18 per learner for a typical run (~36 spells), $0.03–$0.56 from a perfect run to 5 tries per step. See [cost breakdown](docs/cost/ESTIMATE.md). Set a budget alert in Google Cloud. |
+| **Live Gemini API** (typical learner) | **~$4–$5** | **~$15–$21** | **~$75–$107** | Measured: ~$0.15–$0.21 per learner for a typical run (~36 spells), $0.04–$0.70 from a perfect run to 5 tries per step. See [cost breakdown](docs/cost/ESTIMATE.md). Set a budget alert in Google Cloud. |
 | **Cloud Run Hosting** | **~$0–$1/mo** | **~$0–$2/mo** | **~$1–$5/mo** | Scale-to-zero (`--min-instances=0`, `512Mi`). `--max-instances` caps servers, **not** API spend. |
 
 ### Where the API money goes (per learner)
@@ -236,20 +236,20 @@ Every Gemini call logs the tokens it used (one JSON line per call, never the pro
 
 | Learner | Spells cast | Until 2026-12-31 | From 2027-01-01 |
 | :--- | :--- | :--- | :--- |
-| Perfect (every step right first time) | 20 | $0.034 | $0.057 |
-| Typical (2 tries per step) | 36 | $0.13 | $0.18 |
-| Struggling (5 tries per step) | 84 | $0.34 | $0.56 |
+| Perfect (every step right first time) | 20 | $0.043 | $0.075 |
+| Typical (2 tries per step) | 36 | $0.15 | $0.21 |
+| Struggling (5 tries per step) | 84 | $0.41 | $0.70 |
 
 | What a learner triggers | Model | Cost per call |
 | :--- | :--- | :--- |
 | Spell scoring (every cast) | `gemini-decision-1` | ~$0.0001 |
 | 4 short coaching tips written in parallel (every cast) | `gemini-3.5-flash-lite` | ~$0.0001 each |
-| Wizard voice for a generated line (AI tips, hints) | `gemini-3.8-flash-lite-tts` | ~$0.0013 (≈ 8 s of audio) |
+| Wizard voice for a generated line (AI tips, hints) | `gemini-3.8-flash-tts` (premium voice; lite is the fallback) | ~$0.0019 (≈ 8 s of audio) |
 | "Stuck" hint after 2 misses in a row | `gemini-3.8-flash` (low thinking) | ~$0.0023 |
 | After-zone review (optional) | `gemini-3.8-flash` | ~$0.0011 |
 | Wizard portrait from a photo (optional, once) | `gemini-3.1-flash-image` | ~$0.067 |
 
-**Generated voice lines are the biggest share for students who struggle;** the optional portrait is the biggest single item. Fixed wizard lines are pre-recorded MP3s and cost nothing. To spend less: turn off AI tips or the wizard voice in Settings, limit `SERVER_KEY_ROUTES` (e.g. drop `avatar`), or use Simulator Mode.
+**Generated voice lines are the biggest share for students who struggle;** the optional portrait is the biggest single item. Fixed wizard lines are pre-recorded MP3s and cost nothing. On the free and Tier 1 plans each voice model allows only 100 requests a day; after both are used up the game falls back to the browser's own voice. To spend less: turn off AI tips or the wizard voice in Settings, limit `SERVER_KEY_ROUTES` (e.g. drop `avatar`), or use Simulator Mode.
 
 Full breakdown: [`docs/cost/ESTIMATE.md`](docs/cost/ESTIMATE.md). To re-measure for your own models and prompts:
 

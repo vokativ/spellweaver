@@ -133,7 +133,7 @@ const ZONES: Array<{
   title: string;
 }> = [
   { id: 1, short: "Z1 Trial", title: "Zone 1: Apprentice Trial" },
-  { id: 2, short: "Z2 Dojo", title: "Zone 2: Familiar Dojo" },
+  { id: 2, short: "Z2 Circle", title: "Zone 2: Summoning Circle" },
   { id: 3, short: "Z3 Arena", title: "Zone 3: Moonlit Arena" },
   { id: 4, short: "Z4 Boss", title: "Zone 4: Hydra Boss Arena" },
 ];

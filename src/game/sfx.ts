@@ -556,7 +556,7 @@ export class SoundEffects {
 
     // Zone-adaptive medieval-fantasy RPG motifs:
     // Z1 Observatory: Mystical D Dorian harp arpeggios + ethereal open-fifth pad
-    // Z2 Familiar Dojo: Curious pastoral G/E lute bounce + warm wooden flute fifths
+    // Z2 Summoning Circle: Curious pastoral G/E lute bounce + warm wooden flute fifths
     // Z3 Courtyard: Rhythmic medieval tavern / battle pulse in A minor
     // Z4 Hydra Boss: Heroic E minor ostinato with driving fifths & urgent harp runs
     const patterns: Record<

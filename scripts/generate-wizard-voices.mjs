@@ -10,6 +10,10 @@
  * unchanged text reuses its file, and files no longer used are deleted).
  * Run: `node scripts/generate-wizard-voices.mjs` (`--force` re-records everything,
  * `--dry-run` lists what would be recorded without calling the API).
+ *
+ * Every clip is recorded with the premium voice model only (no lite fallback; set
+ * WIZARD_VOICE_MODEL to change it). `voices.json` records which model made each file, and
+ * any clip made by another model is re-recorded on the next run.
  */
 
 import "dotenv/config";
@@ -20,7 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { synthesizeWizardSpeech } from "../server/services/ttsService.js";
-import { ZONE1_NARRATION_LINES, ZONE2_RECALL_LINES, CHAPTER_NARRATION_LINES, BATTLE_LINES } from "../shared/narration.js";
+import { ZONE1_NARRATION_LINES, CHAPTER_NARRATION_LINES, BATTLE_LINES } from "../shared/narration.js";
 import {
   TRAINING_STAGES,
   TRAINING_MISS_LINES,
@@ -35,6 +39,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
 const OUT_DIR = path.join(ROOT_DIR, "public", "audio", "wizard");
 const MANIFEST_PATH = path.join(OUT_DIR, "manifest.json");
+const VOICES_PATH = path.join(OUT_DIR, "voices.json");
+const VOICE_MODEL = process.env.WIZARD_VOICE_MODEL?.trim() || "gemini-3.8-flash-tts";
+// Pause between API calls: the TTS quota is per minute
+const GAP_MS = Number(process.env.WIZARD_VOICE_GAP_MS) || 7000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function normalizeManifestKey(text) {
   return String(text || "")
@@ -48,10 +57,6 @@ const WIZARD_CLIPS = [
   {
     slug: "z1-press-e-spark",
     text: "Press E to seal the Fractured Spark!",
-  },
-  {
-    slug: "z1-cast-dummy",
-    text: "Cast a spell at the Dummy's glowing bullseye!",
   },
   {
     slug: "z1-nice-hit-vague",
@@ -91,18 +96,14 @@ const WIZARD_CLIPS = [
   },
   {
     slug: "z1-decoy-shattered",
-    text: "Decoy shattered! Step east into the Familiar Dojo!",
+    text: "Decoy shattered! Step east into the Summoning Circle!",
   },
   {
     slug: "z1-decoy-no-shadow",
     text: "That Decoy is see-through! Add 'check if it's real' to shatter it.",
   },
 
-  // Zone 2: Familiar Dojo (src/game/engine.ts)
-  {
-    slug: "z2-welcome",
-    text: "Welcome to the Familiar Dojo! Let us train one helper at a time, starting with Scout — or say Recommended and Explain!",
-  },
+  // Zone 2: Summoning Circle (src/game/engine.ts)
   {
     slug: "z2-rec-scout",
     text: "I set Scout to lock onto the nearest Imp's core and ignore butterflies. Giving an AI a clear target and clue stops it from getting distracted.",
@@ -168,7 +169,6 @@ const ELEMENT_WORDS = ["fire", "lightning", "water", "rock"];
 function gameLines() {
   const lines = [
     ...ZONE1_NARRATION_LINES.map((l) => l.text),
-    ...ZONE2_RECALL_LINES.map((l) => l.text),
     ...Object.values(CHAPTER_NARRATION_LINES),
     ...TRAINING_STAGES.map((s) => s.archmageLine),
     ...Object.values(TRAINING_MISS_LINES),
@@ -194,9 +194,9 @@ function gameLines() {
   }));
 }
 
-async function readManifest() {
+async function readJson(file) {
   try {
-    return JSON.parse(await fs.readFile(MANIFEST_PATH, "utf8"));
+    return JSON.parse(await fs.readFile(file, "utf8"));
   } catch {
     return {};
   }
@@ -220,14 +220,17 @@ async function fileIsNonEmpty(filePath) {
   }
 }
 
-async function generateOne(clip, apiKey, useMp3, force, previous) {
+/** Is this file already recorded with the voice model we want? */
+const madeWithVoice = (voices, publicUrl) => voices[path.basename(publicUrl)] === VOICE_MODEL;
+
+async function generateOne(clip, apiKey, useMp3, force, previous, voices) {
   const ext = useMp3 ? "mp3" : "wav";
   const outFile = path.join(OUT_DIR, `${clip.slug}.${ext}`);
   const publicUrl = `/audio/wizard/${clip.slug}.${ext}`;
 
-  // Same text already recorded under another name: reuse it
+  // Same text already recorded (possibly under another name) with the right voice: reuse it
   const prior = previous[normalizeManifestKey(clip.text)];
-  if (!force && prior) {
+  if (!force && prior && madeWithVoice(voices, prior)) {
     const priorFile = path.join(ROOT_DIR, "public", prior);
     if (await fileIsNonEmpty(priorFile)) {
       const stat = await fs.stat(priorFile);
@@ -235,19 +238,25 @@ async function generateOne(clip, apiKey, useMp3, force, previous) {
     }
   }
 
-  if (!force && (await fileIsNonEmpty(outFile))) {
+  if (!force && madeWithVoice(voices, publicUrl) && (await fileIsNonEmpty(outFile))) {
     const stat = await fs.stat(outFile);
     return { slug: clip.slug, text: clip.text, publicUrl, bytes: stat.size, status: "cached" };
   }
 
   let result = null;
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    result = await synthesizeWizardSpeech({ text: clip.text, apiKey });
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    result = await synthesizeWizardSpeech({ text: clip.text, apiKey, models: [VOICE_MODEL], timeoutMs: 30000 });
     if (result.ok && result.buffer?.length > 0) break;
+    if (String(result?.reason || "").includes("daily")) {
+      const err = new Error(`daily TTS quota for ${VOICE_MODEL} is used up`);
+      err.daily = true;
+      throw err;
+    }
     // TTS has a low per-minute quota: back off much longer when rate-limited
     const limited = String(result?.reason || "").includes("429");
-    await new Promise((r) => setTimeout(r, limited ? 15000 * attempt : 800 * attempt));
+    await sleep(limited ? 20000 * attempt : 2000 * attempt);
   }
+  await sleep(GAP_MS);
 
   if (!result || !result.ok || !result.buffer?.length) {
     throw new Error(`Failed to synthesize ${clip.slug}: ${result?.reason || "unknown"}`);
@@ -279,6 +288,7 @@ async function generateOne(clip, apiKey, useMp3, force, previous) {
   }
 
   const stat = await fs.stat(outFile);
+  voices[path.basename(publicUrl)] = VOICE_MODEL;
   return { slug: clip.slug, text: clip.text, publicUrl, bytes: stat.size, status: "generated" };
 }
 
@@ -286,10 +296,14 @@ async function main() {
   const force = process.argv.includes("--force");
   const dryRun = process.argv.includes("--dry-run");
   const ALL_CLIPS = [...WIZARD_CLIPS, ...gameLines()];
-  const previous = await readManifest();
+  const previous = await readJson(MANIFEST_PATH);
+  const voices = await readJson(VOICES_PATH);
   if (dryRun) {
-    const missing = ALL_CLIPS.filter((c) => !previous[normalizeManifestKey(c.text)]);
-    console.log(`${ALL_CLIPS.length} lines; ${missing.length} not yet recorded:`);
+    const missing = ALL_CLIPS.filter((c) => {
+      const url = previous[normalizeManifestKey(c.text)];
+      return force || !url || !madeWithVoice(voices, url);
+    });
+    console.log(`${ALL_CLIPS.length} lines; ${missing.length} to record with ${VOICE_MODEL}:`);
     for (const c of missing) console.log(`  ${c.slug}  ${c.text}`);
     return;
   }
@@ -302,21 +316,32 @@ async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
   const useMp3 = await hasFfmpeg();
   console.log(
-    `Preparing ${ALL_CLIPS.length} Archmage voice clips (${useMp3 ? "64kbps mono MP3 via ffmpeg" : "WAV"})...`
+    `Preparing ${ALL_CLIPS.length} Archmage voice clips with ${VOICE_MODEL} (${useMp3 ? "64kbps mono MP3 via ffmpeg" : "WAV"})...`
   );
 
   const results = [];
   const concurrency = 1; // one at a time: the TTS quota is per minute
   let index = 0;
+  let quotaGone = false;
 
   async function worker() {
     while (index < ALL_CLIPS.length) {
       const current = ALL_CLIPS[index++];
       let res;
       try {
-        res = await generateOne(current, apiKey, useMp3, force, previous);
+        if (quotaGone) throw Object.assign(new Error("quota used up"), { daily: true });
+        res = await generateOne(current, apiKey, useMp3, force, previous, voices);
       } catch (err) {
-        console.warn(`  [failed] ${current.slug}: ${err.message}`);
+        if (err.daily && !quotaGone) {
+          quotaGone = true;
+          console.warn(`  Stopping: the ${err.message}. Old clips are kept; run again after the quota resets.`);
+        }
+        if (!quotaGone) console.warn(`  [failed] ${current.slug}: ${err.message}`);
+        // Keep the old recording (if any) rather than losing the line
+        const old = previous[normalizeManifestKey(current.text)];
+        if (old && (await fileIsNonEmpty(path.join(ROOT_DIR, "public", old)))) {
+          results.push({ slug: current.slug, text: current.text, publicUrl: old, bytes: 0, status: "kept-old" });
+        }
         continue;
       }
       results.push(res);
@@ -338,6 +363,10 @@ async function main() {
 
   // Remove recordings no line uses any more
   const used = new Set(Object.values(manifest).map((u) => path.basename(u)));
+  const keptVoices = Object.fromEntries(Object.entries(voices).filter(([f]) => used.has(f)).sort());
+  await fs.writeFile(VOICES_PATH, `${JSON.stringify(keptVoices, null, 2)}\n`, "utf8");
+  const stale = Object.values(manifest).filter((u) => !madeWithVoice(keptVoices, u)).length;
+  if (stale) console.warn(`  ${stale} clips are still not recorded with ${VOICE_MODEL}; run again later.`);
   for (const f of await fs.readdir(OUT_DIR)) {
     if (/\.(mp3|wav)$/.test(f) && !used.has(f)) {
       await fs.unlink(path.join(OUT_DIR, f));

@@ -28,7 +28,7 @@ To eliminate cloud API calls completely without sacrificing magic or responsiven
 
 ## Pillar 1: Local Zero-Token Text-to-Speech (Gandalf / Dumbledore Wizard Voice)
 
-Currently, [`server/services/ttsService.js`](../server/services/ttsService.js) calls `gemini-3.8-flash-lite-tts` (voice `Algenib`, elderly British wizard mentor style) for dynamic coaching lines, while scripted zone lines play instantly from [`public/audio/wizard/`](../public/audio/wizard/). Replacing dynamic Gemini TTS locally requires balancing **download footprint**, **Time-to-First-Audio (TTFA)**, **British gravitas**, and **browser vs. sidecar complexity**.
+Currently, [`server/services/ttsService.js`](../server/services/ttsService.js) calls `gemini-3.8-flash-tts` (voice `Algenib`, elderly British wizard mentor style) for dynamic coaching lines, while scripted zone lines play instantly from [`public/audio/wizard/`](../public/audio/wizard/). Replacing dynamic Gemini TTS locally requires balancing **download footprint**, **Time-to-First-Audio (TTFA)**, **British gravitas**, and **browser vs. sidecar complexity**.
 
 ### 1.1 Candidate Deep-Dive
 

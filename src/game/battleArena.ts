@@ -250,7 +250,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
       'Welcome to tactical spellcraft! Click a slot or name it in your spell — take all the time you need.',
   },
   z2_dojo_scout: {
-    title: 'Familiar Dojo — Meet the Scout',
+    title: 'Summoning Circle — Meet the Scout',
     subtitle: 'Context: tell your Scout which one, then strike',
     theme: 'dojo',
     activeFamiliars: ['scout_sprite'],
@@ -264,7 +264,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
   },
 
   z2_dojo_ward: {
-    title: 'Familiar Dojo — Meet the Ward',
+    title: 'Summoning Circle — Meet the Ward',
     subtitle: 'Guardrails: tell your Ward what to protect',
     theme: 'dojo',
     activeFamiliars: ['scout_sprite', 'ward_golem'],
@@ -278,7 +278,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
   },
 
   z2_dojo_critic: {
-    title: 'Familiar Dojo — Meet the Critic',
+    title: 'Summoning Circle — Meet the Critic',
     subtitle: 'Verification and team sync: one job each, shared rules',
     theme: 'dojo',
     activeFamiliars: ['scout_sprite', 'ward_golem', 'critic_wisp'],
@@ -321,7 +321,7 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
       'Hit the real imp and keep away from the lantern',
       'Check which imp is real, then hit it',
     ],
-    showDontTellHint: 'Your helpers do the jobs you taught them in the Dojo. Just say what to do.',
+    showDontTellHint: 'Your helpers do the jobs you taught them in the Summoning Circle. Just say what to do.',
     heroWhisperCue: 'Your team is with you!',
     victoryTakeaway: 'At work or school: once AI helpers have clear jobs, you only need to say what you want.',
     introSpeaker: 'Archmage',
@@ -2235,7 +2235,7 @@ export class BattleArena {
   // ==========================================================================
 
   // ==========================================================================
-  // Zone 2 Familiar Dojo lessons: helpers directed inside the spell
+  // Zone 2 Summoning Circle lessons: helpers directed inside the spell
   // ==========================================================================
 
   private lessonRealSlot(): BattleSlotId | undefined {

@@ -45,7 +45,7 @@ Spellweaver runs 100% free offline in Simulator Mode ($0 API spend). If you want
 ⏱️ CHAPTERS
 0:00 Why Tool-Specific AI Workshops Fail
 0:45 Stage 1: Observatory Meadow (Vague vs. Clear Prompts & Shadows)
-2:00 Stage 2: Familiar Dojo (Delegating Roles to AI Agents)
+2:00 Stage 2: Summoning Circle (Delegating Roles to AI Agents)
 3:15 Stage 3: Ancient Ruins (Guardrails, Crystal Lantern & Test Swarm)
 4:45 Stage 4: Hallucination Hydra Boss (All 4 Habits + Resonance Finisher)
 5:45 Who This Is For & How to Run It for $0
@@ -61,7 +61,7 @@ Spellweaver runs 100% free offline in Simulator Mode ($0 API spend). If you want
 - **Local Game:** Run `npm install`, then `npm run dev` in the repo and open `http://localhost:5173` (voice casting needs `localhost` or HTTPS).
 - **Browser Window:** Open `http://localhost:5173` at **1920×1080** (or 1280×720) in Chrome or Edge. Hide your bookmarks bar.
 - **Audio Hygiene:** Click the music/mute toggles in the top HUD bar if you are recording a separate mic track, or leave game SFX low (~20%) so the ascending Habit Gem chimes still cut through cleanly.
-- **Emergency Shortcut:** If a fight takes too long or you want to jump straight to the next chapter, use the **Zone Jump tabs** in the top bar (`Z1 Trial`, `Z2 Dojo`, `Z3 Arena`, `Z4 Boss`).
+- **Emergency Shortcut:** If a fight takes too long or you want to jump straight to the next chapter, use the **Zone Jump tabs** in the top bar (`Z1 Trial`, `Z2 Circle`, `Z3 Arena`, `Z4 Boss`).
 - **Voice vs. Typing:** Speaking spells via `[SPACE]` looks great on camera, **but** if your mic mishears a word, just type or click one of the 3 **Quick Spell Cards** in Row 1 of the bottom dock. Never waste 20 seconds re-recording a voice typo.
 - **Privacy Check (for Bonus Chapter):** If you record `aistudio.google.com/apikey` live, **blur or delete the generated API key** before publishing! Never leave an active key visible on screen.
 
@@ -125,23 +125,23 @@ Boom. **Goal**: Fire bolt. **Context**: middle dummy. **Verification**: verify s
 
 ---
 
-### `2:00` — Stage 2: Familiar Dojo (2:00–3:15)
+### `2:00` — Stage 2: Summoning Circle (2:00–3:15)
 
 - **Encounters:**
-  1. `Familiar Dojo — Scout Sprite` (`Armored Dummy` in `top` slot, Spark weakness; `Holo Decoy` in `bottom` slot)
-  2. `Familiar Dojo — Ward Golem` (`Bubble Launcher` in `front` slot, telegraphs `🫧 14`)
-  3. `Familiar Dojo — Critic Wisp` (`Glitch Imp` in `top` slot, telegraphs `⚔ 12`; `Mirage Imp` in `bottom` slot)
+  1. `Summoning Circle — Scout Sprite` (`Armored Dummy` in `top` slot, Spark weakness; `Holo Decoy` in `bottom` slot)
+  2. `Summoning Circle — Ward Golem` (`Bubble Launcher` in `front` slot, telegraphs `🫧 14`)
+  3. `Summoning Circle — Critic Wisp` (`Glitch Imp` in `top` slot, telegraphs `⚔ 12`; `Mirage Imp` in `bottom` slot)
 - **Starter Cards to show:**
   - Scout: `Spark bolt top dummy core`
   - Ward: `Safe protection ring that moves with me`
   - Critic: `Verify shadow on bottom, strike top imp`
 
-> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-03-z2-dojo.png` — Show the Familiar Dojo with the active Familiar orbiting beside the hero and its role tag (`Scout • Spot`, `Ward • Shield`, `Critic • Check`).
+> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-03-z2-dojo.png` — Show the Summoning Circle with the active Familiar orbiting beside the hero and its role tag (`Scout • Spot`, `Ward • Shield`, `Critic • Check`).
 
 **[SPEAK]:**
 Once people learn basic prompting, they hit the next wall: they dump a massive, 10-step job into one single AI prompt and wonder why the output gets messy.
 
-Stage 2—the **Familiar Dojo**—fixes that. It introduces **multi-agent teamwork** in plain English. Instead of doing everything yourself, you train three specialized helpers, one drill at a time:
+Stage 2—the **Summoning Circle**—fixes that. It introduces **multi-agent teamwork** in plain English. Instead of doing everything yourself, you train three specialized helpers, one drill at a time:
 
 - First, **Scout Sprite** — *Context*. Give Scout clear context, and Scout locks onto the real **Armored Dummy** at the top instead of chasing decoys.
 
@@ -282,7 +282,7 @@ Links to the setup guide, the HR and teacher guides, the GitHub repo, and Google
 | :--- | :--- | :--- |
 | `0:00` | `./screenshots/youtube/yt-01-onboarding.png` | Title / onboarding entry screen & welcoming meadow tone |
 | `0:45` | `./screenshots/youtube/yt-02-z1-meadow.png` | Stage 1 Observatory Meadow (`Straw Dummy` shadow vs. floating `Mirage Dummy` + 4 live Habit Gems) |
-| `2:00` | `./screenshots/youtube/yt-03-z2-dojo.png` | Stage 2 Familiar Dojo (`Scout`, `Ward`, `Critic` role delegation drills) |
+| `2:00` | `./screenshots/youtube/yt-03-z2-dojo.png` | Stage 2 Summoning Circle (`Scout`, `Ward`, `Critic` role delegation drills) |
 | `3:15` | `./screenshots/youtube/yt-04-z3-ring.png` | Stage 3A Protective Ring Trial (`Volley Imp A/B` + `"moves with me"` guardrail) |
 | `3:45` | `./screenshots/youtube/yt-05-z3-swarm-lab.png` | Stage 3B Swarm Lab (`Crystal Lantern` ally in center lane + glowing emerald `Test Swarm` button) |
 | `4:45` | `./screenshots/youtube/yt-06-z4-hydra.png` | Stage 4 Hallucination Hydra Boss (3 heads, shadowed real head, golden Resonance finisher) |

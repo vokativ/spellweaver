@@ -298,6 +298,8 @@ export interface EnemyEntity {
   calloutTimer: number;
   fromMiscast?: boolean;
   isDojoProp?: boolean;
+  /** Zone 3 roaming pack member: its angle around the pack's centre (radians) */
+  packSlot?: number;
 }
 
 export interface HazardProjectile {

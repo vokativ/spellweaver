@@ -113,7 +113,7 @@ const DOJO_STAGE_META: Record<
     activeHelper: "critic_wisp",
   },
   3: {
-    title: "Dojo complete: team in sync!",
+    title: "Summoning Circle complete: team in sync!",
     fallbackPrompt: "Head east to the Garden Ruins.",
     activeHelper: null,
   },
@@ -575,7 +575,7 @@ export default function App() {
 
   const zoneId: ZoneId = hud?.zoneId ?? 1;
 
-  // Open Chapter 2 Chronicle automatically the first time the player enters Zone 2 (Familiar Dojo)
+  // Open Chapter 2 Chronicle automatically the first time the player enters Zone 2 (Summoning Circle)
   useEffect(() => {
     if (zoneId === 2 && !dojoIntroSeen) {
       setDojoIntroSeen(true);
@@ -757,9 +757,9 @@ export default function App() {
         </aside>
       )}
 
-      {/* Focused Z2 Dojo Objective Card (top: 62px; left: 14px) */}
+      {/* Focused Z2 Circle Objective Card (top: 62px; left: 14px) */}
       {showDojoCard && (
-        <aside className="gg-panel gg-objective-card is-dojo" aria-label="Dojo Training">
+        <aside className="gg-panel gg-objective-card is-dojo" aria-label="Summoning Circle training">
           <div className="gg-objective-head">
             <Sparkles size={14} aria-hidden="true" />
             <span>{dojoStageInfo.title}</span>

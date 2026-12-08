@@ -17,8 +17,10 @@ export const getModels = () => ({
   coachFallback: pick("GEMINI_COACH_FALLBACK_MODEL", "gemini-3.5-flash-lite"),
   // "Stuck" hints after repeated misses: same strong model as the zone coach (low thinking)
   stuck: pick("GEMINI_STUCK_MODEL", "gemini-3.8-flash"),
-  tts: pick("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts"),
-  ttsFallback: pick("GEMINI_TTS_FALLBACK_MODEL", "gemini-3.8-flash-tts"),
+  // Premium voice by default: flash-lite-tts sounds robotic for the Archmage (play-test 2026-12-08).
+  // Lite is only the fallback when the premium model is rate-limited.
+  tts: pick("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"),
+  ttsFallback: pick("GEMINI_TTS_FALLBACK_MODEL", "gemini-3.8-flash-lite-tts"),
   // gemini-3.1-flash-image: best likeness/speed trade-off (~7.7s vs ~14s for
   // nano-banana-2.1 / 3-pro-image with similar likeness)
   avatar: pick("GEMINI_AVATAR_MODEL", "gemini-3.1-flash-image"),

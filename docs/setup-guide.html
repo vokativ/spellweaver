@@ -591,7 +591,7 @@ PROJECT_ID=your-project ./infra/teardown.sh</pre>
           <h3>Zero-Key Offline Simulator Mode</h3>
           <p>
             No API key? Just run <code>npm install &amp;&amp; npm run dev</code> without setting <code>GEMINI_API_KEY</code>, then open <code>http://localhost:5173</code>.
-            Every zone, Protection Ring guardrail lesson, Familiar Dojo stage, and Hydra boss phase works out of the box locally, with no external calls.
+            Every zone, Protection Ring guardrail lesson, Summoning Circle stage, and Hydra boss phase works out of the box locally, with no external calls.
           </p>
         </div>
         <div style="display: grid; gap: 14px;">
@@ -636,7 +636,7 @@ PROJECT_ID=your-project ./infra/teardown.sh</pre>
             <td>Toggle <strong>AI Coaching Tips (Gemini)</strong> off in Settings &#9881;&#65039;.</td>
           </tr>
           <tr>
-            <td><code>gemini-3.8-flash-lite-tts</code></td>
+            <td><code>gemini-3.8-flash-tts</code> (fallback <code>gemini-3.8-flash-lite-tts</code>)</td>
             <td><code>GEMINI_TTS_MODEL</code></td>
             <td><code>/api/tts</code></td>
             <td>Expressive wise-wizard Archmage narration (<code>Algenib</code>, <code>en-GB</code>) for dynamic tips &amp; summaries.</td>
@@ -684,9 +684,9 @@ PROJECT_ID=your-project ./infra/teardown.sh</pre>
       <h2>What Live Mode costs <span class="pill">Measured</span></h2>
       <p>Gemini API cost for one student's full play-through (Zones 1&ndash;4), Standard paid tier, prices checked 2026-12-07 (some double on 2027-01-01):</p>
       <ul>
-        <li><strong>Perfect run</strong> (every step right first time, ~20 spells): about <strong>$0.03&ndash;$0.06</strong></li>
-        <li><strong>Typical run</strong> (2 tries per step, ~36 spells, with the optional portrait): about <strong>$0.13&ndash;$0.18</strong>, or roughly <strong>$4&ndash;$5 for a class of 30</strong></li>
-        <li><strong>Struggling run</strong> (5 tries per step, ~84 spells): about <strong>$0.34&ndash;$0.56</strong></li>
+        <li><strong>Perfect run</strong> (every step right first time, ~20 spells): about <strong>$0.04&ndash;$0.08</strong></li>
+        <li><strong>Typical run</strong> (2 tries per step, ~36 spells, with the optional portrait): about <strong>$0.15&ndash;$0.21</strong>, or roughly <strong>$4.50&ndash;$6.50 for a class of 30</strong></li>
+        <li><strong>Struggling run</strong> (5 tries per step, ~84 spells): about <strong>$0.41&ndash;$0.70</strong></li>
       </ul>
       <p>
         Generated wizard voice lines and &ldquo;stuck&rdquo; hints grow with mistakes; scoring itself is about a hundredth of a cent per spell.

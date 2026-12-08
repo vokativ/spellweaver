@@ -228,12 +228,12 @@ export function StoryOnboardingModal({
                 <ScrollText size={13} aria-hidden="true" />
                 {isChapter1
                   ? "CHRONICLE I · SPELLWEAVER"
-                  : "CHRONICLE II · FAMILIAR DOJO"}
+                  : "CHRONICLE II · SUMMONING CIRCLE"}
               </span>
               <h2 id="gg-story-title" className="gg-chronicle-title">
                 {isChapter1
                   ? "The Summons of the Astral Observatory"
-                  : "The Council of Helpers — Familiar Dojo"}
+                  : "The Council of Helpers — Summoning Circle"}
               </h2>
             </div>
 
@@ -513,7 +513,7 @@ export function StoryOnboardingModal({
                   W
                 </span>
                 ell done, Apprentice. A true <strong>Spellweaver</strong> does
-                not cast alone. Here in the <strong>Familiar Dojo</strong> await
+                not cast alone. Here in the <strong>Summoning Circle</strong> await
                 three helpers, and you will meet them one at a time. Teach each
                 one its job <strong>once</strong>, and it remembers, then teach
                 them to work as a <strong>team</strong>.

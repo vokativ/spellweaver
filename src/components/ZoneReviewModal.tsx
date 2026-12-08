@@ -146,7 +146,7 @@ const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
     fallbackTip:
       "In the Ruins, add explicit safety rules so your spells never splash fragile allies.",
     fallbackSpoken:
-      "Dojo complete! Split big AI tasks into clear roles: spot, shield, and verify.",
+      "Summoning Circle complete! Split big AI tasks into clear roles: spot, shield, and verify.",
   },
   3: {
     stageLabel: "Stage 3 · Safety Guardrails & Scope",
