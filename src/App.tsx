@@ -3,11 +3,6 @@ import {
   Compass,
   Shield,
   CheckCircle2,
-  Sparkles,
-  BookOpen,
-  Zap,
-  Check,
-  Sliders,
 } from "lucide-react";
 import { DEFAULT_ENCOUNTER, PRESET_FAMILIAR_CONFIGS } from "../shared/constants.js";
 import type {
@@ -88,34 +83,6 @@ const FAMILIAR_META_UI: Record<
     color: "#34D399",
     short: "Critic",
     icon: <CheckCircle2 size={14} color="#34D399" aria-hidden="true" />,
-  },
-};
-
-const DOJO_HELPERS: FamiliarId[] = ["scout_sprite", "ward_golem", "critic_wisp"];
-
-const DOJO_STAGE_META: Record<
-  0 | 1 | 2 | 3,
-  { title: string; fallbackPrompt: string; activeHelper: FamiliarId | null }
-> = {
-  0: {
-    title: "Lesson 1/3: Meet the Scout",
-    fallbackPrompt: "Walk to a training post and press E.",
-    activeHelper: "scout_sprite",
-  },
-  1: {
-    title: "Lesson 2/3: Meet the Ward",
-    fallbackPrompt: "Walk to a training post and press E.",
-    activeHelper: "ward_golem",
-  },
-  2: {
-    title: "Lesson 3/3: Meet the Critic",
-    fallbackPrompt: "Walk to a training post and press E.",
-    activeHelper: "critic_wisp",
-  },
-  3: {
-    title: "Summoning Circle complete: team in sync!",
-    fallbackPrompt: "Head east to the Garden Ruins.",
-    activeHelper: null,
   },
 };
 
@@ -605,38 +572,6 @@ export default function App() {
           tone: "neutral" as CaptionTone,
         };
 
-  const dojoTrained = hud?.dojo?.trained ?? hud?.dojoTrained;
-  const rawDojo = hud?.dojo as
-    | { activeStage?: 0 | 1 | 2 | 3; stagePrompt?: string; active?: boolean }
-    | undefined;
-  const dojoActiveStage: 0 | 1 | 2 | 3 =
-    rawDojo?.activeStage !== undefined
-      ? rawDojo.activeStage
-      : !dojoTrained?.scout_sprite
-        ? 0
-        : !dojoTrained?.ward_golem
-          ? 1
-          : !dojoTrained?.critic_wisp
-            ? 2
-            : 3;
-  const dojoStageInfo = DOJO_STAGE_META[dojoActiveStage];
-  const dojoStageInstruction =
-    rawDojo?.stagePrompt || dojoStageInfo.fallbackPrompt;
-
-  const showDojoCard =
-    !battleActive &&
-    !anyModalOpen &&
-    !hud?.tutorial?.active &&
-    (Boolean(hud?.dojo?.active) || zoneId === 2);
-
-  const handleApplyDojoRecommended = useCallback(() => {
-    (
-      engineRef.current as unknown as {
-        applyDojoRecommended?: (familiarId?: FamiliarId) => void;
-      } | null
-    )?.applyDojoRecommended?.();
-  }, []);
-
   return (
     <div className="gg-app">
       {/* Full-bleed 60fps HTML5 2D Canvas */}
@@ -722,79 +657,6 @@ export default function App() {
         }}
         onOpenSettings={() => setSettingsOpen(true)}
       />
-
-      {/* Compact Z1 Training Objective Card (exploration only, top: 62px; left: 14px) */}
-      {!battleActive && hud?.tutorial?.active && !anyModalOpen && (
-        <aside className="gg-panel gg-objective-card" aria-label="Trial Objective">
-          <div className="gg-objective-head">
-            <BookOpen size={14} aria-hidden="true" />
-            <span>{hud.tutorial.title}</span>
-          </div>
-          <p className="gg-objective-text">{hud.tutorial.instruction}</p>
-          <div className="gg-objective-actions">
-            {zoneId === 1 && hud.tutorial.step === 1 && (
-              <button
-                type="button"
-                className="gg-quick-chip chip-goal"
-                onClick={() => engineRef.current?.triggerHookSparkStrike()}
-              >
-                <Zap size={13} aria-hidden="true" />
-                <span>Strike Spark</span>
-              </button>
-            )}
-            {hud.tutorial.suggestedPrompt && (
-              <button
-                type="button"
-                className="gg-quick-chip chip-context"
-                onClick={() => {
-                  voice.setTranscript(hud.tutorial.suggestedPrompt || "");
-                  voice.focusTextInput();
-                }}
-              >
-                <Sparkles size={12} aria-hidden="true" />
-                <span>&ldquo;{hud.tutorial.suggestedPrompt}&rdquo;</span>
-              </button>
-            )}
-          </div>
-        </aside>
-      )}
-
-      {/* Focused Z2 Circle Objective Card (top: 62px; left: 14px) */}
-      {showDojoCard && (
-        <aside className="gg-panel gg-objective-card is-dojo" aria-label="Summoning Circle training">
-          <div className="gg-objective-head">
-            <Sparkles size={14} aria-hidden="true" />
-            <span>{dojoStageInfo.title}</span>
-          </div>
-          <p className="gg-objective-text">{dojoStageInstruction}</p>
-          <div className="gg-dojo-checks">
-            {DOJO_HELPERS.map((fid) => {
-              const meta = FAMILIAR_META_UI[fid];
-              const trained = Boolean(dojoTrained?.[fid]);
-              const isFocused = dojoStageInfo.activeHelper === fid;
-              return (
-                <span
-                  key={fid}
-                  className={`gg-dojo-check ${trained ? "is-done" : ""} ${
-                    isFocused ? "is-focused" : ""
-                  }`}
-                  style={{
-                    borderColor: trained
-                      ? "#34D399"
-                      : isFocused
-                        ? "#FBBF24"
-                        : `${meta.color}66`,
-                  }}
-                >
-                  <span style={{ color: meta.color }}>{meta.shape}</span>
-                  <span>{meta.short}</span>
-                  {trained && <Check size={12} color="#34D399" aria-hidden="true" />}
-                </span>
-              );
-            })}
-          </div>
-        </aside>
-      )}
 
       {/* Interact prompts are drawn on the canvas above the player's wizard; this keeps them
           available to screen readers and keyboard users (E key / Enter on the focused button). */}

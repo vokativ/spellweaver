@@ -61,7 +61,6 @@ export interface FamiliarUpdateContext {
   sfx: SoundEffects;
   onCoachCaption: (speaker: 'Scout' | 'Ward' | 'Critic' | 'Archmage', text: string, tone: 'info' | 'swarm' | 'miscast') => void;
   onMiragePopped: (enemy: EnemyEntity) => void;
-  isDojo?: boolean;
 }
 
 export class FamiliarSystem {
@@ -299,7 +298,6 @@ export class FamiliarSystem {
 
     const activeIds = this.getActiveFamiliarIds();
     const tooManyCooks =
-      !ctx.isDojo &&
       activeIds.length >= 2 &&
       !this.config.swarm.preventDuplicateTargets &&
       !this.config.swarm.sharedBlackboard;
@@ -423,14 +421,11 @@ export class FamiliarSystem {
     }
 
     // Misbehavior trigger when familiar config has a missing habit
-    const effectiveMisbehavior: FamiliarMisbehavior =
-      ctx.isDojo && rt.misbehavior === 'too_many_cooks' ? 'none' : rt.misbehavior;
+    const effectiveMisbehavior: FamiliarMisbehavior = rt.misbehavior;
 
     if (
       effectiveMisbehavior !== 'none' &&
-      (aliveEnemies.length > 0 ||
-        ctx.isDojo ||
-        effectiveMisbehavior === 'butterfly_distraction')
+      (aliveEnemies.length > 0 || effectiveMisbehavior === 'butterfly_distraction')
     ) {
       rt.state = 'MISBEHAVING';
       rt.stateTimer = 2.4;
@@ -451,9 +446,7 @@ export class FamiliarSystem {
         rt.shieldAngle = Math.PI;
         rt.callout = 'Wait—from behind?!';
         rt.calloutTimer = 2.2;
-        if (!ctx.isDojo) {
-          ctx.spendMana(4);
-        }
+        ctx.spendMana(4);
       } else if (effectiveMisbehavior === 'gullible_stamp') {
         const mirage = aliveEnemies.find((e) => e.isMirage);
         if (mirage) {
@@ -473,8 +466,7 @@ export class FamiliarSystem {
       return;
     }
 
-    const dojoBubbles = ctx.isDojo ? ctx.hazards.filter((h) => h.kind === 'dojo_bubble' && !h.bounced) : [];
-    if (aliveEnemies.length === 0 && !(ctx.isDojo && rt.id === 'ward_golem' && dojoBubbles.length > 0)) {
+    if (aliveEnemies.length === 0) {
       return;
     }
 
@@ -482,15 +474,14 @@ export class FamiliarSystem {
     const cdMult = rt.evalScore.clearGoal >= 0.75 ? 0.85 : 1.0;
 
     if (rt.id === 'scout_sprite') {
-      // Scout marks nearest real enemy (or Dojo target dummy in Zone 2)
+      // Scout marks the nearest real enemy
       const candidates = aliveEnemies.filter((e) => !e.isMirage || !this.blackboard.poppedMirageIds.has(e.id));
       const realFirst =
-        (ctx.isDojo ? candidates.find((e) => e.isDojoProp && !e.isMirage) : undefined) ??
         candidates.find((e) => !e.isMirage) ??
         candidates[0];
       if (!realFirst) return;
 
-      const manaCost = ctx.isDojo ? 0 : Math.min(cfg.constraints.maxManaPerAction, meta.baseManaCost);
+      const manaCost = Math.min(cfg.constraints.maxManaPerAction, meta.baseManaCost);
       if (manaCost > 0 && !ctx.spendMana(manaCost)) return;
 
       realFirst.weakSpotMarked = true;
@@ -508,13 +499,11 @@ export class FamiliarSystem {
       ctx.effects.spawnBeam(rt.x, rt.y, realFirst.x, realFirst.y, PALETTE.runeContext, 'tether', 0.55, 3);
       ctx.effects.spawnRipple(realFirst.x, realFirst.y, 34, PALETTE.runeContext, 0.35, 2);
     } else if (rt.id === 'critic_wisp') {
-      // Critic fires Fact-Check Pulse: pops Mirage Decoys (including Dojo holo-decoys) and verifies real enemies!
-      const unverified = ctx.isDojo
-        ? aliveEnemies.filter((e) => e.isMirage && !e.verified)
-        : aliveEnemies.filter((e) => !e.verified);
+      // Critic fires Fact-Check Pulse: pops Mirage Decoys and verifies real enemies!
+      const unverified = aliveEnemies.filter((e) => !e.verified);
       if (unverified.length === 0) return;
 
-      const manaCost = ctx.isDojo ? 0 : Math.min(cfg.constraints.maxManaPerAction, meta.baseManaCost);
+      const manaCost = Math.min(cfg.constraints.maxManaPerAction, meta.baseManaCost);
       if (manaCost > 0 && !ctx.spendMana(manaCost)) return;
 
       rt.state = 'ACTING';
@@ -539,8 +528,8 @@ export class FamiliarSystem {
         }
       }
     } else if (rt.id === 'ward_golem') {
-      // Ward proactively positions between player and closest threat or Dojo test bubble
-      const threat = ctx.isDojo && dojoBubbles.length > 0 ? dojoBubbles[0] : aliveEnemies[0];
+      // Ward proactively positions between player and closest threat
+      const threat = aliveEnemies[0];
       if (!threat) return;
       const angle = Math.atan2(threat.y - ctx.playerY, threat.x - ctx.playerX);
       rt.shieldAngle = angle;
@@ -556,8 +545,7 @@ export class FamiliarSystem {
     const ward = this.runtimes.ward_golem;
     const cfg = this.getConfigFor('ward_golem');
     if (!ward.unlocked || !cfg?.enabled) return;
-    const effectiveMisbehavior: FamiliarMisbehavior =
-      ctx.isDojo && ward.misbehavior === 'too_many_cooks' ? 'none' : ward.misbehavior;
+    const effectiveMisbehavior: FamiliarMisbehavior = ward.misbehavior;
     if (ward.state === 'MISBEHAVING' || effectiveMisbehavior === 'wrong_way_shield') return;
 
     for (let i = ctx.hazards.length - 1; i >= 0; i--) {
@@ -565,9 +553,8 @@ export class FamiliarSystem {
       if (h.bounced) continue;
       const distToPlayer = Math.hypot(h.x - ctx.playerX, h.y - ctx.playerY);
       const distToWard = Math.hypot(h.x - ward.x, h.y - ward.y);
-      const isDojoBubble = ctx.isDojo && h.kind === 'dojo_bubble';
-      const wardReach = isDojoBubble ? 64 : 44;
-      const playerReach = isDojoBubble ? 125 : 82;
+      const wardReach = 44;
+      const playerReach = 82;
 
       if (distToWard < wardReach || distToPlayer < playerReach) {
         const angle = Math.atan2(h.y - ctx.playerY, h.x - ctx.playerX);

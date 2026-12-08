@@ -1,3 +1,4 @@
+import { voiceDecision } from '../../shared/gameRules.js';
 import { playtest } from './playtest.ts';
 // Adaptive Fantasy RPG Soundtrack (Lyria-3.5 BGM + Web Audio Synth Fallback),
 // Procedural Web Audio API SFX & Spoken Archmage Coach.
@@ -951,20 +952,29 @@ export class SoundEffects {
     if (!clean) return;
 
     // Never cut off an instruction or hint mid-sentence: the newer line waits (newest wins)
-    if (this.currentProtected && this.isVoiceBusy() && clean !== this.playtestVoiceText) {
-      if (priority || protect) {
-        this.queuedLine = { text: clean, protect };
-        playtest.log('voice', { text: clean, source: 'queued (waits for the current line)' });
-      }
+    const now = Date.now();
+    const decision = voiceDecision({
+      text: clean,
+      priority,
+      protect,
+      now,
+      busy: this.isVoiceBusy(),
+      currentProtected: this.currentProtected,
+      currentText: this.playtestVoiceText,
+      lastText: this.lastSpokenText,
+      lastAt: this.lastSpokenAt,
+    });
+    if (decision === 'queue') {
+      this.queuedLine = { text: clean, protect };
+      playtest.log('voice', { text: clean, source: 'queued (waits for the current line)' });
       return;
     }
-
-    const now = Date.now();
-    if (!priority && now - this.lastSpokenAt < 7000) {
+    if (decision === 'skip-busy') return;
+    if (decision === 'skip-recent') {
       playtest.log('voice', { text: clean, source: 'skipped (another line < 7 s ago)' });
       return;
     }
-    if (!priority && clean === this.lastSpokenText && now - this.lastSpokenAt < 12000) {
+    if (decision === 'skip-repeat') {
       playtest.log('voice', { text: clean, source: 'skipped (same line < 12 s ago)' });
       return;
     }

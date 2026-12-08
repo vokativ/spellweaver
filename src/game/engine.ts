@@ -15,9 +15,14 @@ import { ZONE1_NARRATION_LINES } from '../../shared/narration.js';
 import { fetchStuckCoaching } from './stuckCoach';
 import { playtest } from './playtest.ts';
 import {
-  detectDojoFamiliarCoaching,
-  isRecommendedExplainRequest,
-} from '../../shared/promptEvaluator.js';
+  lessonCastOutcome,
+  nextHelperLesson,
+  nextRuinsTrial,
+  packStart,
+  packTouchesPlayer,
+  ruinsPackMembers,
+  stepPack,
+} from '../../shared/gameRules.js';
 import type {
   CastResponse,
   EncounterContext,
@@ -38,9 +43,7 @@ import { SoundEffects } from './sfx.ts';
 import { ScreenTransition } from './transitions.ts';
 import {
   drawArchmage,
-  drawDojoLauncher,
   drawFamiliar,
-  drawFracturedSpark,
   drawHydra,
   drawImp,
   drawProtectionRing,
@@ -64,7 +67,6 @@ import type {
   InteractPrompt,
   PlayerElement,
   ProtectionRing,
-  TutorialHint,
   VictorySummary,
   ZoneId,
 } from './types.ts';
@@ -103,7 +105,6 @@ const CONFIRM_RE = /^(yes|yeah|yep|yup|ok|okay|sure|ready|go|let'?s go|let'?s do
 
 type NarrationLine = { habit: HabitKey | null; text: string };
 /** The loop the Zone 3 imp pack patrols (an ellipse through the east half of the ruins). */
-const ZONE3_PATROL = { cx: 780, cy: 360, rx: 220, ry: 140 };
 const ZONE1_NARRATION = ZONE1_NARRATION_LINES as NarrationLine[];
 
 export class GameEngine implements IGameEngine {
@@ -146,7 +147,6 @@ export class GameEngine implements IGameEngine {
 
   // Zone & wave progression
   private zoneId: ZoneId = 1;
-  private tutorialStep = 7; // Legacy steps (bypassed by the Training Ground): 0: Hook Ring, 1: Strike Spark, 2: Goal+Context, 3: Vague Miscast, 4: Guardrail Imp, 5: Protection Ring, 6: Shadow Check, 7: Done
   private storyIntroSeen = false;
   // Zone 1 four-habit narration (voice + text together), then "walk to the training ground"
   private narrationIndex = -1;
@@ -159,19 +159,13 @@ export class GameEngine implements IGameEngine {
   private narrationLines: NarrationLine[] = ZONE1_NARRATION;
   // Clickable fight-confirm bubble above the wizard (world coords)
   private promptBubbleRect: { x: number; y: number; w: number; h: number } | null = null;
-  private sparkShattered = true;
-  private holoTwinAlive = false;
   private zone1ArchUnlocked = false;
   private dojoTrained: Record<FamiliarId, boolean> = {
     scout_sprite: false,
     ward_golem: false,
     critic_wisp: false,
   };
-  private activeDojoStage: 0 | 1 | 2 | 3 = 0;
-  private dojoBubbleTimer = 1.6;
-  private dojoHoloRespawnTimer = 0;
   private zone2ArchUnlocked = false;
-  private zone3Wave = 0; // 0 = not started, 1 = Wave 1, 2 = Wave 2, 3 = Cleared
   // Zone 3 imps roam the ruins as one pack; bumping into it starts the next trial
   // The last battle cast as counted in the stats, until its lesson verdict (if any) arrives
   private statsCast: { outcome: 'critical' | 'solid' | 'miscast'; historyIndex: number } | null = null;
@@ -508,9 +502,6 @@ export class GameEngine implements IGameEngine {
         this.encounterTriggerCooldown = 2.5;
         this.enemies = [];
         this.hazards = [];
-        if (this.zoneId === 2) {
-          this.spawnDojoProps();
-        }
         this.emitHudSnapshot();
         onArrived?.();
       },
@@ -528,9 +519,6 @@ export class GameEngine implements IGameEngine {
 
     if (kind === 'z1_tutorial') {
       this.zone1ArchUnlocked = true;
-      this.tutorialStep = 7;
-      this.sparkShattered = true;
-      this.holoTwinAlive = false;
       this.xp += 60;
       this.tamedImps += 1;
       this.exitBattleToExploration(() => {
@@ -563,14 +551,14 @@ export class GameEngine implements IGameEngine {
         kind === 'z2_dojo_scout' ? 'z2_dojo_ward' : kind === 'z2_dojo_ward' ? 'z2_dojo_critic' : null;
       if (nextLesson && !this.completedEncounters.has(nextLesson)) {
         this.chainBattleEncounter(nextLesson, () => {
-          this.trainDojoFamiliar(famId, true);
+          this.trainDojoFamiliar(famId);
           this.syncDojoFollowers();
         });
         return;
       }
       // The whole team is taught: on to the Garden Ruins
       this.exitBattleToExploration(() => {
-        this.trainDojoFamiliar(famId, true);
+        this.trainDojoFamiliar(famId);
         this.syncDojoFollowers();
         this.jumpToZone(3);
         this.emitHudSnapshot();
@@ -579,7 +567,6 @@ export class GameEngine implements IGameEngine {
     }
 
     if (kind === 'z3_ring_trial') {
-      this.zone3Wave = Math.max(this.zone3Wave, 2);
       this.xp += 45;
       this.tamedImps += 2;
       this.exitBattleToExploration(() => {
@@ -602,7 +589,6 @@ export class GameEngine implements IGameEngine {
     }
 
     if (kind === 'z3_swarm_trial') {
-      this.zone3Wave = 3;
       this.zone3ArchUnlocked = true;
       this.xp += 60;
       this.tamedImps += 3;
@@ -647,8 +633,7 @@ export class GameEngine implements IGameEngine {
     const cast = this.statsCast;
     if (!cast) return;
     this.statsCast = null;
-    const should: 'critical' | 'solid' | 'miscast' =
-      verdict === 'pass' ? (cast.outcome === 'critical' ? 'critical' : 'solid') : 'miscast';
+    const should = lessonCastOutcome(cast.outcome, verdict);
     if (should === cast.outcome) return;
     const bump = (o: 'critical' | 'solid' | 'miscast', by: number) => {
       if (o === 'critical') this.criticalCasts += by;
@@ -753,7 +738,6 @@ export class GameEngine implements IGameEngine {
 
   completeStoryIntro(): void {
     this.storyIntroSeen = true;
-    this.sparkShattered = true;
     if (this.zoneId === 1 && !this.zone1NarrationDone && !this.completedEncounters.has('z1_tutorial')) {
       this.startZone1Narration();
     }
@@ -816,40 +800,6 @@ export class GameEngine implements IGameEngine {
     this.battleArena.setDraftPrompt(text);
   }
 
-  triggerHookSparkStrike(): void {
-    if (this.zoneId !== 1 || this.sparkShattered || this.tutorialStep > 1) return;
-    const layout = ZONE_LAYOUTS[1];
-    const spark = layout.sparkPos ?? { x: 640, y: 355 };
-    this.sparkShattered = true;
-    this.sfx.unlockFromGesture();
-    this.sfx.playCrit();
-    this.effects.spawnCritBurst(spark.x, spark.y, this.player.x, this.player.y - 8);
-    this.effects.spawnArcadeSplash(
-      '⚡ SPARK SEALED!',
-      'The Grimoire Awakens!',
-      PALETTE.feedbackCrit,
-      PALETTE.runeContext
-    );
-    this.xp += 25;
-
-    if (!this.storyIntroSeen) {
-      this.pushCaption(
-        'Archmage',
-        'Fractured Spark sealed! Warm up your mic and begin the Apprentice Trial!',
-        'crit'
-      );
-      this.callbacks.onTriggerStoryIntro?.();
-    } else {
-      this.tutorialStep = 2;
-      this.pushCaption(
-        'Archmage',
-        "Spark sealed! Now cast a frost bolt at the dummy's glowing bullseye!",
-        'crit'
-      );
-    }
-    this.emitHudSnapshot();
-  }
-
   setArcaneFocus(active: boolean, activeHabits?: HabitKey[]): void {
     if (active && !this.player.arcaneFocus) {
       this.focusActivityAge = 0;
@@ -910,7 +860,7 @@ export class GameEngine implements IGameEngine {
    * In the dojo, only the helpers met so far follow the wizard: the Scout after the recall,
    * the Ward after the Scout lesson, the Critic after the Ward lesson.
    */
-  private syncDojoFollowers(announce = false): void {
+  private syncDojoFollowers(): void {
     if (this.zoneId !== 2) return;
     const all = this.isAllDojoTrained();
     const follows: Record<FamiliarId, boolean> = {
@@ -920,41 +870,9 @@ export class GameEngine implements IGameEngine {
       critic_wisp: all || this.dojoTrained.critic_wisp,
     };
     for (const id of ['scout_sprite', 'ward_golem', 'critic_wisp'] as FamiliarId[]) {
-      const joining = follows[id] && !this.familiars.isUnlocked(id);
       this.familiars.setUnlocked(id, follows[id]);
       if (follows[id]) this.familiars.trainSingleFamiliar(id); // calm followers, not chaos
-      if (joining && announce) {
-        const name = id === 'scout_sprite' ? 'Scout' : id === 'ward_golem' ? 'Ward' : 'Critic';
-        this.effects.spawnCallout(this.player.x, this.player.y - 60, `${name} follows you now!`, PALETTE.runeGoalGlow, 1.05);
-        this.pushCaption('Archmage', `Your ${name} remembers its job and follows you now. ${this.getDojoStagePrompt()}`, 'swarm');
-      }
     }
-  }
-
-  private syncDojoStage(): void {
-    if (!this.dojoTrained.scout_sprite) {
-      this.activeDojoStage = 0;
-    } else if (!this.dojoTrained.ward_golem) {
-      this.activeDojoStage = 1;
-    } else if (!this.dojoTrained.critic_wisp) {
-      this.activeDojoStage = 2;
-    } else {
-      this.activeDojoStage = 3;
-    }
-  }
-
-  private getActiveDojoFamiliarId(): FamiliarId | null {
-    if (this.activeDojoStage === 0) return 'scout_sprite';
-    if (this.activeDojoStage === 1) return 'ward_golem';
-    if (this.activeDojoStage === 2) return 'critic_wisp';
-    return null;
-  }
-
-  private getDojoStagePrompt(): string {
-    if (this.activeDojoStage === 0) return 'Your first helper is on the way. Get ready to meet the Scout!';
-    if (this.activeDojoStage === 1) return 'Next up: meet the Ward.';
-    if (this.activeDojoStage === 2) return 'Last one: meet the Critic.';
-    return 'Your team is ready! On to the Garden Ruins.';
   }
 
 
@@ -979,7 +897,6 @@ export class GameEngine implements IGameEngine {
     }
 
     this.zone2ArchUnlocked = true;
-    this.activeDojoStage = 3;
     this.xp += 60;
     this.sfx.playShrine();
     if (announceSplash) {
@@ -1040,42 +957,13 @@ export class GameEngine implements IGameEngine {
     }
   }
 
-  applyDojoRecommended(familiarId?: FamiliarId): void {
-    this.sfx.unlockFromGesture();
-    this.syncDojoStage();
-    const target = familiarId ?? this.getActiveDojoFamiliarId();
-    if (!target) {
-      const doneLine =
-        'All three helpers are already trained and synced! Step east through the archway to face the Courtyard Imps.';
-      this.pushCaption('Archmage', doneLine, 'swarm');
-      this.sfx.speakHint(doneLine, true);
-      this.emitHudSnapshot();
-      return;
-    }
-
-    const explanations: Record<FamiliarId, string> = {
-      scout_sprite:
-        "I set Scout to lock onto the nearest Imp's core and ignore butterflies. Giving an AI a clear target and clue stops it from getting distracted.",
-      ward_golem:
-        'I set Ward to raise a front shield against incoming orbs and save 20% mana. Adding guardrails keeps your AI safe and prevents wasting energy.',
-      critic_wisp:
-        'I set Critic to check which targets are real and pop fake Decoys before you cast. Asking an AI to verify facts catches illusions before they trick you.',
-    };
-
-    const explanation = explanations[target];
-    this.trainDojoFamiliar(target, true);
-    this.pushCaption('Archmage', explanation, 'swarm');
-    this.sfx.speakHint(explanation, true);
-    this.emitHudSnapshot();
-  }
-
-  private trainDojoFamiliar(id: FamiliarId, silentCoach = false): void {
+  /** A dojo lesson was won: that helper is trained (and the zone completes once all three are). */
+  private trainDojoFamiliar(id: FamiliarId): void {
     const wasAlreadyTrained = this.dojoTrained[id];
     const wasAllTrained = this.isAllDojoTrained();
 
     this.familiars.trainSingleFamiliar(id);
     this.dojoTrained[id] = true;
-    this.syncDojoStage();
     this.sfx.playHelperTrained();
 
     const splashMap: Record<FamiliarId, { title: string; sub: string; color: string }> = {
@@ -1105,88 +993,8 @@ export class GameEngine implements IGameEngine {
     }
 
     if (!wasAllTrained && this.isAllDojoTrained()) {
-      this.checkDojoAllTrained(true, silentCoach);
-    } else if (!silentCoach) {
-      const nextId = this.getActiveDojoFamiliarId();
-      const nextName =
-        nextId === 'scout_sprite'
-          ? 'Scout'
-          : nextId === 'ward_golem'
-            ? 'Ward'
-            : nextId === 'critic_wisp'
-              ? 'Critic'
-              : null;
-      const line = nextName
-        ? `${meta.sub} Now coach ${nextName} — or click Recommended & Explain!`
-        : 'All helpers trained and synced!';
-      this.pushCaption(
-        id === 'scout_sprite' ? 'Scout' : id === 'ward_golem' ? 'Ward' : 'Critic',
-        line,
-        'swarm'
-      );
+      this.checkDojoAllTrained(true, true);
     }
-  }
-
-  private spawnDojoProps(): void {
-    const layout = ZONE_LAYOUTS[2];
-    const stations = layout.dojoStations;
-    if (!stations) return;
-
-    this.enemies = [];
-    this.hazards = [];
-    this.dojoBubbleTimer = 1.4;
-    this.dojoHoloRespawnTimer = 0;
-
-    // Station 1: Scout Target Dummy (markable, non-lethal dojo prop)
-    this.enemies.push({
-      id: 'dojo-scout-dummy',
-      x: stations.scoutDummy.x,
-      y: stations.scoutDummy.y,
-      vx: 0,
-      vy: 0,
-      r: 20,
-      hp: 9999,
-      maxHp: 9999,
-      isMirage: false,
-      verified: true,
-      weakSpotMarked: false,
-      weakSpotTimer: 0,
-      hitFlash: 0,
-      poofTimer: 0,
-      attackCooldown: 999,
-      phase: 0,
-      calloutTimer: 0,
-      isDojoProp: true,
-    });
-
-    // Station 3: Critic Shadowless Holo-Imp
-    this.spawnDojoHoloImp();
-  }
-
-  private spawnDojoHoloImp(): void {
-    const stations = ZONE_LAYOUTS[2].dojoStations;
-    if (!stations) return;
-    this.enemies.push({
-      id: `dojo-holo-${Date.now()}`,
-      x: stations.criticPedestal.x,
-      y: stations.criticPedestal.y - 12,
-      vx: 0,
-      vy: 0,
-      r: 16,
-      hp: 1,
-      maxHp: 1,
-      isMirage: true,
-      verified: false,
-      weakSpotMarked: false,
-      weakSpotTimer: 0,
-      hitFlash: 0,
-      poofTimer: 0,
-      attackCooldown: 999,
-      phase: Math.random() * Math.PI * 2,
-      callout: 'Totally real!',
-      calloutTimer: 2.8,
-      isDojoProp: true,
-    });
   }
 
   updateFamiliarConfig(
@@ -1203,7 +1011,6 @@ export class GameEngine implements IGameEngine {
         this.dojoTrained[id] = true;
       }
     }
-    this.syncDojoStage();
     if (!wasAllTrained && this.isAllDojoTrained()) {
       this.checkDojoAllTrained(this.zoneId === 2);
     }
@@ -1274,9 +1081,6 @@ export class GameEngine implements IGameEngine {
 
     if (zoneId === 1) {
       // The legacy step tutorial (ring, spark, holo twin) is replaced by the Training Ground
-      this.tutorialStep = 7;
-      this.sparkShattered = true;
-      this.holoTwinAlive = false;
       this.pushCaption(
         'Archmage',
         this.sandboxMode
@@ -1288,12 +1092,10 @@ export class GameEngine implements IGameEngine {
       );
     } else if (zoneId === 2) {
       this.zone1ArchUnlocked = true;
-      this.syncDojoStage();
       this.familiars.updateConfig(
         structuredClone(PRESET_FAMILIAR_CONFIGS.chaos_demo) as FamiliarSwarmConfig
       );
       this.syncDojoFollowers();
-      this.spawnDojoProps();
       if (!this.isAllDojoTrained()) {
         this.zone2LessonDelay = 0.6;
       } else {
@@ -1304,11 +1106,6 @@ export class GameEngine implements IGameEngine {
       this.replaceChaosHelpers();
       this.zone1ArchUnlocked = true;
       this.zone2ArchUnlocked = true;
-      this.zone3Wave = this.completedEncounters.has('z3_swarm_trial')
-        ? 3
-        : this.completedEncounters.has('z3_ring_trial')
-          ? 2
-          : 1;
       this.zone3ArchUnlocked = this.completedEncounters.has('z3_swarm_trial');
       this.spawnZone3Pack();
       this.pushCaption(
@@ -1376,19 +1173,14 @@ export class GameEngine implements IGameEngine {
     this.lastCastOutcome = null;
     this.lastMissingHabits = [];
     this.storyIntroSeen = sandbox;
-    this.sparkShattered = sandbox;
-    this.holoTwinAlive = false;
     this.zone1ArchUnlocked = sandbox;
     this.dojoTrained = {
       scout_sprite: sandbox,
       ward_golem: sandbox,
       critic_wisp: sandbox,
     };
-    this.syncDojoStage();
     this.zone2ArchUnlocked = sandbox;
-    this.zone3Wave = 0;
     this.zone3ArchUnlocked = sandbox;
-    this.tutorialStep = 7;
     this.narrationIndex = -1;
     this.zone1NarrationDone = sandbox;
     this.battleArena.resetTraining();
@@ -1404,16 +1196,11 @@ export class GameEngine implements IGameEngine {
   }
 
   private getNextDojoEncounterKind(): BattleEncounterKind | null {
-    if (!this.dojoTrained.scout_sprite) return 'z2_dojo_scout';
-    if (!this.dojoTrained.ward_golem) return 'z2_dojo_ward';
-    if (!this.dojoTrained.critic_wisp) return 'z2_dojo_critic';
-    return null;
+    return nextHelperLesson(this.dojoTrained);
   }
 
   private getNextZone3EncounterKind(): BattleEncounterKind | null {
-    if (!this.completedEncounters.has('z3_ring_trial')) return 'z3_ring_trial';
-    if (!this.completedEncounters.has('z3_swarm_trial')) return 'z3_swarm_trial';
-    return null;
+    return nextRuinsTrial(this.completedEncounters);
   }
 
   private tryTriggerNearbyBattleInteract(): boolean {
@@ -1425,20 +1212,6 @@ export class GameEngine implements IGameEngine {
       if (dist < 135) {
         this.startBattleEncounter('z1_tutorial');
         return true;
-      }
-    }
-
-    if (this.zoneId === 2 && layout.dojoStations) {
-      const nextDojo = this.getNextDojoEncounterKind();
-      if (nextDojo) {
-        const st = layout.dojoStations;
-        const nearScout = Math.hypot(this.player.x - st.scoutDummy.x, this.player.y - st.scoutDummy.y) < 115;
-        const nearWard = Math.hypot(this.player.x - st.wardLauncher.x, this.player.y - st.wardLauncher.y) < 115;
-        const nearCritic = Math.hypot(this.player.x - st.criticPedestal.x, this.player.y - st.criticPedestal.y) < 115;
-        if (nearScout || nearWard || nearCritic) {
-          this.startBattleEncounter(nextDojo);
-          return true;
-        }
       }
     }
 
@@ -1466,16 +1239,6 @@ export class GameEngine implements IGameEngine {
 
     if (prompt.kind === 'battle') {
       this.tryTriggerNearbyBattleInteract();
-    } else if (prompt.kind === 'pedestal') {
-      this.familiars.unlockFamiliar('scout_sprite');
-      this.xp += 25;
-      this.sfx.playShrine();
-      this.effects.spawnConfettiPoof(this.player.x + 25, this.player.y - 15, 14);
-      this.effects.spawnCallout(this.player.x, this.player.y - 45, 'Scout Sprite Summoned!', PALETTE.runeContextGlow, 1.05);
-      this.emitHudSnapshot();
-    } else if (prompt.kind === 'shrine') {
-      this.setShrineOpen(true);
-      this.callbacks.onOpenShrine?.();
     } else if (prompt.kind === 'archway_next') {
       const next = ZONE_LAYOUTS[this.zoneId].archwayNext;
       if (next) this.jumpToZone(next.targetZone);
@@ -1483,7 +1246,7 @@ export class GameEngine implements IGameEngine {
       const prev = ZONE_LAYOUTS[this.zoneId].archwayPrev;
       if (prev) this.jumpToZone(prev.targetZone);
     } else if (prompt.kind === 'archmage') {
-      this.pushCaption('Archmage', this.getTutorialHint().instruction || 'Master all 4 AI Clarity Runes!', 'info');
+      this.pushCaption('Archmage', 'Master all 4 AI Clarity Runes!', 'info');
       this.emitHudSnapshot();
     }
   }
@@ -1576,27 +1339,6 @@ export class GameEngine implements IGameEngine {
     // Trigger familiar boosts/misfires
     this.familiars.applySpellTriggers(result.familiarTriggers, this.effects);
 
-    // Zone 2 Dojo: handle "Recommended & Explain" or direct Familiar coaching
-    if (this.zoneId === 2) {
-      if (
-        isRecommendedExplainRequest(transcript) ||
-        /\b(recommend|recommended|explain|suggest|auto)\b/i.test(transcript)
-      ) {
-        this.applyDojoRecommended();
-        return;
-      }
-
-      const coaching = detectDojoFamiliarCoaching(transcript);
-      const targetFam = (coaching.familiarId as FamiliarId | null) ?? this.getActiveDojoFamiliarId();
-      if (coaching.hasCoachingIntent && targetFam) {
-        this.comboStreak += 1;
-        this.solidCasts += 1;
-        this.trainDojoFamiliar(targetFam);
-        this.emitHudSnapshot();
-        return;
-      }
-    }
-
     // Protection Ring Guardrail Spell Mechanic (outside Zone 2 Dojo)
     const isRingSpell =
       this.zoneId !== 2 &&
@@ -1606,39 +1348,6 @@ export class GameEngine implements IGameEngine {
       const hasGuardrails = Boolean(result.habits.constraints_guardrails?.passed);
       const ringElement = this.resolveCastElement(transcript);
       this.activateProtectionRing(ringElement, hasGuardrails);
-
-      // Zone 1 Step 5: Protection Ring training beat!
-      if (this.zoneId === 1 && this.tutorialStep === 5) {
-        const layout = ZONE_LAYOUTS[1];
-        if (hasGuardrails) {
-          this.solidCasts += 1;
-          this.comboStreak += 1;
-          this.tutorialStep = 6;
-          this.holoTwinAlive = true;
-          if (layout.holoDummyPos) {
-            this.effects.spawnRipple(
-              layout.holoDummyPos.x,
-              layout.holoDummyPos.y,
-              64,
-              PALETTE.runeVerification,
-              0.45,
-              3
-            );
-          }
-          const nextLine =
-            "Safe Ring mastered! Now a see-through Decoy appeared — cast with 'check it first' to shatter it!";
-          this.pushCaption('Archmage', nextLine, 'crit');
-          this.sfx.speakHint(nextLine, true);
-        } else {
-          this.miscasts += 1;
-          const pinnedLine =
-            "Aha! Without a guardrail, your ring stayed pinned! Try walking into its rim, then recast with 'moves with me, don't hurt me'!";
-          this.pushCaption('Archmage', pinnedLine, 'miscast');
-          this.sfx.speakHint(pinnedLine, true);
-        }
-        this.emitHudSnapshot();
-        return;
-      }
 
       if (!hasGuardrails && result.outcome === 'miscast') {
         this.miscasts += 1;
@@ -1691,20 +1400,9 @@ export class GameEngine implements IGameEngine {
         this.spawnImp(spawnX, spawnY, false, true, 'Ooh, a butterfly!');
       }
 
-      // Zone 1 Tutorial Step 3 (Vague Miscast Demo) advances to Step 4 (Guardrail Fix)!
-      if (this.zoneId === 1 && this.tutorialStep === 3) {
-        this.tutorialStep = 4;
-        this.pushCaption(
-          'Archmage',
-          "Haha, too vague! Now banish the Imp with a Guardrail: 'frost only, avoid lanterns, 1 target!'",
-          'miscast'
-        );
-        this.sfx.speakHint('Now banish the Imp with a guardrail, like frost only, avoid lanterns!');
-      } else {
-        this.pushCaption('Archmage', result.coachTip, 'miscast');
-        if (result.coachTip) {
-          this.sfx.speakHint(result.coachTip, true);
-        }
+      this.pushCaption('Archmage', result.coachTip, 'miscast');
+      if (result.coachTip) {
+        this.sfx.speakHint(result.coachTip, true);
       }
       this.emitHudSnapshot();
       return;
@@ -1759,10 +1457,8 @@ export class GameEngine implements IGameEngine {
     // Resolve spell against current zone target
     if (this.zoneId === 1) {
       this.resolveZone1Spell(isCrit, baseClarityPower, transcript, result, castElement);
-    } else if (this.zoneId === 2) {
-      this.resolveZone2DojoSpell(isCrit, transcript, result, castElement);
-    } else if (this.zoneId === 3) {
-      this.resolveZone3CourtyardSpell(isCrit, baseClarityPower, result, castElement);
+    } else if (this.zoneId === 2 || this.zoneId === 3) {
+      this.resolveMapImpSpell(isCrit, baseClarityPower, result, castElement);
     } else {
       this.resolveZone4HydraSpell(isCrit, baseClarityPower, transcript, result, castElement);
     }
@@ -1779,67 +1475,18 @@ export class GameEngine implements IGameEngine {
   ): void {
     const layout = ZONE_LAYOUTS[1];
 
-    // Step 6 (Shadow Check): Shatter the Shadowless Decoy!
-    if (this.tutorialStep === 6 && this.holoTwinAlive && layout.holoDummyPos) {
-      const hasVerify =
-        Boolean(result.habits.verification?.passed) ||
-        /\b(shadow|real|verify|check|fake|holo|mirage|decoy|illusion)\b/i.test(transcript);
-
-      const hx = layout.holoDummyPos.x;
-      const hy = layout.holoDummyPos.y - 16;
-
-      if (hasVerify) {
-        this.holoTwinAlive = false;
-        this.zone1ArchUnlocked = true;
-        this.tutorialStep = 7;
-        this.xp += 40;
-        this.sfx.playHelperTrained();
-        this.effects.spawnElementalCast(castElement, this.player.x, this.player.y - 8, hx, hy, true);
-        this.effects.spawnConfettiPoof(hx, hy, 18);
-        this.effects.spawnArcadeSplash(
-          '▲ DECOY SHATTERED!',
-          'Zone 2 Summoning Circle Unlocked!',
-          PALETTE.runeVerification,
-          PALETTE.runeGoal
-        );
-        this.pushCaption(
-          'Archmage',
-          'You practised all four habits! Step through the glowing East Archway to the Summoning Circle!',
-          'crit'
-        );
-        this.sfx.speakHint('Decoy shattered! Step east into the Summoning Circle!', true);
-        this.fireZoneCompleted(1);
-      } else {
-        this.sfx.playMirageSqueak();
-        this.effects.spawnConfettiPoof(hx, hy, 6);
-        this.effects.spawnCallout(hx, hy - 26, 'Fake? Check It!', PALETTE.feedbackMiscast, 1.0);
-        const decoyTip = "That Decoy is see-through! Add 'check if it's real' to shatter it.";
-        this.pushCaption('Archmage', decoyTip, 'miscast');
-        this.sfx.speakHint(decoyTip, true);
-      }
-      return;
-    }
-
-    // Step 4 (Guardrail Imp): If there's a tutorial Imp alive, target it first!
+    // A miscast imp on the map is hit first
     const imp = this.enemies.find((e) => e.hp > 0 && e.poofTimer <= 0);
     if (imp) {
       this.hitImpWithSpell(imp, isCrit, power + 30, castElement);
-      if (this.tutorialStep === 4) {
-        this.tutorialStep = 5;
-        const elem = this.settings.playerElement ?? 'fire';
-        const ringInvite = `Imp banished! Now cast a ${elem} ring around yourself — add "moves with me, don't hurt me" so it follows you safely!`;
-        this.pushCaption('Archmage', ringInvite, 'crit');
-        this.sfx.speakHint(ringInvite, true);
-      } else {
-        this.pushCaption('Archmage', result.coachTip, isCrit ? 'crit' : 'solid');
-        if (!isCrit && result.coachTip) {
-          this.sfx.speakHint(result.coachTip, true);
-        }
+      this.pushCaption('Archmage', result.coachTip, isCrit ? 'crit' : 'solid');
+      if (!isCrit && result.coachTip) {
+        this.sfx.speakHint(result.coachTip, true);
       }
       return;
     }
 
-    // Step 2 (Goal + Context) or Sandbox: Hit the Dummy
+    // Otherwise the spell hits the training dummy
     if (layout.dummyPos) {
       const dx = layout.dummyPos.x;
       const dy = layout.dummyPos.y - 16;
@@ -1851,56 +1498,24 @@ export class GameEngine implements IGameEngine {
         this.effects.spawnCallout(dx, dy - 34, '✦ Solid Spell!', PALETTE.feedbackSolid, 1.0);
       }
 
-      if (this.tutorialStep === 2) {
-        this.tutorialStep = 3;
-        this.pushCaption(
-          'Archmage',
-          "Great aim! Now try a lazy vague spell — just say 'Do something!' to see what happens.",
-          'solid'
-        );
-        this.sfx.speakHint('Nice hit! Now try saying something vague, like do something!');
-      } else {
-        this.pushCaption('Archmage', result.coachTip, isCrit ? 'crit' : 'solid');
-        if (!isCrit && result.coachTip) {
-          this.sfx.speakHint(result.coachTip, true);
-        }
+      this.pushCaption('Archmage', result.coachTip, isCrit ? 'crit' : 'solid');
+      if (!isCrit && result.coachTip) {
+        this.sfx.speakHint(result.coachTip, true);
       }
     }
   }
 
-  private resolveZone2DojoSpell(
-    isCrit: boolean,
-    transcript: string,
-    result: CastResponse,
-    castElement: PlayerElement
-  ): void {
-    const coaching = detectDojoFamiliarCoaching(transcript);
-    const activeTarget = this.getActiveDojoFamiliarId();
-    const targetFamiliar = (coaching.familiarId as FamiliarId | null) ?? activeTarget ?? null;
-
-    if (targetFamiliar) {
-      this.trainDojoFamiliar(targetFamiliar);
-      return;
-    }
-
-    // All 3 already trained — fire celebratory elemental burst on Dojo Dummy
-    const stations = ZONE_LAYOUTS[2].dojoStations;
-    const tx = stations?.scoutDummy.x ?? this.player.x + 120;
-    const ty = stations?.scoutDummy.y ?? this.player.y;
-    this.effects.spawnElementalCast(castElement, this.player.x, this.player.y - 8, tx, ty, isCrit);
-    this.pushCaption('Grimoire', result.coachTip, isCrit ? 'crit' : 'solid');
-    if (!isCrit && result.coachTip) {
-      this.sfx.speakHint(result.coachTip, true);
-    }
-  }
-
-  private resolveZone3CourtyardSpell(
+  /**
+   * A spell cast on the Zone 2 or 3 map: it hits a miscast imp if there is one, otherwise it
+   * flies off. The roaming Zone 3 pack is never hit: bumping into it is how its trial starts.
+   */
+  private resolveMapImpSpell(
     isCrit: boolean,
     power: number,
     result: CastResponse,
     castElement: PlayerElement
   ): void {
-    const alive = this.enemies.filter((e) => e.hp > 0 && e.poofTimer <= 0);
+    const alive = this.enemies.filter((e) => e.hp > 0 && e.poofTimer <= 0 && e.packSlot === undefined);
     if (alive.length === 0) {
       this.effects.spawnElementalCast(
         castElement,
@@ -2091,11 +1706,8 @@ export class GameEngine implements IGameEngine {
       return;
     }
     // Start on the east side of the patrol loop, away from the player
-    this.zone3Pack = { x: ZONE3_PATROL.cx + ZONE3_PATROL.rx, y: ZONE3_PATROL.cy, patrol: 0, spin: 0 };
-    const members: Array<{ mirage: boolean; callout?: string }> =
-      next === 'z3_ring_trial'
-        ? [{ mirage: false, callout: 'Volley ready!' }, { mirage: false }, { mirage: false }, { mirage: false }]
-        : [{ mirage: false, callout: 'Guard the lantern!' }, { mirage: false }, { mirage: true, callout: 'Totally real!' }, { mirage: true }];
+    this.zone3Pack = packStart();
+    const members = ruinsPackMembers(next);
     members.forEach((m, i) => {
       this.spawnImp(this.zone3Pack!.x, this.zone3Pack!.y, m.mirage, false, m.callout);
       this.enemies[this.enemies.length - 1].packSlot = (i / members.length) * Math.PI * 2;
@@ -2105,30 +1717,9 @@ export class GameEngine implements IGameEngine {
 
   /** Move the pack along its patrol loop; it gets curious and comes at a player who walks close. */
   private updateZone3Pack(dt: number, layout: (typeof ZONE_LAYOUTS)[ZoneId]): void {
-    const pack = this.zone3Pack;
-    if (!pack || dt <= 0) return;
-    pack.spin += dt * 1.6;
-    const toPlayer = Math.hypot(this.player.x - pack.x, this.player.y - pack.y);
-    const curious = toPlayer < 240 && this.encounterTriggerCooldown <= 0;
-    let tx: number;
-    let ty: number;
-    let speed: number;
-    if (curious) {
-      tx = this.player.x;
-      ty = this.player.y;
-      speed = 80;
-    } else {
-      pack.patrol += dt * 0.32;
-      tx = ZONE3_PATROL.cx + Math.cos(pack.patrol) * ZONE3_PATROL.rx;
-      ty = ZONE3_PATROL.cy + Math.sin(pack.patrol) * ZONE3_PATROL.ry;
-      speed = 70;
-    }
-    const d = Math.hypot(tx - pack.x, ty - pack.y);
-    if (d > 1) {
-      const step = Math.min(d, speed * dt);
-      pack.x += ((tx - pack.x) / d) * step;
-      pack.y += ((ty - pack.y) / d) * step;
-    }
+    if (!this.zone3Pack || dt <= 0) return;
+    const { x, y, patrol, spin } = stepPack(this.zone3Pack, this.player, dt, this.encounterTriggerCooldown <= 0);
+    this.zone3Pack = { x, y, patrol, spin };
     this.placeZone3Pack(layout);
   }
 
@@ -2149,13 +1740,7 @@ export class GameEngine implements IGameEngine {
 
   /** Did the player walk into the roaming pack? */
   private touchingZone3Pack(): boolean {
-    return this.enemies.some(
-      (e) =>
-        e.packSlot !== undefined &&
-        e.hp > 0 &&
-        e.poofTimer <= 0 &&
-        Math.hypot(e.x - this.player.x, e.y - this.player.y) < e.r + 22
-    );
+    return packTouchesPlayer(this.enemies, this.player);
   }
 
   private triggerVictory(): void {
@@ -2419,60 +2004,6 @@ export class GameEngine implements IGameEngine {
       }
     }
 
-    // Zone 1 Tutorial Step 0: Stepping into the glowing Astral Ring
-    if (this.zoneId === 1 && this.tutorialStep === 0 && layout.tutorialCircle) {
-      const dist = Math.hypot(
-        this.player.x - layout.tutorialCircle.x,
-        this.player.y - layout.tutorialCircle.y
-      );
-      if (dist <= layout.tutorialCircle.r) {
-        this.tutorialStep = 1;
-        this.sfx.playShrine();
-        this.effects.spawnRipple(layout.tutorialCircle.x, layout.tutorialCircle.y, 70, PALETTE.runeGoal, 0.45, 3);
-        this.pushCaption(
-          'Archmage',
-          'A Fractured Spark is pulsing ahead! Press [E] (or click Strike Spark) to seal it!',
-          'info'
-        );
-        this.sfx.speakHint('Press E to seal the Fractured Spark!');
-        this.emitHudSnapshot();
-      }
-    }
-
-    // Zone 2 Summoning Circle: Clockwork Bubble Launcher & Holo-Imp respawn
-    if (this.zoneId === 2 && dt > 0 && layout.dojoStations) {
-      this.dojoBubbleTimer -= dt;
-      if (this.dojoBubbleTimer <= 0) {
-        this.dojoBubbleTimer = 2.2;
-        const launcher = layout.dojoStations.wardLauncher;
-        const angle = Math.atan2(this.player.y - launcher.y, this.player.x - launcher.x);
-        this.hazards.push({
-          id: `dojo-bubble-${Date.now()}-${Math.random()}`,
-          x: launcher.x,
-          y: launcher.y,
-          vx: Math.cos(angle) * 120,
-          vy: Math.sin(angle) * 120,
-          r: 11,
-          color: PALETTE.runeConstraintsGlow,
-          kind: 'dojo_bubble',
-          life: 4.5,
-          harmless: true,
-        });
-      }
-
-      const hasHoloImp = this.enemies.some((e) => e.isDojoProp && e.isMirage && e.hp > 0);
-      if (!hasHoloImp) {
-        if (this.dojoHoloRespawnTimer <= 0) {
-          this.dojoHoloRespawnTimer = 3.5;
-        } else {
-          this.dojoHoloRespawnTimer -= dt;
-          if (this.dojoHoloRespawnTimer <= 0) {
-            this.spawnDojoHoloImp();
-          }
-        }
-      }
-    }
-
     // Update Familiars
     if (dt > 0) {
       this.familiars.update({
@@ -2496,7 +2027,6 @@ export class GameEngine implements IGameEngine {
         sfx: this.sfx,
         onCoachCaption: (speaker, text, tone) => this.pushCaption(speaker, text, tone),
         onMiragePopped: (enemy) => this.popMirageEnemy(enemy),
-        isDojo: this.zoneId === 2,
       });
     }
 
@@ -2572,7 +2102,7 @@ export class GameEngine implements IGameEngine {
 
       // Push Imps smoothly back outside the protective ring
       for (const e of this.enemies) {
-        if (e.isDojoProp || e.hp <= 0 || e.poofTimer > 0) continue;
+        if (e.hp <= 0 || e.poofTimer > 0) continue;
         const dx = e.x - ring.x;
         const dy = e.y - ring.y;
         const d = Math.hypot(dx, dy) || 1;
@@ -2642,10 +2172,7 @@ export class GameEngine implements IGameEngine {
       const dy = this.player.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
 
-      if (e.isDojoProp || e.packSlot !== undefined) {
-        // Stationary Dojo targets stay at their pedestals; Zone 3 pack imps move with the pack
-        continue;
-      }
+      if (e.packSlot !== undefined) continue; // Zone 3 pack imps move with the pack
 
       if (this.zoneId === 1) {
         // Goofy butterfly-chasing loop in Zone 1
@@ -2722,21 +2249,12 @@ export class GameEngine implements IGameEngine {
         continue;
       }
 
-      // Safe Shrine aura in Zone 2 protects player
-      if (
-        layout.shrinePos &&
-        Math.hypot(this.player.x - layout.shrinePos.x, this.player.y - layout.shrinePos.y) <
-          layout.shrinePos.r + 12
-      ) {
-        continue;
-      }
-
       // Player hit check (gentle coral-rose ring, never harsh red screen flash)
       if (this.player.invulnTimer <= 0 && Math.hypot(h.x - this.player.x, h.y - this.player.y) < h.r + 16) {
         this.hazards.splice(i, 1);
 
-        // Zone 2 Dojo test bubbles are completely harmless — never reduce Resolve Hearts!
-        if (h.kind === 'dojo_bubble' || h.harmless) {
+        // Harmless test bubbles never reduce Resolve Hearts
+        if (h.harmless) {
           this.effects.spawnRipple(this.player.x, this.player.y, 32, PALETTE.runeConstraintsGlow, 0.3, 2);
           this.effects.spawnCallout(this.player.x, this.player.y - 34, 'Harmless Bubble!', PALETTE.runeConstraintsGlow, 0.85);
           continue;
@@ -2804,50 +2322,21 @@ export class GameEngine implements IGameEngine {
 
     renderWorld(ctx, layout, this.elapsedTime, {
       nextArchUnlocked,
-      tutorialStep: this.tutorialStep,
-      shrineHighlighted:
-        (this.zoneId === 2 && !this.isAllDojoTrained()) ||
-        false,
       reducedMotion: this.settings.reducedMotion,
-      dojoTrained: this.dojoTrained,
     });
 
     // 2. Zone 1 NPCs (Archmage, Fractured Spark, Training Dummy & Shadowless Holo-Twin)
     if (this.zoneId === 1) {
       if (layout.archmagePos) {
-        const bubble =
-          this.tutorialStep === 0
-            ? 'Step into the ring!'
-            : this.tutorialStep === 1
-              ? 'Press [E] to seal Spark!'
-              : this.tutorialStep === 2
-                ? 'Cast at the bullseye!'
-                : this.tutorialStep === 3
-                  ? "Try saying 'Do something!'"
-                  : this.tutorialStep === 4
-                    ? 'Add a Guardrail rule!'
-                    : this.tutorialStep === 5
-                      ? 'Cast a safe ring!'
-                      : this.tutorialStep === 6
-                        ? 'Check if it is real!'
-                        : this.completedEncounters.has('z1_tutorial')
-                          ? 'Off to the Summoning Circle!'
-                          : 'Training ground: by the dummy!';
+        const bubble = this.completedEncounters.has('z1_tutorial')
+          ? 'Off to the Summoning Circle!'
+          : 'Training ground: by the dummy!';
         drawArchmage(
           ctx,
           layout.archmagePos.x,
           layout.archmagePos.y,
           this.elapsedTime,
           bubble,
-          this.settings.reducedMotion
-        );
-      }
-      if (!this.sparkShattered && this.tutorialStep <= 1 && layout.sparkPos) {
-        drawFracturedSpark(
-          ctx,
-          layout.sparkPos.x,
-          layout.sparkPos.y,
-          this.elapsedTime,
           this.settings.reducedMotion
         );
       }
@@ -2861,57 +2350,6 @@ export class GameEngine implements IGameEngine {
           false
         );
       }
-      if (this.holoTwinAlive && layout.holoDummyPos) {
-        drawTrainingDummy(
-          ctx,
-          layout.holoDummyPos.x,
-          layout.holoDummyPos.y,
-          0,
-          this.settings.reducedMotion,
-          true
-        );
-      }
-    }
-
-    // 2b. Zone 2 Summoning Circle Clockwork Bubble Launcher + Golden Active-Stage Spotlight Ring
-    if (this.zoneId === 2 && layout.dojoStations) {
-      if (this.activeDojoStage < 3) {
-        const focusPt =
-          this.activeDojoStage === 0
-            ? layout.dojoStations.scoutDummy
-            : this.activeDojoStage === 1
-              ? layout.dojoStations.wardLauncher
-              : layout.dojoStations.criticPedestal;
-        const pulse = this.settings.reducedMotion ? 1 : 0.94 + 0.08 * Math.sin(this.elapsedTime * 4.5);
-        ctx.save();
-        const grad = ctx.createRadialGradient(focusPt.x, focusPt.y, 8, focusPt.x, focusPt.y, 58 * pulse);
-        grad.addColorStop(0, 'rgba(255, 201, 60, 0.28)');
-        grad.addColorStop(0.7, 'rgba(255, 201, 60, 0.1)');
-        grad.addColorStop(1, 'rgba(255, 201, 60, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(focusPt.x, focusPt.y, 58 * pulse, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.translate(focusPt.x, focusPt.y);
-        if (!this.settings.reducedMotion) ctx.rotate(this.elapsedTime * 0.8);
-        ctx.strokeStyle = PALETTE.runeGoal;
-        ctx.lineWidth = 2.6;
-        ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.arc(0, 0, 44 * pulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-
-      drawDojoLauncher(
-        ctx,
-        layout.dojoStations.wardLauncher.x,
-        layout.dojoStations.wardLauncher.y,
-        this.elapsedTime,
-        this.settings.reducedMotion
-      );
     }
 
     // 3. Swarm Resonance golden triangle links
@@ -2922,22 +2360,9 @@ export class GameEngine implements IGameEngine {
       drawHydra(ctx, this.hydra.getRenderState(), this.elapsedTime, this.settings.reducedMotion);
     }
 
-    // 5. Enemies (Imps, Mirage Decoys & Dojo Target Dummy prop)
+    // 5. Enemies (imps and mirage decoys)
     for (const e of this.enemies) {
-      if (e.isDojoProp && !e.isMirage) {
-        drawTrainingDummy(ctx, e.x, e.y, e.weakSpotMarked ? 0.35 : 0, this.settings.reducedMotion, false);
-        if (e.weakSpotMarked) {
-          ctx.save();
-          ctx.strokeStyle = PALETTE.runeContextGlow;
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.arc(e.x, e.y - 16, 26 + Math.sin(this.elapsedTime * 8) * 3, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-      } else {
-        drawImp(ctx, e, this.elapsedTime, this.settings.reducedMotion);
-      }
+      drawImp(ctx, e, this.elapsedTime, this.settings.reducedMotion);
     }
 
     // 6. Hazards (mud bubbles & speech rings)
@@ -3012,34 +2437,9 @@ export class GameEngine implements IGameEngine {
     ) {
       return { label: 'Ready to train?', kind: 'battle' };
     }
-    if (this.zoneId === 2 && layout.dojoStations) {
-      const nextDojo = this.getNextDojoEncounterKind();
-      if (nextDojo) {
-        const st = layout.dojoStations;
-        const label =
-          nextDojo === 'z2_dojo_scout'
-            ? 'Meet the Scout?'
-            : nextDojo === 'z2_dojo_ward'
-              ? 'Meet the Ward?'
-              : 'Meet the Critic?';
-        const nearAny =
-          Math.hypot(this.player.x - st.scoutDummy.x, this.player.y - st.scoutDummy.y) < 115 ||
-          Math.hypot(this.player.x - st.wardLauncher.x, this.player.y - st.wardLauncher.y) < 115 ||
-          Math.hypot(this.player.x - st.criticPedestal.x, this.player.y - st.criticPedestal.y) < 115;
-        if (nearAny) {
-          return { label, kind: 'battle' };
-        }
-      }
-    }
     // Zone 3 has no "start?" bubble: bumping into the roaming imp pack starts the trial
     if (this.zoneId === 4 && !this.completedEncounters.has('z4_hydra_boss') && this.player.x >= 460) {
       return { label: 'Face the Hydra?', kind: 'battle' };
-    }
-    // The dojo teaches helpers inside the spell; the Shrine returns from Zone 3 on
-    if (layout.shrinePos && this.zoneId !== 2) {
-      if (Math.hypot(this.player.x - layout.shrinePos.x, this.player.y - layout.shrinePos.y) < 84) {
-        return { label: 'Open the Summoning Shrine?', kind: 'shrine' };
-      }
     }
     if (layout.archwayNext) {
       const unlocked =
@@ -3065,79 +2465,6 @@ export class GameEngine implements IGameEngine {
       }
     }
     return null;
-  }
-
-  private getTutorialHint(): TutorialHint {
-    if (this.zoneId !== 1 || this.tutorialStep >= 7) {
-      return { active: false, step: 7, title: '', instruction: '', highlightHabits: [] };
-    }
-    if (this.tutorialStep === 0) {
-      return {
-        active: true,
-        step: 0,
-        title: 'Apprentice Trial — Move',
-        instruction: 'Use WASD or Arrow Keys to step into the glowing Astral Ring.',
-        highlightHabits: [],
-      };
-    }
-    if (this.tutorialStep === 1) {
-      return {
-        active: true,
-        step: 1,
-        title: 'Fractured Spark!',
-        instruction: 'Press [E] or click Strike Spark to shatter the rogue magic spark!',
-        highlightHabits: ['clear_goal'],
-      };
-    }
-    if (this.tutorialStep === 2) {
-      return {
-        active: true,
-        step: 2,
-        title: 'Rune 1 & 2 — Goal + Context',
-        instruction: 'Hold SPACE (or press ENTER) and aim at the Dummy bullseye.',
-        suggestedPrompt: "Fire bolt the Dummy's glowing bullseye",
-        highlightHabits: ['clear_goal', 'context_pointing'],
-      };
-    }
-    if (this.tutorialStep === 3) {
-      return {
-        active: true,
-        step: 3,
-        title: 'Vague Spell Demo',
-        instruction: "Cast a vague wish like 'Do something!' to see a playful Miscast.",
-        suggestedPrompt: 'Do something!',
-        highlightHabits: [],
-      };
-    }
-    if (this.tutorialStep === 4) {
-      return {
-        active: true,
-        step: 4,
-        title: 'Rune 3 — Guardrail',
-        instruction: 'Banish the Imp with a safety rule (frost only, avoid lanterns).',
-        suggestedPrompt: 'Banish the Imp with frost only, avoid lanterns, 1 target',
-        highlightHabits: ['clear_goal', 'context_pointing', 'constraints_guardrails'],
-      };
-    }
-    if (this.tutorialStep === 5) {
-      const elem = this.settings.playerElement ?? 'fire';
-      return {
-        active: true,
-        step: 5,
-        title: 'Guardrail — Protection Ring',
-        instruction: `Cast a ${elem} ring around yourself with a guardrail so it moves safely with you!`,
-        suggestedPrompt: `Cast a ${elem} ring around me that moves with me and never hurts me`,
-        highlightHabits: ['clear_goal', 'context_pointing', 'constraints_guardrails'],
-      };
-    }
-    return {
-      active: true,
-      step: 6,
-      title: 'Rune 4 — Reality Check',
-      instruction: 'Check which one is fake before striking, to shatter it!',
-      suggestedPrompt: 'Check if the Decoy is real and shatter it',
-      highlightHabits: ['clear_goal', 'context_pointing', 'verification'],
-    };
   }
 
   private getEncounterContext(): EncounterContext {
@@ -3212,42 +2539,9 @@ export class GameEngine implements IGameEngine {
       }
     }
     if (this.zoneId === 1) {
-      if (this.tutorialStep === 4) {
-        return {
-          zoneId: 'zone1_observatory',
-          lessonId: 'tutorial_guardrail',
-          targetName: 'Imp',
-          targetWeakSpot: 'glowing core',
-          hazards: ['lanterns'],
-          activeFamiliars,
-          requiredHabits: ['clear_goal', 'context_pointing', 'constraints_guardrails'],
-        };
-      }
-      if (this.tutorialStep === 5) {
-        return {
-          zoneId: 'zone1_observatory',
-          lessonId: 'tutorial_protection_ring',
-          targetName: 'Dummy',
-          targetWeakSpot: 'around me',
-          hazards: ['lanterns', 'myself'],
-          activeFamiliars,
-          requiredHabits: ['clear_goal', 'constraints_guardrails'],
-        };
-      }
-      if (this.tutorialStep === 6) {
-        return {
-          zoneId: 'zone1_observatory',
-          lessonId: 'tutorial_shadow_check',
-          targetName: 'Decoy',
-          targetWeakSpot: 'see-through fake',
-          hazards: ['lanterns', 'Decoy'],
-          activeFamiliars,
-          requiredHabits: ['clear_goal', 'context_pointing', 'verification'],
-        };
-      }
       return {
         zoneId: 'zone1_observatory',
-        lessonId: this.tutorialStep === 3 ? 'tutorial_miscast' : 'tutorial_first_cast',
+        lessonId: 'tutorial_first_cast',
         targetName: 'Dummy',
         targetWeakSpot: 'glowing bullseye',
         hazards: ['lanterns'],
@@ -3267,15 +2561,17 @@ export class GameEngine implements IGameEngine {
       };
     }
     if (this.zoneId === 3) {
+      // After the Ring Trial the second pack has see-through decoys
+      const decoyPack = this.completedEncounters.has('z3_ring_trial');
       return {
         zoneId: 'zone3_courtyard',
-        lessonId: this.zone3Wave === 2 ? 'courtyard_mirage_wave' : 'courtyard_imp_wave',
+        lessonId: decoyPack ? 'courtyard_mirage_wave' : 'courtyard_imp_wave',
         targetName: 'Imp',
-        targetWeakSpot: this.zone3Wave === 2 ? 'solid, not see-through' : 'glowing core',
+        targetWeakSpot: decoyPack ? 'solid, not see-through' : 'glowing core',
         hazards: ['mud bubbles', 'Decoy'],
         activeFamiliars,
         requiredHabits:
-          this.zone3Wave === 2
+          decoyPack
             ? ['clear_goal', 'context_pointing', 'verification']
             : ['clear_goal', 'context_pointing', 'constraints_guardrails'],
       };
@@ -3323,21 +2619,10 @@ export class GameEngine implements IGameEngine {
       zoneId: this.zoneId,
       zoneName: layout.name,
       zoneSubtitle: layout.subtitle,
-      waveIndex: this.zoneId === 3 ? Math.min(2, this.zone3Wave) : 0,
-      waveTotal: this.zoneId === 3 ? 2 : 0,
       arcaneFocusActive: this.player.arcaneFocus,
       focusBudgetPct: this.focusBudget / SLOW_MO_SCALES.COMBAT_FOCUS_BUDGET_SEC,
       comboStreak: this.comboStreak,
       storyIntroSeen: this.storyIntroSeen,
-      dojoTrained: { ...this.dojoTrained },
-      dojo: {
-        active: this.zoneId === 2,
-        trained: { ...this.dojoTrained },
-        allTrained: this.isAllDojoTrained(),
-        activeStage: this.activeDojoStage,
-        activeFamiliarId: this.getActiveDojoFamiliarId(),
-        stagePrompt: this.getDojoStagePrompt(),
-      },
       familiars: this.familiars.getHudStates(),
       swarmResonanceReady: this.familiars.isSwarmResonanceReady(),
       boss: this.hydra.getHudState(this.zoneId === 4, this.familiars.blackboard.resonanceActive),
@@ -3347,7 +2632,6 @@ export class GameEngine implements IGameEngine {
         this.narrationIndex >= 0
           ? { habit: this.narrationLines[this.narrationIndex].habit, text: this.narrationLines[this.narrationIndex].text }
           : null,
-      tutorial: this.getTutorialHint(),
       encounter: this.getEncounterContext(),
       shrineOpen: this.shrineOpen,
       victoryOpen: this.victoryOpen,

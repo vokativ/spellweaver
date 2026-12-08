@@ -153,27 +153,9 @@ export interface BossHudState {
   activeWeakness: 'Frost' | 'Spark' | 'Sun' | null;
 }
 
-export interface TutorialHint {
-  active: boolean;
-  step: number; // 0: Hook Ring, 1: Strike Spark, 2: Goal+Context, 3: Vague Miscast, 4: Guardrail Fix, 5: Shadow Check, 6: Done
-  title: string;
-  instruction: string;
-  suggestedPrompt?: string;
-  highlightHabits: HabitKey[];
-}
-
-export interface DojoStatus {
-  active: boolean;
-  trained: Record<FamiliarId, boolean>;
-  allTrained: boolean;
-  activeStage: 0 | 1 | 2 | 3;
-  activeFamiliarId: FamiliarId | null;
-  stagePrompt: string;
-}
-
 export interface InteractPrompt {
   label: string;
-  kind: 'shrine' | 'pedestal' | 'archway_next' | 'archway_prev' | 'archmage' | 'spark' | 'battle';
+  kind: 'archway_next' | 'archway_prev' | 'archmage' | 'battle';
 }
 
 export interface HabitMasteryEntry {
@@ -238,14 +220,10 @@ export interface HudSnapshot {
   zoneId: ZoneId;
   zoneName: string;
   zoneSubtitle: string;
-  waveIndex: number;
-  waveTotal: number;
   arcaneFocusActive: boolean;
   focusBudgetPct: number;
   comboStreak: number;
   storyIntroSeen: boolean;
-  dojoTrained: Record<FamiliarId, boolean>;
-  dojo: DojoStatus;
   familiars: FamiliarHudState[];
   swarmResonanceReady: boolean;
   boss: BossHudState;
@@ -253,7 +231,6 @@ export interface HudSnapshot {
   interactPrompt: InteractPrompt | null;
   /** Zone 1 four-habit narration currently playing (null when not narrating) */
   narration: { habit: HabitKey | null; text: string } | null;
-  tutorial: TutorialHint;
   encounter: EncounterContext;
   shrineOpen: boolean;
   victoryOpen: boolean;
@@ -297,7 +274,6 @@ export interface EnemyEntity {
   callout?: string;
   calloutTimer: number;
   fromMiscast?: boolean;
-  isDojoProp?: boolean;
   /** Zone 3 roaming pack member: its angle around the pack's centre (radians) */
   packSlot?: number;
 }
@@ -310,7 +286,7 @@ export interface HazardProjectile {
   vy: number;
   r: number;
   color: string;
-  kind: 'mud_bubble' | 'speech_ring' | 'confetti_puff' | 'dojo_bubble';
+  kind: 'mud_bubble' | 'speech_ring' | 'confetti_puff';
   life: number;
   bounced?: boolean;
   harmless?: boolean;
@@ -335,12 +311,10 @@ export interface IGameEngine {
   setArcaneFocus(active: boolean, activeHabits?: HabitKey[]): void;
   notifyFocusActivity(): void;
   completeStoryIntro(): void;
-  triggerHookSparkStrike(): void;
   playMicReadyCue(): void;
   cancelVoiceCoach(): void;
   speakArchmageLine(text: string): void;
   applyCastResult(result: CastResponse, transcript: string): void;
-  applyDojoRecommended(familiarId?: FamiliarId): void;
   updateFamiliarConfig(config: FamiliarSwarmConfig, evalResponse?: FamiliarEvalResponse | null): void;
   getFamiliarConfig(): FamiliarSwarmConfig;
   jumpToZone(zoneId: ZoneId): void;

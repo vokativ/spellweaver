@@ -33,14 +33,6 @@ export function humanizeLabel(str) {
 const RECOMMENDED_EXPLAIN_RE =
   /\b(recommend|recommended|suggest|explain|auto|default setting|best setting|show me how)\b/i;
 
-/**
- * Detects when a player asks the Archmage to apply and explain the recommended Dojo setup.
- */
-export function isRecommendedExplainRequest(transcript) {
-  if (typeof transcript !== "string") return false;
-  return RECOMMENDED_EXPLAIN_RE.test(transcript);
-}
-
 const ACTION_VERBS_RE =
   /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|shield|ward|protect|block|guard|scan|reveal|dispel|verify|check|confirm|heal|summon|stun|slow|focus|hit|banish|tame|clarify|calm|mark|tag|pop|ping|deflect|aim|launch|send|throw|track|intercept|lock|inspect)\b/gi;
 
@@ -816,34 +808,3 @@ export function evaluateFamiliarSwarmLocally(config, fallbackReason = "no_api_ke
   };
 }
 
-/**
- * Detect which Familiar a player is coaching via voice/text in the Zone 2 Dojo.
- * Returns `{ familiarId, habits, hasCoachingIntent }`.
- */
-export function detectDojoFamiliarCoaching(transcript) {
-  const analysis = analyzePromptLocally(transcript, {
-    zoneId: "zone2_dojo",
-    targetName: "Dummy",
-    targetWeakSpot: "glowing rune",
-    hazards: ["butterflies", "test bubbles", "holo decoys"],
-    activeFamiliars: ["scout_sprite", "ward_golem", "critic_wisp"],
-    requiredHabits: ["clear_goal", "context_pointing"],
-  });
-  const lower = (transcript || "").toLowerCase();
-
-  let familiarId = null;
-  if (/\b(scout|sprite|falcon|butterfly|butterflies|weak spot|mark|rune target)\b/.test(lower)) {
-    familiarId = "scout_sprite";
-  } else if (/\b(ward|golem|shield|block|bubble|bubbles|orb|orbs|mana|guard|front|emitter)\b/.test(lower)) {
-    familiarId = "ward_golem";
-  } else if (/\b(critic|wisp|shadow|mirage|decoy|decoys|fake|verify|fact|check|holo)\b/.test(lower)) {
-    familiarId = "critic_wisp";
-  }
-
-  const passedCount = HABIT_KEYS.filter((k) => analysis.habits[k]?.passed).length;
-  return {
-    familiarId,
-    habits: analysis.habits,
-    hasCoachingIntent: Boolean(familiarId) && passedCount >= 2,
-  };
-}

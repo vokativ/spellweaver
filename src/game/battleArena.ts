@@ -410,7 +410,6 @@ export class BattleArena {
   private hydraBossHp = 240;
   private hydraBossMaxHp = 240;
   private hydraRealIndex = 0;
-  private hydraWeakness: 'Frost' | 'Spark' | 'Sun' = 'Frost';
   private hydraTamedAt = -1;
   private hydraTamed = false;
   private hydraTameAnim = 0;
@@ -634,12 +633,6 @@ export class BattleArena {
     this.lastFeedbackLine = undefined;
 
     // Determine which familiars appear in this encounter
-    const unlockedFromStates = Array.isArray(familiarStates)
-      ? familiarStates
-          .filter((f) => f && f.unlocked && f.enabled !== false)
-          .map((f) => f.id as FamiliarId)
-      : [];
-
     if (spec.activeFamiliars.length > 0) {
       this.activeFamiliarIds = [...spec.activeFamiliars];
     } else {
@@ -930,7 +923,6 @@ export class BattleArena {
     const specs = buildBattleHydraHeads(realIdx);
     const cleanHeadNames = ['Crown Viper', 'Visor Drake', 'Collar Serpent'];
     this.hydraRealIndex = realIdx;
-    this.hydraWeakness = specs[0]?.weakness ?? 'Frost';
     this.targets = specs.map((head, idx) => {
       const pos = SLOT_COORDS[head.slot];
       const intent: EnemyIntent = head.isReal
@@ -1733,7 +1725,6 @@ export class BattleArena {
     vis.activeHighlight = 0.85;
     this.callbacks.onAudioEvent?.('swarm');
 
-    const realHostile = this.targets.find((t) => !t.defeated && t.isReal && !t.isFragile);
     const decoy = this.targets.find((t) => !t.defeated && !t.hasShadow);
 
     if (!evalEntry.enabled) {
@@ -3587,7 +3578,6 @@ export class BattleArena {
     const alive = this.targets.filter((t) => !t.defeated);
     const realHostiles = alive.filter((t) => t.isReal && !t.isFragile);
     const mirages = alive.filter((t) => !t.hasShadow);
-    const lantern = alive.find((t) => t.isFragile && t.kind === 'lantern');
     const primaryReal =
       realHostiles.find((t) => t.slot === this.selectedSlot) ?? realHostiles[0];
     const primaryMirage = mirages[0];
