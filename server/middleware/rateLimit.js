@@ -7,10 +7,10 @@
  */
 
 /**
- * @param {{ windowMs: number, max: number, name: string }} options
- *   max <= 0 disables the limiter.
+ * @param {{ windowMs: number, max: number, name: string, keyFor?: (req: any) => string }} options
+ *   max <= 0 disables the limiter. keyFor picks the bucket (default: client IP).
  */
-export function createRateLimiter({ windowMs, max, name }) {
+export function createRateLimiter({ windowMs, max, name, keyFor }) {
   /** @type {Map<string, { count: number, resetAt: number }>} */
   const hits = new Map();
 
@@ -26,7 +26,7 @@ export function createRateLimiter({ windowMs, max, name }) {
   return function rateLimit(req, res, next) {
     if (!(max > 0)) return next();
 
-    const key = req.ip || req.socket?.remoteAddress || "unknown";
+    const key = keyFor ? keyFor(req) : req.ip || req.socket?.remoteAddress || "unknown";
     const now = Date.now();
     let bucket = hits.get(key);
     if (!bucket || bucket.resetAt <= now) {

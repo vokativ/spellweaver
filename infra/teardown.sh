@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Delete the Spellweaver Cloud Run service.
+# Delete the Spellweaver Cloud Run service and the secrets the deploy script made for it.
 #   PROJECT_ID=my-project REGION=europe-west1 ./infra/teardown.sh
 set -euo pipefail
 
@@ -17,3 +17,11 @@ gcloud run services delete "$SERVICE_NAME" \
   --quiet
 
 echo "Deleted Cloud Run service $SERVICE_NAME in $REGION."
+
+# Secrets from DEPLOY_WITH_SERVER_KEY=1 (your key and the class code), if any
+for secret in "${SERVICE_NAME}-gemini-key" "${SERVICE_NAME}-class-code"; do
+  if gcloud secrets describe "$secret" --project "$PROJECT_ID" >/dev/null 2>&1; then
+    gcloud secrets delete "$secret" --project "$PROJECT_ID" --quiet
+    echo "Deleted secret $secret."
+  fi
+done

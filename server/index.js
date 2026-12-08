@@ -10,6 +10,8 @@
  *                   Default: none (the game itself is always same-origin).
  *   TRUST_PROXY     Set to 1 behind one reverse proxy (Cloud Run, nginx) so rate
  *                   limiting sees the real client IP.
+ *   CLASS_CODE      Code in the class link that lets players use the server key
+ *                   (see server/classCode.js). Unset: random when others can reach the server.
  */
 
 import "dotenv/config";
@@ -20,6 +22,7 @@ import cors from "cors";
 import express from "express";
 import { resetUsage, usageSnapshot } from "./services/usageMeter.js";
 import castRouter from "./routes/cast.js";
+import { classLink, lanAddresses, resolveClassCode, setActiveClassCode } from "./classCode.js";
 import { playtestDir, playtestEnabled, playtestRouter, playtestUsageMiddleware } from "./playtest.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -49,7 +52,11 @@ export function createApp(config = resolveServerConfig()) {
     app.use("/api", cors({ origin: config.corsOrigins }));
   }
 
-  app.use(express.json({ limit: "4mb" }));
+  // Small bodies by default; only the photo upload, voice spells and play-test batches are big
+  app.use("/api/avatar", express.json({ limit: "4mb" }));
+  app.use("/api/cast", express.json({ limit: "1mb" }));
+  app.use("/api/playtest", express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "64kb" }));
 
   // Development only: token totals since start (or since the last reset), to measure a play-through
   if (!config.isProd) {
@@ -111,6 +118,8 @@ export function createApp(config = resolveServerConfig()) {
 
 function start() {
   const config = resolveServerConfig();
+  const { code: classCode, generated } = resolveClassCode(process.env, config.host);
+  setActiveClassCode(classCode);
   const { app, servingDist } = createApp(config);
 
   const server = app.listen(config.port, config.host, () => {
@@ -125,8 +134,24 @@ function start() {
         geminiKey: process.env.GEMINI_API_KEY?.trim() ? "configured" : "not set (Simulator Mode / BYOK)",
       })
     );
-    if (servingDist) {
-      console.info(`\n  Spellweaver is running → http://${shownHost}:${config.port}\n`);
+    const reachable = config.host === "0.0.0.0" || config.host === "::";
+    if (servingDist && reachable && !process.env.K_SERVICE) {
+      // A classroom computer: print the link students open on the same network
+      const links = lanAddresses().map((ip) => classLink(`http://${ip}:${config.port}`, classCode));
+      console.info(`\n  Spellweaver is running → http://localhost:${config.port}`);
+      if (links.length) {
+        console.info(`\n  Students on the same Wi-Fi open:`);
+        for (const l of links) console.info(`    ${l}`);
+      }
+      if (classCode) {
+        console.info(
+          `\n  The class code in the link (${classCode}) lets students use your Gemini key.` +
+            (generated ? " It changes each time you start the server; set CLASS_CODE in .env to keep it." : "")
+        );
+      }
+      console.info("");
+    } else if (servingDist) {
+      console.info(`\n  Spellweaver is running → ${classLink(`http://${shownHost}:${config.port}`, classCode)}\n`);
     } else if (!config.isProd) {
       console.info(`\n  API ready on http://${shownHost}:${config.port} — open the game at the Vite URL (default http://localhost:5173)\n`);
     }

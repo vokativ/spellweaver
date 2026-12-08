@@ -8,10 +8,15 @@
 # default for a public URL — a baked-in key on an unauthenticated service lets
 # anyone on the internet spend your quota.
 #
-# To bake your key in anyway (e.g. a private classroom URL), opt in explicitly:
+# To use your key for a class, opt in:
 #   DEPLOY_WITH_SERVER_KEY=1 PROJECT_ID=... ./infra/deploy-cloud-run.sh
-# The key is then restricted to cheap text routes (no avatar images / TTS) and
-# per-IP rate limits are enforced. Override with SERVER_KEY_ROUTES / RATE_LIMIT_*.
+# The script then, with no extra steps:
+#   - stores the key in Secret Manager (never in plain service settings or this command line),
+#   - makes a class code (kept across redeploys) and prints the class link to share,
+#   - only spends the key for players who opened that link (others play offline or with their
+#     own key), never for avatar images, and rate-limits each player.
+# New class code (e.g. the link leaked): CLASS_CODE=newcode DEPLOY_WITH_SERVER_KEY=1 ...
+# Override routes or limits with SERVER_KEY_ROUTES / RATE_LIMIT_*.
 #
 # Windows: run from Git Bash or WSL (or use the equivalent `gcloud run deploy`
 # command shown at the bottom of this file in PowerShell).
@@ -59,12 +64,54 @@ if [[ "$DEPLOY_WITH_SERVER_KEY" == "1" ]]; then
     echo "ERROR: DEPLOY_WITH_SERVER_KEY=1 but no GEMINI_API_KEY found in the environment or $ENV_FILE" >&2
     exit 1
   fi
-  ENV_VARS="${ENV_VARS},GEMINI_API_KEY=${GEMINI_API_KEY}"
-  ENV_VARS="${ENV_VARS},SERVER_KEY_ROUTES=${SERVER_KEY_ROUTES:-cast,familiar-eval,zone-coach}"
-  echo "WARNING: deploying $SERVICE_NAME with YOUR Gemini key on a public, unauthenticated URL."
-  echo "         Anyone with the link can spend your quota (rate-limited per IP; avatar/TTS disabled for the server key)."
-  echo "         Set a budget alert: https://console.cloud.google.com/billing/budgets"
+  ENV_VARS="${ENV_VARS},SERVER_KEY_ROUTES=${SERVER_KEY_ROUTES:-cast,familiar-eval,zone-coach,stuck-coach,tts}"
+
+  KEY_SECRET="${SERVICE_NAME}-gemini-key"
+  CODE_SECRET="${SERVICE_NAME}-class-code"
+  echo "Storing your key and class code in Secret Manager ($PROJECT_ID)..."
+  gcloud services enable secretmanager.googleapis.com --project "$PROJECT_ID" --quiet
+
+  # put_secret NAME VALUE: create the secret, or add a version only when the value changed.
+  # The value goes through stdin, so it never shows up in a command line or a log.
+  put_secret() {
+    local name="$1" value="$2"
+    if gcloud secrets describe "$name" --project "$PROJECT_ID" >/dev/null 2>&1; then
+      local current
+      current="$(gcloud secrets versions access latest --secret "$name" --project "$PROJECT_ID" 2>/dev/null || true)"
+      if [[ "$current" != "$value" ]]; then
+        printf '%s' "$value" | gcloud secrets versions add "$name" --project "$PROJECT_ID" --data-file=- >/dev/null
+      fi
+    else
+      printf '%s' "$value" | gcloud secrets create "$name" --project "$PROJECT_ID" \
+        --replication-policy=automatic --data-file=- >/dev/null
+    fi
+  }
+
+  # Keep the same class code across redeploys so the shared link keeps working
+  if [[ -z "${CLASS_CODE:-}" ]]; then
+    CLASS_CODE="$(gcloud secrets versions access latest --secret "$CODE_SECRET" --project "$PROJECT_ID" 2>/dev/null || true)"
+  fi
+  if [[ -z "${CLASS_CODE:-}" ]]; then
+    CLASS_CODE="$(cd "$ROOT_DIR" && node -e 'import("./server/classCode.js").then((m) => console.log(m.generateClassCode()))')"
+  fi
+
+  put_secret "$KEY_SECRET" "$GEMINI_API_KEY"
+  put_secret "$CODE_SECRET" "$CLASS_CODE"
+  unset GEMINI_API_KEY
+
+  # Cloud Run runs as the project's default compute service account: let it read the two secrets
+  PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+  RUN_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+  for secret in "$KEY_SECRET" "$CODE_SECRET"; do
+    gcloud secrets add-iam-policy-binding "$secret" --project "$PROJECT_ID" \
+      --member "serviceAccount:$RUN_SA" --role roles/secretmanager.secretAccessor --quiet >/dev/null
+  done
+  SECRETS_FLAG=(--set-secrets="GEMINI_API_KEY=${KEY_SECRET}:latest,CLASS_CODE=${CODE_SECRET}:latest")
+
+  echo "Deploying $SERVICE_NAME with your Gemini key, for players who open the class link."
+  echo "  Tip: set a budget alert: https://console.cloud.google.com/billing/budgets"
 else
+  SECRETS_FLAG=(--clear-secrets)
   echo "Deploying $SERVICE_NAME to $PROJECT_ID ($REGION) in BYOK/Simulator mode (no server key)."
 fi
 
@@ -80,8 +127,18 @@ gcloud run deploy "$SERVICE_NAME" \
   --memory=512Mi \
   --timeout=30s \
   --cpu-throttling \
-  --set-env-vars="$ENV_VARS"
+  --set-env-vars="$ENV_VARS" \
+  "${SECRETS_FLAG[@]}"
 
+URL="$(gcloud run services describe "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+echo ""
+if [[ "$DEPLOY_WITH_SERVER_KEY" == "1" ]]; then
+  echo "Share this class link with your students (it lets them use your key):"
+  echo "  ${URL}/?class=${CLASS_CODE}"
+  echo "Without the code the game still works, offline (Simulator Mode)."
+else
+  echo "Game link: ${URL}"
+fi
 echo ""
 echo "Deployed. Tear down any time with: PROJECT_ID=$PROJECT_ID REGION=$REGION SERVICE_NAME=$SERVICE_NAME ./infra/teardown.sh"
 

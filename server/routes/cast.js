@@ -10,6 +10,7 @@
  * Security hygiene: NEVER log `x-gemini-api-key`, `req.headers`, user photos, or raw error objects.
  */
 
+import { getActiveClassCode, rateLimitKey, requestHasClassAccess } from "../classCode.js";
 import { Router } from "express";
 import { playtestEnabled } from "../playtest.js";
 import { AI_MODELS } from "../../shared/constants.js";
@@ -50,7 +51,8 @@ export function resolveApiKey(req, routeName) {
     return headerKey.trim();
   }
   const envKey = process.env.GEMINI_API_KEY;
-  if (typeof envKey === "string" && envKey.trim().length > 0) {
+  // The server's key is only spent for players who joined through the class link
+  if (typeof envKey === "string" && envKey.trim().length > 0 && requestHasClassAccess(req)) {
     const allowed = parseServerKeyRoutes(process.env.SERVER_KEY_ROUTES);
     if (!routeName || allowed.has(routeName)) return envKey.trim();
   }
@@ -67,6 +69,7 @@ const MAX_TRANSCRIPT_CHARS = 600;
 // Per-IP rate limits (in memory). Set a value to 0 to disable.
 const apiLimiter = createRateLimiter({
   name: "api",
+  keyFor: rateLimitKey, // per player for class-link players (a school can share one IP)
   windowMs: 60_000,
   max: readLimit(process.env.RATE_LIMIT_PER_MINUTE, 120),
 });
@@ -91,11 +94,13 @@ function resolveCastMode(req) {
   return "auto";
 }
 
-router.get("/health", (_req, res) => {
-  const serverKeyConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
+router.get("/health", (req, res) => {
+  // "Configured" means usable by THIS player: a player without the class code plays offline
+  const serverKeyConfigured = Boolean(process.env.GEMINI_API_KEY?.trim()) && requestHasClassAccess(req);
   res.json({
     ok: true,
     serverKeyConfigured,
+    classCodeRequired: Boolean(getActiveClassCode()),
     defaultMode: serverKeyConfigured ? "live" : "simulator",
     playtestServerLog: playtestEnabled(),
     models: {
