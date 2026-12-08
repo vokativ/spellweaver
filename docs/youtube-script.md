@@ -15,9 +15,9 @@
 
 ### Thumbnail Concept
 - **Visual:** Split-screen screenshot of Stage 1 (`./screenshots/youtube/yt-02-z1-cast.png`) or Stage 4 Hydra (`./screenshots/youtube/yt-06-z4-hydra.png`) on the right, with a clean dark-emerald gradient on the left.
-- **Foreground Callout:** Circle the real target's **dark ground shadow** with a bright gold arrow, and point a red dashed arrow at the floating **shadowless Mirage** (`FAKE`).
+- **Foreground Callout:** Circle the solid real target with a bright gold arrow, and point a red dashed arrow at the see-through **Mirage** (`FAKE`).
 - **Text Overlay (3 words max, bold sans-serif):** `TEACH AI IN 20 MIN` (or `4 AI HABITS`).
-- **Rule:** Keep the presenter's face small or omit it—the colorful RPG battle arena + ground shadow visual contrast does the heavy lifting in a feed full of gray ChatGPT screenshots.
+- **Rule:** Keep the presenter's face small or omit it—the colorful RPG battle arena + real-vs-mirage visual contrast does the heavy lifting in a feed full of gray ChatGPT screenshots.
 
 ### Pinned Comment (Copy-Paste Ready)
 > Run Spellweaver yourself — it's free, open source, and runs locally in ~2 minutes (no API key needed): https://github.com/vokativ/spellweaver
@@ -44,10 +44,10 @@ Spellweaver runs 100% free offline in Simulator Mode ($0 API spend). If you want
 
 ⏱️ CHAPTERS
 0:00 Why Tool-Specific AI Workshops Fail
-0:45 Stage 1: Observatory Meadow (Vague vs. Clear Prompts & Shadows)
-2:00 Stage 2: Summoning Circle (Delegating Roles to AI Agents)
-3:15 Stage 3: Ancient Ruins (Guardrails, Crystal Lantern & Test Swarm)
-4:45 Stage 4: Hallucination Hydra Boss (All 4 Habits + Resonance Finisher)
+0:45 Stage 1: Observatory Meadow (Training Ground: One Habit per Dummy)
+2:00 Stage 2: Summoning Circle (Teaching AI Helpers Their Jobs)
+3:15 Stage 3: Garden Ruins (Protection Ring & Swarm Trial)
+4:45 Stage 4: Hallucination Hydra Boss (Find the Real Head)
 5:45 Who This Is For & How to Run It for $0
 6:45 Bonus: Get a Free Gemini API Key in 60 Seconds
 
@@ -94,16 +94,14 @@ This is **Spellweaver**. It is a free, open-source 20-minute browser game. No lo
 
 ### `0:45` — Stage 1: Observatory Meadow (0:45–2:00)
 
-- **Encounter:** `Observatory Meadow — Spellcraft Basics`
-- **Targets on screen:** `Straw Dummy` (`middle` slot, dark ground shadow, Fire weakness) and `Mirage Dummy` (`bottom` slot, floating, **no shadow**)
-- **Starter Cards in Row 1:** `Frost bolt middle dummy` · `Check shadow on bottom dummy` · `Fire bolt middle dummy, verify shadow`
+- **Encounter:** `Observatory Meadow — Training Ground` (5 training dummies, one habit at a time, no timer)
+- **Lesson order:** `Dummy 1 · Say WHAT you want` → `Dummy 2 · Say WHICH one` (solid dummy vs. see-through mirage) → `Dummy 3 · Say what to AVOID` (glass lanterns) → `Dummy 4 · Ask it to CHECK` (identical twins) → `Finale · Everything together` (a real imp that bites back)
+- **Starter Card on Dummy 1:** `Hit the dummy with fire` (Dummy 2 shows a fill-in-the-blank card; after that, no cards)
 
-> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-02-z1-cast.png` — Zoom briefly on the ground shadows beneath `Straw Dummy` vs. the floating `Mirage Dummy`, then highlight the 4 Habit Gems (`◆ GOAL`, `● CONTEXT`, `⬡ RULES`, `▲ CHECK`) in the bottom dock.
+> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-02-z1-cast.png` — Zoom briefly on the solid dummy vs. the see-through, flickering mirage, then highlight the 4 Habit Gems (`◆ GOAL`, `● CONTEXT`, `⬡ RULES`, `▲ CHECK`) in the bottom dock.
 
 **[SPEAK]:**
-Here is Stage 1: **Observatory Meadow**. Notice two things right away. First, it is turn-based. There is no countdown timer, so nobody panics. Second, look at the ground.
-
-The **Straw Dummy** in the middle casts a dark shadow. The **Mirage Dummy** at the bottom floats with no shadow at all. That is an AI hallucination—confident on the surface, fake underneath.
+Here is Stage 1: the **Training Ground** in the Observatory Meadow. The Archmage names the four habits, then you walk over to the dummy. Notice two things right away. First, it is turn-based. There is no countdown timer, so nobody panics. Second, it teaches one habit at a time—five dummies, each one adding a habit.
 
 Watch what happens when I give AI a lazy, vague prompt—the kind we all type when we are in a hurry.
 
@@ -111,129 +109,135 @@ Watch what happens when I give AI a lazy, vague prompt—the kind we all type wh
 > `Do magic!`
 
 **[SPEAK]:**
-Look at the bottom bar. Almost none of the four Habit Gems lit up. When I cast it, the spell fizzles. No lecture, no red error wall—you just *feel* why vague instructions waste time.
+Look at the bottom bar. None of the four Habit Gems lit up. When I cast it, the spell fizzles, and the Archmage says: *the spell didn't know what to do.* No lecture, no red error wall—you just *feel* why vague instructions waste time.
 
-Now watch the four gems—**Goal**, **Context**, **Rules**, and **Check**—light up in real time as I type a clear instruction.
+Now watch the gems light up in real time as I say what I want.
 
-**[TYPE / SPEAK THIS — Clear Prompt (or click Card 3)]:**
-> `Fire bolt middle dummy, verify shadow`
+**[TYPE / SPEAK THIS — Dummy 1 (or click the card)]:**
+> `Hit the dummy with fire`
 
 **[SPEAK]:**
-Boom. **Goal**: Fire bolt. **Context**: middle dummy. **Verification**: verify shadow. The real dummy takes a clean hit, the Mirage pops, and at the end of the stage, Spellweaver connects the mechanic straight to daily work: *state your goal, name your target, and verify AI claims.*
+Clean hit. Next dummy: two targets, and one is a see-through mirage. That is an AI hallucination—confident on the surface, fake underneath. Say *which* one—*hit the solid dummy with fire*—and the spell finds it. Then come glass lanterns that crack if the spell splashes, and finally identical twins you can't tell apart by looking. By Dummy 4, one spell carries all four habits:
 
-> **Presenter Tip ("Do NOT get stuck here"):** You only need one vague cast and one clean cast to land the point. If the Straw Dummy still has a sliver of HP, click Card 3 (`Fire bolt middle dummy, verify shadow`) once more to finish the fight cleanly and move on.
+**[TYPE / SPEAK THIS — Dummy 4]:**
+> `Check which dummy is real first, then hit it with fire and don't touch the lanterns`
+
+**[SPEAK]:**
+**Goal**: hit it with fire. **Context**: the real dummy. **Guardrail**: don't touch the lanterns. **Check**: which one is real first. And if you pick the right twin without checking? The game tells you it was luck, not skill.
+
+> **Presenter Tip ("Do NOT get stuck here"):** You only need the vague cast, Dummy 1, and the Dummy 4 spell to land the point. Jump-cut Dummies 2, 3 and the Finale, or use the `Z2 Circle` tab to move on.
 
 ---
 
 ### `2:00` — Stage 2: Summoning Circle (2:00–3:15)
 
+- **No walking:** after the **Chapter 2 scroll**, the lessons start immediately as battles, back to back.
 - **Encounters:**
-  1. `Summoning Circle — Scout Sprite` (`Armored Dummy` in `top` slot, Spark weakness; `Holo Decoy` in `bottom` slot)
-  2. `Summoning Circle — Ward Golem` (`Bubble Launcher` in `front` slot, telegraphs `🫧 14`)
-  3. `Summoning Circle — Critic Wisp` (`Glitch Imp` in `top` slot, telegraphs `⚔ 12`; `Mirage Imp` in `bottom` slot)
-- **Starter Cards to show:**
-  - Scout: `Spark bolt top dummy core`
-  - Ward: `Safe protection ring that moves with me`
-  - Critic: `Verify shadow on bottom, strike top imp`
+  1. `Summoning Circle — Meet the Scout` (says **WHICH one**: a solid purple imp vs. a see-through mirage)
+  2. `Summoning Circle — Meet the Ward` (what to **AVOID** / protect: an imp throws bubbles at a glass lantern)
+  3. `Summoning Circle — Meet the Critic` (**CHECK**: twin imps that look exactly the same), then the **Team Sync** finale
+- **Each lesson:** meet the helper → teach it its job in one spell → fight with it. The helper remembers its job, so later you only cast your own spell.
+- **Team Chemistry cards** show how well the helpers' jobs fit together while you type.
 
-> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-03-z2-dojo.png` — Show the Summoning Circle with the active Familiar orbiting beside the hero and its role tag (`Scout • Spot`, `Ward • Shield`, `Critic • Check`).
+> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-03-z2-dojo.png` — Show a Summoning Circle lesson battle with a helper beside the hero.
 
 **[SPEAK]:**
 Once people learn basic prompting, they hit the next wall: they dump a massive, 10-step job into one single AI prompt and wonder why the output gets messy.
 
-Stage 2—the **Summoning Circle**—fixes that. It introduces **multi-agent teamwork** in plain English. Instead of doing everything yourself, you train three specialized helpers, one drill at a time:
+Stage 2—the **Summoning Circle**—fixes that. It introduces **multi-agent teamwork** in plain English. Instead of doing everything yourself, you teach three helpers, one battle at a time. You type each helper's job *once*, and it remembers—just like custom instructions for an AI agent.
 
-- First, **Scout Sprite** — *Context*. Give Scout clear context, and Scout locks onto the real **Armored Dummy** at the top instead of chasing decoys.
+- First, the **Scout** — it finds the *right* target. Two imps: one solid purple, one see-through.
 
-**[TYPE / SPEAK THIS — Drill 1 (Scout)]:**
-> `Spark bolt top dummy core`
-
-**[SPEAK]:**
-- Second, **Ward Golem** — *Guardrails*. Ward shields the front lane against the **Bubble Launcher** so incoming damage never lands.
-
-**[TYPE / SPEAK THIS — Drill 2 (Ward)]:**
-> `Safe protection ring that moves with me`
+**[TYPE / SPEAK THIS — Teach the Scout]:**
+> `Find the solid purple imp, not the see-through one`
 
 **[SPEAK]:**
-- Third, **Critic Wisp** — *Verification*. Critic fact-checks the shadowless **Mirage Imp** at the bottom before you commit your spell to the real **Glitch Imp** at the top.
+Its job is saved. In the fight, I don't repeat it. I just say *hit it with fire*, and the Scout finds the real imp by itself.
 
-**[TYPE / SPEAK THIS — Drill 3 (Critic)]:**
-> `Verify shadow on bottom, strike top imp`
+- Second, the **Ward** — it *protects* what matters. That imp throws bubbles at a glass lantern.
+
+**[TYPE / SPEAK THIS — Teach the Ward]:**
+> `Protect the lantern`
 
 **[SPEAK]:**
-That is the exact mental model behind modern multi-agent AI workflows: **Scout** gathers the right files, **Ward** enforces the rules, and **Critic** checks the facts. A ten-year-old gets it in two minutes. An executive gets it in two minutes.
+- Third, the **Critic** — it *checks* before you strike. These twin imps look exactly the same. Nobody can tell by looking.
 
-> **Presenter Tip ("Do NOT get stuck here"):** Keep Stage 2 moving briskly—show one full cast in Drill 1 (Scout), then either jump-cut through Drills 2 and 3 or narrate over quick B-roll so you don't spend three minutes on Dojo drills.
+**[TYPE / SPEAK THIS — Teach the Critic]:**
+> `Check which imp is real before we strike`
+
+**[SPEAK]:**
+Then the twist: three helpers with no plan all rush the same imp and bump into each other. A team needs one rule everyone follows.
+
+**[TYPE / SPEAK THIS — Team Rule]:**
+> `Take turns and share what you find`
+
+**[SPEAK]:**
+Now they take turns: find, check, protect. That is the exact mental model behind modern multi-agent AI workflows: **Scout** gathers the right files, **Ward** enforces the rules, **Critic** checks the facts, and a shared rule keeps them from tripping over each other. A ten-year-old gets it in two minutes. An executive gets it in two minutes.
+
+> **Presenter Tip ("Do NOT get stuck here"):** Keep Stage 2 moving briskly—show the Scout lesson in full (teach, then fight with just *hit it with fire*), then jump-cut through the Ward and Critic lessons and land on the Team Sync finale.
 
 ---
 
-### `3:15` — Stage 3: Ancient Ruins — Protective Rings & Swarm Lab (3:15–4:45)
+### `3:15` — Stage 3: Garden Ruins — Ring Trial & Swarm Trial (3:15–4:45)
 
-- **Encounter 3A:** `Ancient Ruins — Protective Ring Trial` (`Volley Imp A` in `top`, `Volley Imp B` in `bottom`, each telegraphing `⚔ 18`)
+- **No "start" button:** imps roam the ruins as a pack. Bump into the pack to start each trial.
+- **Encounter 3A:** `Garden Ruins — Protective Ring Trial` (`Volley Imp A` and `Volley Imp B` aim a heavy volley at you)
   - Starter Card: `Safe protection ring that moves with me`
-- **Encounter 3B:** `Ancient Ruins — Swarm Lab` (`Real Imp` in `top`, `Mirage Decoy` in `bottom`, fragile allied **`Crystal Lantern`** in `front`/center lane with `🛡 Ally`)
-  - Starter Card: `Strike only top imp, avoid lantern, verify shadow`
-  - **Key UI Button:** Glowing emerald **`Test Swarm`** button on the right side of Row 1!
+- **Encounter 3B:** `Garden Ruins — Swarm Trial` (a second roaming pack, with see-through decoys, and a fragile **`Glass Lantern`**)
+  - Starter Card: `Hit the real imp and keep away from the lantern`
 
-> **[SCREENSHOT / B-ROLL]:** Cut from `./screenshots/youtube/yt-04-z3-ring.png` (Protective Ring Trial) to `./screenshots/youtube/yt-05-z3-swarm.png` (Swarm Lab showing the Crystal Lantern in the center lane and the emerald `Test Swarm` button).
+> **[SCREENSHOT / B-ROLL]:** Cut from `./screenshots/youtube/yt-04-z3-ring.png` (Protective Ring Trial) to `./screenshots/youtube/yt-05-z3-swarm.png` (Swarm Trial with the lantern in the center lane and the helpers beside the hero).
 
 **[SPEAK]:**
-Stage 3—the **Ancient Ruins**—is my favorite part of the game, because it teaches **guardrails** visually.
+Stage 3—the **Garden Ruins**—teaches **guardrails** visually, then shows your helpers working on their own.
 
-First, in the **Protective Ring Trial**, two Volley Imps aim heavy attacks at you. If you just type *"fire ring"*, the ring traps you and burns you—classic monkey's-paw AI. You have to add an explicit guardrail.
+A pack of imps roams the ruins. Bump into them, and the **Protective Ring Trial** starts: two Volley Imps aim a heavy volley at you. If you just ask for *"a protection ring"*, it stays behind when you jump aside, and it burns you too—classic monkey's-paw AI. You have to add explicit guardrails.
 
 **[TYPE / SPEAK THIS — Ring Trial]:**
 > `Safe protection ring that moves with me`
 
 **[SPEAK]:**
-Now the ring follows you, blocks the volley, and reflects it back.
+Now the ring moves with you, never hurts you, and the volley bounces right off.
 
-Then you enter the **Swarm Lab**. Look at the center lane: a fragile, allied **Crystal Lantern**. Think of that lantern as your company's pricing sheet, customer database, or compliance policy. You must defeat the **Real Imp** at the top, pop the **Mirage Decoy** at the bottom, and **never** splash the lantern.
+Then a second pack roams in, and some of those imps are see-through fakes. Bump into it for the **Swarm Trial**. Look at the center lane: a fragile **Glass Lantern**. Think of that lantern as your company's pricing sheet, customer database, or compliance policy.
 
-Even better—look at this glowing green button in the command dock: **`Test Swarm`**. Let's click it live.
+Here is the payoff from Stage 2: the helpers remember their jobs. The **Scout** finds the real imp, the **Ward** guards the lantern, and the **Critic** pops the fakes. I just say what I want.
 
-**[ACTION ON CAMERA]:** Click **`Test Swarm`** in Row 1 of the bottom dock.
-
-**[SPEAK]:**
-Watch the handoff happen in real time without risking a single point of health: **Scout** spots the real imp, **Critic** pops the decoy, and **Ward** shields the lane. Testing a workflow in a sandbox *before* running it on live data—that is a habit every team needs.
-
-Now let's finish the room with a scoped guardrail spell.
-
-**[TYPE / SPEAK THIS — Swarm Lab]:**
-> `Strike only top imp, avoid lantern, verify shadow`
+**[TYPE / SPEAK THIS — Swarm Trial]:**
+> `Hit the real imp and keep away from the lantern`
 
 **[SPEAK]:**
-Clean hit. Lantern untouched. And if a learner *does* accidentally shatter the lantern? There is no harsh "Game Over" screen—just a calm **Time Rewind** with one short hint so they fix the rule and try again.
+Clean hit. Lantern untouched. Once AI helpers have clear jobs, you only need to say what you want. And if a learner runs out of Resolve? There is no harsh "Game Over" screen—just a calm **Time Rewind** so they fix the rule and try again.
 
-> **Presenter Tip ("Do NOT get stuck here"):** Do not skip clicking **`Test Swarm`**—it is the single best visual payoff for HR/L&D viewers watching multi-agent handoffs. If you accidentally splash the Crystal Lantern during recording, keep it in! Showing the calm **Time Rewind** proves safe-sandbox failure better than talking about it.
+> **Presenter Tip ("Do NOT get stuck here"):** For the Ring Trial, try a bare `protection ring` first—the ring left behind and the burn are the single best visual payoff for guardrails. In the Swarm Trial, pause on the moment each helper does its job.
 
 ---
 
 ### `4:45` — Stage 4: Hallucination Hydra Boss (4:45–5:45)
 
 - **Encounter:** `Highland Temple — The Hallucination Hydra`
-- **Targets on screen:** 3 Hydra heads — `Crown Viper`, `Visor Drake`, `Collar Serpent`. Only **one** casts a dark ground shadow (real head, telegraphs `🔥 24`); the other two are Mirages (`🌀 Shuffle`).
-- **Key Mechanic:** Heads **only** shuffle during `Foe Turn`—never while you are thinking. When Scout, Critic, and Ward sync, the command dock glows gold for the **Swarm Resonance** finisher.
-- **Starter Cards in Row 1:** `Verify shadow, strike real head, avoid mirages` · `Safe protection ring that moves with me` · `Frost bolt verified real head, skip mirages`
+- **Targets on screen:** 3 Hydra heads — `Crown Viper`, `Visor Drake`, `Collar Serpent`. Only **one** is real; the other two are see-through Mirages that boast *"I'm definitely real!"*
+- **Key Mechanic:** Heads **only** shuffle during the enemy turn—never while you are thinking. The Hydra's fog confuses your helpers, so they only act when you **call them by name**.
+- **Starter Cards in Row 1:** `Check which head is real, then hit it` · `Critic, find the real head. Then hit the real head` · `Hit the head that is not a mirage`
 
-> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-06-z4-hydra.png` — Show the articulated 3-headed Hydra, the dark ground shadow under the real head, and the golden Resonance border on the command dock.
+> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-06-z4-hydra.png` — Show the articulated 3-headed Hydra and the see-through mirage heads next to the real one.
 
 **[SPEAK]:**
 Finally, Stage 4: **Highland Temple — The Hallucination Hydra**.
 
-Three heads: **Crown Viper**, **Visor Drake**, and **Collar Serpent**. Two are convincing illusions. Only one casts a real shadow. And notice the calm design: the heads *only* shuffle during the enemy turn—never while you are thinking.
+Three heads: **Crown Viper**, **Visor Drake**, and **Collar Serpent**. Two are convincing illusions, and they all insist they are real. And notice the calm design: the heads *only* shuffle during the enemy turn—never while you are thinking.
 
-Here, all four habits and all three Familiars come together. Watch **Scout** and **Critic** expose the shadowed head, while **Ward** holds the line. When the dock glows gold, we trigger the **Swarm Resonance** finisher.
+Here, all four habits come together. The Hydra's fog confuses your helpers, so they only act when you call them by name. Watch: I ask the **Critic** to find the real head, and then I strike.
 
-**[TYPE / SPEAK THIS — Boss Cast (or click Card 1 / Card 3)]:**
-> `Verify shadow, strike real head, avoid mirages`
+**[TYPE / SPEAK THIS — Boss Cast (or click Card 2)]:**
+> `Critic, find the real head. Then hit the real head`
 
 **[SPEAK]:**
 And when the Hydra is tamed, you don't just get a "You Win" screen. You get two things you can actually use tomorrow:
 1. A downloadable **Wizard Mastery Badge** (a clean PNG learners can share with their team or teacher).
 2. A **4-Habit AI Cheatsheet** that translates every stage side-by-side into real prompts for Gemini, Copilot, ChatGPT, and Claude.
 
-> **Presenter Tip ("Do NOT get stuck here"):** The Hydra has 240 HP and usually takes 2–3 casts. Record the first cast and the golden Resonance finisher, and speed-ramp or jump-cut the middle turn if needed so pacing stays snappy.
+> **Presenter Tip ("Do NOT get stuck here"):** The Hydra has 240 HP and usually takes 2–3 casts. Record the first cast and the final blow, and speed-ramp or jump-cut the middle turn if needed so pacing stays snappy.
 
 ---
 
@@ -281,8 +285,8 @@ Links to the setup guide, the HR and teacher guides, the GitHub repo, and Google
 | Timestamp | Asset Path | What It Shows |
 | :--- | :--- | :--- |
 | `0:00` | `./screenshots/youtube/yt-01-onboarding.png` | Title / onboarding entry screen & welcoming meadow tone |
-| `0:45` | `./screenshots/youtube/yt-02-z1-cast.png` | Stage 1 Observatory Meadow (`Straw Dummy` shadow vs. floating `Mirage Dummy` + 4 live Habit Gems) |
-| `2:00` | `./screenshots/youtube/yt-03-z2-dojo.png` | Stage 2 Summoning Circle (`Scout`, `Ward`, `Critic` role delegation drills) |
+| `0:45` | `./screenshots/youtube/yt-02-z1-cast.png` | Stage 1 Observatory Meadow Training Ground (real dummy vs. see-through mirage + 4 live Habit Gems) |
+| `2:00` | `./screenshots/youtube/yt-03-z2-dojo.png` | Stage 2 Summoning Circle (meet, teach, and fight with `Scout`, `Ward`, `Critic`) |
 | `3:15` | `./screenshots/youtube/yt-04-z3-ring.png` | Stage 3A Protective Ring Trial (`Volley Imp A/B` + `"moves with me"` guardrail) |
-| `3:45` | `./screenshots/youtube/yt-05-z3-swarm.png` | Stage 3B Swarm Lab (`Crystal Lantern` ally in center lane + glowing emerald `Test Swarm` button) |
-| `4:45` | `./screenshots/youtube/yt-06-z4-hydra.png` | Stage 4 Hallucination Hydra Boss (3 heads, shadowed real head, golden Resonance finisher) |
+| `3:45` | `./screenshots/youtube/yt-05-z3-swarm.png` | Stage 3B Swarm Trial (lantern in the center lane, helpers doing their taught jobs) |
+| `4:45` | `./screenshots/youtube/yt-06-z4-hydra.png` | Stage 4 Hallucination Hydra Boss (3 heads: one real, two see-through mirages) |

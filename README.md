@@ -7,9 +7,9 @@ Spellweaver is a calm, 20-minute browser RPG inspired by *Zelda*, *Heroes of Mig
 > **Run it yourself in ~2 minutes.** No account and no API key needed. See the [Quickstart](#quickstart-2-minutes).  
 > **Documentation Site (GitHub Pages):** [https://vokativ.github.io/spellweaver/](https://vokativ.github.io/spellweaver/)
 
-![Stage 1 Observatory Meadow tactical battle with real Straw Dummy, shadowless Mirage Dummy, near-hero tip, and 2-row command dock](docs/screenshots/battle-tutorial.png)
+![Stage 1 Observatory Meadow Training Ground battle with a solid real dummy, a see-through Mirage Dummy, near-hero tip, and 2-row command dock](docs/screenshots/battle-tutorial.png)
 
-*Visual cause-and-effect beats slide decks: the real Straw Dummy casts a dark ground shadow, the Mirage Dummy floats with none, a short coaching tip appears right beside the hero, and four colored habit gems light up live as you type.*
+*Visual cause-and-effect beats slide decks: the real dummy is solid, the Mirage Dummy is see-through and flickers, a short coaching tip appears right beside the hero, and four colored habit gems light up live as you type.*
 
 ---
 
@@ -32,15 +32,15 @@ All guides live under [`docs/`](docs/index.html) as zero-build static HTML pages
 
 Human memory locks onto space and immediate consequence far faster than bullet points on a slide.
 
-| Sunlit Overworld (Stage 1 Meadow) | Tactical Battle (Real vs. Mirage Shadows) |
+| Sunlit Overworld (Stage 1 Meadow) | Training Ground Battle (Real vs. Mirage) |
 | :---: | :---: |
 | ![Overworld Meadow](docs/screenshots/overworld-meadow.png) | ![Stage 1 Tactical Battle](docs/screenshots/battle-tutorial.png) |
-| *A welcoming top-down meadow with a friendly Archmage mentor and zero walls of text.* | *Near-hero coaching bubbles and unmistakable ground shadows teach verification at a glance.* |
+| *A welcoming top-down meadow: the Archmage narrates the four habits, then you walk to the training dummy.* | *Five dummies teach one habit at a time; near-hero coaching bubbles and see-through mirages teach verification at a glance.* |
 
 | Multi-Agent Swarm & Guardrails (Stage 3 Ruins) | Hallucination Hydra Boss (Stage 4 Temple) |
 | :---: | :---: |
-| ![Stage 3 Swarm Lab](docs/screenshots/battle-swarm-lab.png) | ![Stage 4 Hydra Boss](docs/screenshots/battle-hydra-boss.png) |
-| *Coordinate **Scout**, **Critic**, and **Ward** to strike the Real Imp without harming the allied Crystal Lantern.* | *Combine all 4 habits and 3 synced Familiars in a calm finale, then download a PNG Mastery Badge.* |
+| ![Stage 3 Swarm Trial](docs/screenshots/battle-swarm-lab.png) | ![Stage 4 Hydra Boss](docs/screenshots/battle-hydra-boss.png) |
+| *Imps roam the ruins; bump into them for the Protection Ring and Swarm Trials. The **Scout**, **Ward**, and **Critic** you taught in Stage 2 find the real imp, guard the lantern, and pop the fakes.* | *Find the real head among the mirages and call your helpers by name, then download a PNG Mastery Badge.* |
 
 ---
 
@@ -50,10 +50,10 @@ Software menus change every quarter. Good AI habits last for years. Every spell 
 
 1. **Clear Goal** — State the exact outcome you want instead of leaving the AI to guess.
 2. **Context Pointing** — Point to what is actually in front of you (the real target, the right constraint).
-3. **Constraints & Guardrails** — Set explicit boundaries (e.g., *"moves with me and doesn't hurt me"*, *"avoid the Crystal Lantern"*).
-4. **Verification** — Check shadows and evidence to spot fake **Mirages** before committing.
+3. **Constraints & Guardrails** — Set explicit boundaries (e.g., *"moves with me and doesn't hurt me"*, *"don't touch the lanterns"*).
+4. **Verification** — Ask it to check which one is real, so fake **Mirages** and look-alike twins are caught before committing.
 
-In Stages 2–4, players stop asking one AI to do everything. They orchestrate three specialized helpers—**Scout** (context), **Ward** (guardrails), and **Critic** (verification)—mirroring modern multi-agent enterprise workflows.
+In Stage 2, the **Summoning Circle**, players stop asking one AI to do everything. Lesson battles run back to back: they meet three specialized helpers—**Scout** (which one), **Ward** (what to avoid), and **Critic** (check)—teach each one its job in a single spell (it remembers, like custom instructions for an AI agent), and finish by giving the team one shared rule. Those helpers then fight alongside them in Stages 3 and 4, mirroring modern multi-agent enterprise workflows.
 
 ---
 
@@ -249,7 +249,29 @@ Every Gemini call logs the tokens it used (one JSON line per call, never the pro
 | After-zone review (optional) | `gemini-3.8-flash` | ~$0.0011 |
 | Wizard portrait from a photo (optional, once) | `gemini-3.1-flash-image` | ~$0.067 |
 
-**Generated voice lines are the biggest share for students who struggle;** the optional portrait is the biggest single item. Fixed wizard lines are pre-recorded MP3s and cost nothing. On the free and Tier 1 plans each voice model allows only 100 requests a day; after both are used up the game falls back to the browser's own voice. To spend less: turn off AI tips or the wizard voice in Settings, limit `SERVER_KEY_ROUTES` (e.g. drop `avatar`), or use Simulator Mode.
+**Generated voice lines are the biggest share for students who struggle;** the optional portrait is the biggest single item. Fixed wizard lines are pre-recorded MP3s and cost nothing. To spend less: turn off AI tips or the wizard voice in Settings, limit `SERVER_KEY_ROUTES` (e.g. drop `avatar`), or use Simulator Mode.
+
+### Voice limits for a whole class (Tier 2)
+
+The wizard's **fixed lines are pre-recorded** and never use your quota. Only *generated* lines (AI tips and "stuck" hints) call the Gemini voice models, and those have a **daily limit per project**:
+
+| Your project's tier | How you get it | Voice requests per day (each voice model) |
+| :--- | :--- | :--- |
+| Free | Just an API key | Very few (enough to try it, not for a class) |
+| Tier 1 | Turn on billing for the key's project | 100 |
+| Tier 2 | $100 paid in total on that billing account (see below) | Much higher (about 10,000 reported; check yours) |
+
+When both voice models hit their daily limit, the game keeps working: the wizard switches to the **browser's own voice** for generated lines until the next day (Pacific time). On Tier 1 that can happen within one class period, so **for a class, use a Tier 2 key** or accept the browser voice for tips.
+
+**How to get Tier 2** (in [Google AI Studio](https://aistudio.google.com/), signed in as the key's owner):
+
+1. Open **Settings → Billing** (or the **Usage & billing** page) for the project your key belongs to, and turn on billing if it isn't on yet. That makes it Tier 1.
+2. Reach **$100 of total spend** on that billing account. Either **prepay $100 of credit** (Tier 2 right away), or pay as you go: Tier 2 then needs $100 paid *and* 3 days since your first payment.
+3. The upgrade shows up within a few minutes. Check **Rate limits** in AI Studio for your project: the voice models' "requests per day" should now be far above 100.
+
+The prepaid credit is not an extra fee: the game's normal usage is drawn from it (a class of 30 costs about $4.50 a session at today's prices, see the table above). Tier 2 also raises the monthly spend cap from $250 to $2,000. Set a **budget alert** in Google Cloud Billing if you want an email before spending passes a figure you choose.
+
+Already have a Tier 2 key in a different project? Put it in `.env` as `GEMINI_API_KEY`. To re-record the pre-recorded lines with it without swapping keys: `node scripts/generate-wizard-voices.mjs --key-env BACKUP_GEMINI_API_KEY` (any variable name from `.env` works).
 
 Full breakdown: [`docs/cost/ESTIMATE.md`](docs/cost/ESTIMATE.md). To re-measure for your own models and prompts:
 

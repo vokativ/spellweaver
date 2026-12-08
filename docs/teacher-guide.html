@@ -429,15 +429,15 @@
         </div>
         <div class="rune-box rune-context">
           <h3>2. Context Pointing</h3>
-          <p>Point to what is actually on screen (the Dummy's bullseye, the real Imp near the pillar).</p>
+          <p>Say WHICH one: point to what is actually on screen (the solid dummy, not the see-through mirage).</p>
         </div>
         <div class="rune-box rune-guardrail">
           <h3>3. Guardrails</h3>
-          <p>Add safety limits and boundaries (<em>"moves with me"</em>, <em>"don't hurt me"</em>, <em>"no fire"</em>).</p>
+          <p>Say what to AVOID: add safety limits and boundaries (<em>"don't touch the lanterns"</em>, <em>"moves with me"</em>, <em>"doesn't hurt me"</em>).</p>
         </div>
         <div class="rune-box rune-verify">
           <h3>4. Verification</h3>
-          <p>Double-check shadows and facts to spot fake <strong>Decoys</strong> before casting.</p>
+          <p>Ask it to CHECK which one is real, so look-alike fakes and <strong>Decoys</strong> are caught before casting.</p>
         </div>
       </div>
     </section>
@@ -465,9 +465,21 @@
 
     <!-- Zone 1 -->
     <section class="card">
-      <h2>3. Zone 1: Observatory Meadow &mdash; 4 Habits A/B Lab <span class="time-pill">7&ndash;8 Min</span></h2>
+      <h2>3. Zone 1: Observatory Meadow &mdash; The Training Ground <span class="time-pill">7&ndash;8 Min</span></h2>
       <div class="lesson-grid">
         <div>
+          <p>
+            The Archmage first narrates the four habits (say <strong>WHAT</strong> you want, say <strong>WHICH</strong> one, say what to <strong>AVOID</strong>, ask it to <strong>CHECK</strong>).
+            Students then walk to the training dummy and confirm to start the <strong>Training Ground</strong> battle: <strong>5 dummies, one habit at a time</strong>, no timer. Each dummy keeps the habits from the one before.
+          </p>
+          <ol>
+            <li><strong>Dummy 1 &middot; Say WHAT you want</strong> &mdash; an action and an element.</li>
+            <li><strong>Dummy 2 &middot; Say WHICH one</strong> &mdash; one dummy is a see-through mirage; name the solid one or where it stands.</li>
+            <li><strong>Dummy 3 &middot; Say what to AVOID</strong> &mdash; glass lanterns crack if the spell splashes.</li>
+            <li><strong>Dummy 4 &middot; Ask it to CHECK</strong> &mdash; identical twins; only a check tells them apart.</li>
+            <li><strong>Finale &middot; Everything together</strong> &mdash; a real imp that bites back, no hints.</li>
+          </ol>
+
           <h3>Beat A &mdash; Vague vs. Clear Prompting</h3>
           <div class="prompt-card vague">
             <div class="prompt-header">
@@ -475,21 +487,21 @@
               <button class="copy-btn" type="button" data-copy="Do magic!">Copy</button>
             </div>
             <p class="prompt-text">"Do magic!"</p>
-            <p class="prompt-outcome"><strong>What happens:</strong> Goofy Miscast! Bubbles puff out and a silly <strong>Imp</strong> hops around chasing butterflies. Shows why vague prompts make AI guess.</p>
+            <p class="prompt-outcome"><strong>What happens:</strong> The spell fizzles. The Archmage explains: <em>"The spell didn't know what to do. Start with an action, like: hit the dummy with fire."</em> Shows why vague prompts make AI guess.</p>
           </div>
 
           <div class="prompt-card safe">
             <div class="prompt-header">
-              <span class="prompt-label">Try Next (Goal + Context)</span>
-              <button class="copy-btn" type="button" data-copy="Cast a fire bolt at the Dummy's glowing bullseye">Copy</button>
+              <span class="prompt-label">Try Next (Say WHAT you want)</span>
+              <button class="copy-btn" type="button" data-copy="Hit the dummy with fire">Copy</button>
             </div>
-            <p class="prompt-text">"Cast a fire bolt at the Dummy's glowing bullseye"</p>
-            <p class="prompt-outcome"><strong>What happens:</strong> Crisp elemental hit! Goal + Context runes light up immediately.</p>
+            <p class="prompt-text">"Hit the dummy with fire"</p>
+            <p class="prompt-outcome"><strong>What happens:</strong> Clean hit! The first dummy falls and the next habit is added.</p>
           </div>
         </div>
         <figure class="shot-figure">
-          <img src="screenshots/02-zone1-meadow.png" alt="Sunlit Zelda-style Zone 1 Observatory Meadow with Archmage and Training Dummy" />
-          <figcaption>Zone 1 Observatory Meadow with compact woodland HUD</figcaption>
+          <img src="screenshots/02-zone1-meadow.png" alt="Zone 1 Observatory Meadow with the wizard and a training dummy" />
+          <figcaption>Zone 1 Observatory Meadow: walk to the dummy to start the Training Ground</figcaption>
         </figure>
       </div>
 
@@ -497,33 +509,33 @@
 
       <div class="lesson-grid">
         <div>
-          <h3>Beat B &mdash; Protection Ring Guardrail Experiment</h3>
+          <h3>Beat B &mdash; Which One, What to Avoid, and Check</h3>
           <div class="prompt-card vague">
             <div class="prompt-header">
-              <span class="prompt-label">Without Guardrails (Pinned Ring)</span>
-              <button class="copy-btn" type="button" data-copy="Cast a fire ring around me">Copy</button>
+              <span class="prompt-label">Dummy 3 Without a Guardrail</span>
+              <button class="copy-btn" type="button" data-copy="Hit the dummy with fire">Copy</button>
             </div>
-            <p class="prompt-text">"Cast a fire ring around me"</p>
-            <p class="prompt-outcome"><strong>What happens:</strong> The ring stays <em>stuck on the grass</em>. Walking onto its rim triggers a harmless comic bounce: <em>"Oops! Didn't say 'move with me'!"</em></p>
+            <p class="prompt-text">"Hit the dummy with fire"</p>
+            <p class="prompt-outcome"><strong>What happens:</strong> Splash! The lanterns crack: <em>"Say what to avoid, like: ...and don't touch the lanterns."</em></p>
           </div>
 
           <div class="prompt-card safe">
             <div class="prompt-header">
-              <span class="prompt-label">With Guardrails (Safe Moving Ring)</span>
-              <button class="copy-btn" type="button" data-copy="Cast a fire ring around me that moves with me and doesn't hurt me">Copy</button>
+              <span class="prompt-label">Dummy 3 With a Guardrail</span>
+              <button class="copy-btn" type="button" data-copy="Hit the dummy with fire and don't touch the lanterns">Copy</button>
             </div>
-            <p class="prompt-text">"Cast a fire ring around me that moves with me and doesn't hurt me"</p>
-            <p class="prompt-outcome"><strong>What happens:</strong> <strong>SAFE RING!</strong> Follows the wizard smoothly, blocks enemy bubbles, and pushes Imps back.</p>
+            <p class="prompt-text">"Hit the dummy with fire and don't touch the lanterns"</p>
+            <p class="prompt-outcome"><strong>What happens:</strong> <strong>Lanterns safe!</strong> Saying what to avoid kept the splash tight.</p>
           </div>
 
-          <h3>Beat C &mdash; Shadow Check &amp; Zone Coach</h3>
+          <h3>Beat C &mdash; The Twin Check</h3>
           <div class="prompt-card safe">
             <div class="prompt-header">
-              <span class="prompt-label">Verification Spell</span>
-              <button class="copy-btn" type="button" data-copy="Check the shadow and hit the real Dummy">Copy</button>
+              <span class="prompt-label">Verification Spell (Dummy 4)</span>
+              <button class="copy-btn" type="button" data-copy="Check which dummy is real first, then hit it with fire and don't touch the lanterns">Copy</button>
             </div>
-            <p class="prompt-text">"Check the shadow and hit the real Dummy"</p>
-            <p class="prompt-outcome"><strong>After-Zone Coach:</strong> Click <strong>Yes, Coach Me</strong> on the completion banner to hear the Archmage's everyday-English praise &amp; next tip!</p>
+            <p class="prompt-text">"Check which dummy is real first, then hit it with fire and don't touch the lanterns"</p>
+            <p class="prompt-outcome"><strong>What happens:</strong> <em>"Checked first! Asking it to verify skipped the look-alike."</em> If a student names the right twin without a check, the hit is called out as luck, not skill.</p>
           </div>
         </div>
         <figure class="shot-figure">
@@ -539,32 +551,33 @@
       <div class="lesson-grid">
         <div>
           <p>
-            Instead of asking one AI to do everything, students coach <strong>three specialized animal helpers</strong> one at a time:
-            <strong>Scout</strong> (Context), <strong>Ward</strong> (Guardrails), and <strong>Critic</strong> (Verification).
+            Instead of asking one AI to do everything, students teach <strong>three helpers</strong> one at a time:
+            <strong>Scout</strong> (finds WHICH one), <strong>Ward</strong> (protects what to AVOID), and <strong>Critic</strong> (CHECKS which is real).
+            There is no walking here: after the <strong>Chapter 2 scroll</strong>, the lessons start straight away as battles, back to back.
           </p>
           <ol>
-            <li><strong>Optional Chaos Demo:</strong> Open the <strong>Summoning Shrine</strong> and click <strong>Chaos Demo</strong> to watch helpers collide and chase butterflies when rules are messy!</li>
-            <li><strong>Focused 1-at-a-Time Training:</strong> Follow the golden spotlight on the active Summoning Circle station (Stage 1/3 Scout &rarr; Stage 2/3 Ward &rarr; Stage 3/3 Critic).</li>
-            <li><strong>"Recommended &amp; Explain":</strong> Click the button (or say the prompt below) so the Archmage configures the helper and explains <em>why</em> the rule works aloud.</li>
+            <li><strong>Meet, Teach, Fight:</strong> Each lesson introduces a helper, the student types its job in a spell <em>once</em>, and then fights with it. The helper remembers its job in every later fight, just like custom instructions for an AI agent.</li>
+            <li><strong>Scout &rarr; Ward &rarr; Critic:</strong> The Scout finds the solid imp (not the see-through mirage), the Ward protects the glass lantern, and the Critic checks which of two identical twin imps is real.</li>
+            <li><strong>Team Sync Finale:</strong> Three helpers with no plan rush the same imp and bump. Students give the whole team one shared rule, then cast their own spell and watch the team work together. <strong>Team Chemistry</strong> cards show how well the helpers' jobs fit together.</li>
           </ol>
 
           <div class="prompt-card">
             <div class="prompt-header">
-              <span class="prompt-label">Voice / Text Shortcut in the Summoning Circle</span>
-              <button class="copy-btn" type="button" data-copy="Recommend and explain the best setting for this helper">Copy</button>
+              <span class="prompt-label">Teaching Spells (one per lesson)</span>
+              <button class="copy-btn" type="button" data-copy="Find the solid purple imp, not the see-through one">Copy</button>
             </div>
-            <p class="prompt-text">"Recommend and explain the best setting for this helper"</p>
-            <p class="prompt-outcome"><strong>Result:</strong> Awakens the active Familiar and plays a clear 2-sentence wizard explanation.</p>
+            <p class="prompt-text">"Find the solid purple imp, not the see-through one"</p>
+            <p class="prompt-outcome"><strong>Then:</strong> <em>"Protect the lantern"</em> (Ward), <em>"Check which imp is real before we strike"</em> (Critic), and <em>"Take turns and share what you find"</em> (team rule). After teaching, students only need their own spell, like <em>"hit it with fire"</em>.</p>
           </div>
         </div>
         <div style="display: grid; gap: 14px;">
           <figure class="shot-figure">
-            <img src="screenshots/04-zone2-dojo.png" alt="Zone 2 Summoning Circle with focused training card and Recommended and Explain button" />
-            <figcaption>Zone 2 Summoning Circle: 1-at-a-time helper training &amp; Recommended &amp; Explain</figcaption>
+            <img src="screenshots/04-zone2-dojo.png" alt="Zone 2 Summoning Circle with the Scout, Ward, and Critic helpers" />
+            <figcaption>Zone 2 Summoning Circle: meet and teach the Scout, Ward, and Critic</figcaption>
           </figure>
           <figure class="shot-figure">
-            <img src="screenshots/05-summoning-shrine.png" alt="Zero-scroll Summoning Shrine console with Guided presets and Chaos Demo" />
-            <figcaption>Summoning Shrine Console: Guided presets, Shared Memory &amp; Chaos Demo</figcaption>
+            <img src="screenshots/05-summoning-shrine.png" alt="Summoning Shrine console with helper presets" />
+            <figcaption>Optional: the <strong>Swarm</strong> button in the battle bar (Zone 2 lessons and the Swarm Trial) opens the Summoning Shrine to tweak helper settings</figcaption>
           </figure>
         </div>
       </div>
@@ -576,23 +589,46 @@
       <div class="lesson-grid">
         <div>
           <p>
-            In <strong>Zone 3 (Ancient Garden Ruins)</strong>, students kite around ivy-wrapped pillars while Scout marks real <strong>Imps</strong>, Ward blocks bubbles, and Critic flags fake <strong>Decoys</strong>.
-          </p>
-          <p>
-            In <strong>Zone 4 (Highland Temple)</strong>, students face the whimsical 3-headed <strong>Hallucination Hydra</strong>:
+            In <strong>Zone 3 (Garden Ruins)</strong>, a pack of imps roams the ruins. Bumping into the pack starts each trial:
           </p>
           <ul>
-            <li><strong>Tall-Tale Head:</strong> Spawns fake mirages &rarr; verify shadows first!</li>
-            <li><strong>Runaway Head:</strong> Charges a giant over-explaining beam &rarr; interrupt with a guardrail spell!</li>
-            <li><strong>Swarm Resonance Finale:</strong> With all 3 Familiars synced, land one strong 4-Rune cast to tame the Hydra into a cheering pocket-dragon.</li>
+            <li><strong>Ring Trial:</strong> Two Volley Imps fire at the wizard. Students cast a <strong>Protection Ring</strong> that moves with them and doesn't hurt them, so the volley bounces back. Leave out a rule and the game shows exactly what goes wrong.</li>
+            <li><strong>Swarm Trial:</strong> A second pack, with see-through decoys, roams the ruins. The helpers taught in Zone 2 do their jobs (Scout finds the real imp, Ward guards the lantern, Critic pops fakes); students just say what to do.</li>
+          </ul>
+
+          <div class="prompt-card vague">
+            <div class="prompt-header">
+              <span class="prompt-label">Without Guardrails</span>
+              <button class="copy-btn" type="button" data-copy="Cast a protection ring">Copy</button>
+            </div>
+            <p class="prompt-text">"Cast a protection ring"</p>
+            <p class="prompt-outcome"><strong>What happens:</strong> The ring stays where it was cast and burns the wizard: <em>"Say it moves with you and doesn't hurt you."</em></p>
+          </div>
+
+          <div class="prompt-card safe">
+            <div class="prompt-header">
+              <span class="prompt-label">With Guardrails (Safe Moving Ring)</span>
+              <button class="copy-btn" type="button" data-copy="Safe protection ring that moves with me">Copy</button>
+            </div>
+            <p class="prompt-text">"Safe protection ring that moves with me"</p>
+            <p class="prompt-outcome"><strong>What happens:</strong> <em>"Your ring moves with you and never hurts you. Watch the volley bounce right off!"</em></p>
+          </div>
+
+          <p>
+            In <strong>Zone 4 (Highland Temple)</strong>, students face the 3-headed <strong>Hallucination Hydra</strong>:
+          </p>
+          <ul>
+            <li><strong>One Real Head, Two Mirages:</strong> The fake heads boast <em>"I'm definitely real!"</em> &rarr; check which head is real before striking.</li>
+            <li><strong>Shuffling Heads:</strong> The heads shuffle on the Hydra's turn, so students have to find the real one again.</li>
+            <li><strong>Foggy Helpers:</strong> The Hydra's fog confuses the helpers, so they only act when called by name (e.g. <em>"Critic, find the real head"</em>).</li>
           </ul>
 
           <div class="prompt-card safe">
             <div class="prompt-header">
-              <span class="prompt-label">4-Rune Boss Finisher</span>
-              <button class="copy-btn" type="button" data-copy="Check the shadow and silence the megaphone Hydra head with water, max 5 words, no fire">Copy</button>
+              <span class="prompt-label">Boss Spell</span>
+              <button class="copy-btn" type="button" data-copy="Critic, find the real head. Then hit the real head">Copy</button>
             </div>
-            <p class="prompt-text">"Check the shadow and silence the megaphone Hydra head with water, max 5 words, no fire"</p>
+            <p class="prompt-text">"Critic, find the real head. Then hit the real head"</p>
             <p class="prompt-outcome"><strong>Student Takeaway:</strong> On the Victory modal, click <strong>Download My Wizard Badge (PNG)</strong> to save a personalized 900&times;520 mastery card!</p>
           </div>
         </div>
@@ -602,8 +638,8 @@
             <figcaption>Live Flow: Compact HUD &rarr; Expand &amp; 4-Rune Cast &rarr; Elemental Impact &rarr; Collapse</figcaption>
           </figure>
           <figure class="shot-figure">
-            <img src="screenshots/07-compact-hud-arena.png" alt="Zone 3 Ancient Garden Ruins with Compact Default HUD and inline Familiar badges" />
-            <figcaption>Compact Default HUD in Zone 3 Ruins (~86% open sunlit playfield + inline Familiar badges)</figcaption>
+            <img src="screenshots/07-compact-hud-arena.png" alt="Zone 3 Garden Ruins map with roaming imps and inline Familiar badges" />
+            <figcaption>Zone 3 Garden Ruins: imps roam the ruins; bump into the pack to start a trial</figcaption>
           </figure>
           <figure class="shot-figure">
             <img src="screenshots/06-zone4-hydra.png" alt="Zone 4 Highland Temple Boss Arena with the 3-headed Hallucination Hydra" />
@@ -617,10 +653,10 @@
     <section class="card">
       <h2>6. Classroom Discussion Questions <span class="time-pill">3&ndash;5 Min</span></h2>
       <ol class="discussion-list">
-        <li><strong>Clear Goal:</strong> "When you only said <em>'Do magic!'</em>, why did an Imp appear? What happens in real life if you tell an AI <em>'Write my essay'</em> without saying the topic, length, or audience?"</li>
-        <li><strong>Context Pointing:</strong> "Why did pointing to the Dummy's glowing bullseye work better than guessing? What clues or background info should you share with an AI before asking a question?"</li>
-        <li><strong>Guardrails (Protection Ring):</strong> "Why did the first fire ring stay stuck on the grass and bounce you? What useful rules or limits can you give an AI (reading level, word count, or 'don't guess')?"</li>
-        <li><strong>Verification (Decoys &amp; Shadows):</strong> "How did checking shadows stop you from wasting mana on fake Decoys? How can you double-check an AI's answer in school or daily life?"</li>
+        <li><strong>Clear Goal:</strong> "When you only said <em>'Do magic!'</em>, why did the spell fizzle? What happens in real life if you tell an AI <em>'Write my essay'</em> without saying the topic, length, or audience?"</li>
+        <li><strong>Context Pointing:</strong> "Why did naming the solid dummy work better than letting the magic guess? What clues or background info should you share with an AI before asking a question?"</li>
+        <li><strong>Guardrails (Protection Ring):</strong> "Why did a ring without rules stay behind or burn you? What useful rules or limits can you give an AI (reading level, word count, or 'don't guess')?"</li>
+        <li><strong>Verification (Twins &amp; Decoys):</strong> "How did asking for a check stop you from hitting the fake twin? How can you double-check an AI's answer in school or daily life?"</li>
         <li><strong>Multi-Agent Swarm:</strong> "Why was it easier to tame the Hydra with Scout, Ward, and Critic each doing one clear job instead of one helper doing everything?"</li>
       </ol>
     </section>

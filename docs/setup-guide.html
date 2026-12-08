@@ -504,6 +504,18 @@ NEVER print or echo the value of GEMINI_API_KEY — only report "configured" or 
         <a class="btn btn-ghost" href="https://ai.google.dev/gemini-api/docs/api-key" target="_blank" rel="noopener">Official API Key Docs</a>
         <a class="btn btn-ghost" href="https://www.youtube.com/watch?v=JdKcFCLotZY" target="_blank" rel="noopener">YouTube: Google Cloud Easy Tutorial</a>
       </div>
+
+      <h3>Teaching a whole class? Use a Tier 2 key for the wizard voice</h3>
+      <p>The wizard's fixed lines are pre-recorded and never use your key. Only <em>generated</em> lines (AI tips and hints) call Gemini's voice models, and those have a <strong>daily limit</strong>: very few on a free key, <strong>100 a day per voice model on Tier 1</strong> (billing turned on), and far more on <strong>Tier 2</strong> (about 10,000 reported). When the limit is reached the game keeps working and the wizard uses the browser's own voice for tips until the next day, so on Tier 1 one class can use it up.</p>
+      <ol>
+        <li>In <a href="https://aistudio.google.com/" target="_blank" rel="noopener">Google AI Studio</a>, open billing for your key's project and turn billing on (that is Tier 1).</li>
+        <li>Reach <strong>$100 total spend</strong> on that billing account: <strong>prepay $100 of credit</strong> for Tier 2 right away, or pay as you go and wait until $100 is paid <em>and</em> 3 days have passed since your first payment.</li>
+        <li>Within a few minutes, AI Studio's <strong>Rate limits</strong> page for your project should show the voice models' requests per day well above 100.</li>
+      </ol>
+      <p>The credit pays for the game's normal usage (about $4.50 per class of 30 per session at today's prices); it is not an extra fee. Tier 2 also raises the monthly spend cap from $250 to $2,000. Add a budget alert in Google Cloud Billing if you want a warning email.</p>
+      <div class="links-row">
+        <a class="btn btn-ghost" href="https://ai.google.dev/gemini-api/docs/rate-limits" target="_blank" rel="noopener">Official rate limits &amp; tiers</a>
+      </div>
     </section>
 
     <!-- 4. Three Ways to Run -->
@@ -596,12 +608,12 @@ PROJECT_ID=your-project ./infra/teardown.sh</pre>
         </div>
         <div style="display: grid; gap: 14px;">
           <figure class="shot-figure">
-            <img src="screenshots/07-compact-hud-arena.png" alt="Compact Default HUD in Zone 3 Ancient Garden Ruins" />
-            <figcaption>Compact Default HUD in Zone 3 (~50px bottom bar + inline Familiar chips, ~86% open playfield)</figcaption>
+            <img src="screenshots/07-compact-hud-arena.png" alt="Compact Default HUD on the Zone 3 Garden Ruins map" />
+            <figcaption>Compact Default HUD on the Zone 3 Garden Ruins map (~50px bottom bar + inline helper chips, ~86% open playfield)</figcaption>
           </figure>
           <figure class="shot-figure">
-            <img src="screenshots/05-summoning-shrine.png" alt="Summoning Shrine Familiar Console" />
-            <figcaption>Summoning Shrine Console (works in both Live Gemini &amp; Zero-Key Simulator modes)</figcaption>
+            <img src="screenshots/05-summoning-shrine.png" alt="Summoning Shrine helper console" />
+            <figcaption>Summoning Shrine Console, opened from the <strong>Swarm</strong> button in the battle bar during Zone 2 lessons and the Swarm Trial (works in both Live Gemini &amp; Zero-Key Simulator modes)</figcaption>
           </figure>
         </div>
       </div>
