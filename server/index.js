@@ -136,7 +136,9 @@ function start() {
     );
     const reachable = config.host === "0.0.0.0" || config.host === "::";
     const inContainer = fs.existsSync("/.dockerenv") || Boolean(process.env.K_SERVICE);
-    if (servingDist && inContainer && classCode) {
+    if (servingDist && process.env.K_SERVICE) {
+      // Cloud Run: the code stays out of the logs; npm run cloud:status prints the class link
+    } else if (servingDist && inContainer && classCode) {
       // The container can't see the host's address: print the link shape and the code
       console.info(`\n  Class link: http://<this-host>:<port>/?class=${classCode}\n`);
     } else if (servingDist && reachable && !inContainer) {

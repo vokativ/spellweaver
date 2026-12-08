@@ -79,10 +79,41 @@ const avatarLimiter = createRateLimiter({
   max: readLimit(process.env.AVATAR_RATE_LIMIT_PER_HOUR, 10),
 });
 
+// Class-link players get their own bucket, but one address can't mint endless player ids:
+// this per-address cap still fits a whole school behind one IP (40 players)
+const addressLimiter = createRateLimiter({
+  name: "api-address",
+  windowMs: 60_000,
+  max: readLimit(process.env.RATE_LIMIT_PER_MINUTE, 120) * 40,
+});
+
 router.use((req, res, next) => {
   if (req.method === "GET" && req.path === "/health") return next();
-  return apiLimiter(req, res, next);
+  return addressLimiter(req, res, () => apiLimiter(req, res, next));
 });
+
+/** Encounter fields go into Gemini prompts: keep them as short as the game ever sends. */
+function clipEncounter(raw) {
+  if (!raw || typeof raw !== "object") return {};
+  const str = (v, n = 80) => (typeof v === "string" ? v.slice(0, n) : undefined);
+  const list = (v) => (Array.isArray(v) ? v.slice(0, 6).filter((x) => typeof x === "string").map((x) => x.slice(0, 40)) : undefined);
+  const out = {
+    zoneId: str(raw.zoneId, 40),
+    lessonId: str(raw.lessonId, 60),
+    targetName: str(raw.targetName),
+    targetWeakSpot: str(raw.targetWeakSpot, 120),
+    hazards: list(raw.hazards),
+    activeFamiliars: list(raw.activeFamiliars),
+    requiredHabits: list(raw.requiredHabits),
+    aiTips: typeof raw.aiTips === "boolean" ? raw.aiTips : undefined,
+  };
+  if (raw.habitWeights && typeof raw.habitWeights === "object") {
+    out.habitWeights = Object.fromEntries(
+      Object.entries(raw.habitWeights).slice(0, 4).filter(([, v]) => typeof v === "number")
+    );
+  }
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
+}
 
 function resolveCastMode(req) {
   const raw = req.header("x-cast-mode");
@@ -122,8 +153,7 @@ router.post("/cast", safe(async (req, res) => {
         }
       : null;
 
-  const encounter =
-    body.encounter && typeof body.encounter === "object" ? body.encounter : {};
+  const encounter = clipEncounter(body.encounter);
   const options =
     body.options && typeof body.options === "object" ? body.options : {};
 
@@ -156,7 +186,24 @@ router.post("/cast", safe(async (req, res) => {
 
 router.post("/familiar-eval", safe(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
-  const config = body.config && typeof body.config === "object" ? body.config : body;
+  const raw = body.config && typeof body.config === "object" ? body.config : body;
+  // Helper prompts go into a Gemini prompt: at most 3 helpers, each a short spell
+  const config = {
+    ...raw,
+    familiars: Array.isArray(raw.familiars)
+      ? raw.familiars.slice(0, 3).map((f) =>
+          f && typeof f === "object"
+            ? Object.fromEntries(
+                Object.entries(f).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, MAX_TRANSCRIPT_CHARS) : v])
+              )
+            : f
+        )
+      : raw.familiars,
+    swarm:
+      raw.swarm && typeof raw.swarm === "object"
+        ? { ...raw.swarm, handoffOrder: Array.isArray(raw.swarm.handoffOrder) ? raw.swarm.handoffOrder.slice(0, 3).map((x) => String(x).slice(0, 30)) : [] }
+        : raw.swarm,
+  };
 
   const apiKey = resolveApiKey(req, "familiar-eval");
   const castMode = resolveCastMode(req);
@@ -220,8 +267,8 @@ router.post("/stuck-coach", safe(async (req, res) => {
 router.post("/zone-coach", safe(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const zoneId = Number(body.zoneId) || 1;
-  const zoneName = typeof body.zoneName === "string" ? body.zoneName : "";
-  const castHistory = Array.isArray(body.castHistory) ? body.castHistory : [];
+  const zoneName = typeof body.zoneName === "string" ? body.zoneName.slice(0, 60) : "";
+  const castHistory = Array.isArray(body.castHistory) ? body.castHistory.slice(-20) : [];
   const apiKey = resolveApiKey(req, "zone-coach");
 
   const result = await generateZoneCoachReview({

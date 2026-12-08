@@ -147,7 +147,7 @@ Both paths use the same key from step 3, and students only open a link (no insta
 
 Either way the server prints a **class link** (`.../?class=CODE`). Only players who opened it use your key; anyone else who finds the address plays offline. On Cloud Run the key and the code live in Secret Manager. A key from AI Studio already sits in a Google Cloud project, so Path B uses that project. **We recommend Path B.** On Path A the game runs on your laptop at a plain `http://` address: school networks often block it, browsers disable the microphone on `http`, and the class ends when the laptop sleeps. Cloud Run serves it at `https://` from Google, on any network, with the laptop off, and hosting usually stays within the free allowance. Path A is fine for a quick try-out.
 
-`npm run classroom` builds the game and runs `npm start`, which binds `0.0.0.0` on port 8080. `CLASS_CODE` in `.env` keeps the same link across restarts (`CLASS_CODE=off` only on a trusted network).
+`npm run classroom` builds the game and runs `npm start`, which binds `0.0.0.0` on port 8080. `CLASS_CODE` in `.env` keeps the same link across restarts: use 8+ random letters and digits (`CLASS_CODE=off` only on a trusted private network; Cloud Run ignores "off" and short codes and keeps its own code between starts).
 
 ### All scripts
 
@@ -219,7 +219,7 @@ Everything is optional. All settings are listed with explanations in [`.env.exam
 | `GEMINI_API_KEY` | *(empty → Simulator Mode)* | Server-side Gemini key |
 | `PORT` / `HOST` | dev `3001` / `127.0.0.1`, prod `8080` / `0.0.0.0` | Where the server listens |
 | `SERVER_KEY_ROUTES` | all | Which routes may spend the server key (`cast,familiar-eval,zone-coach,stuck-coach,tts,avatar` or `none`) |
-| `RATE_LIMIT_PER_MINUTE` / `AVATAR_RATE_LIMIT_PER_HOUR` | `120` / `10` | Per-IP limits (`0` disables) |
+| `RATE_LIMIT_PER_MINUTE` / `AVATAR_RATE_LIMIT_PER_HOUR` | `120` / `10` | Per-IP limits; class-link players are counted one by one, with a per-address cap of 40× (`0` disables) |
 | `TRUST_PROXY` | off | Set `1` behind Cloud Run/nginx so limits see real client IPs |
 | `PLAYTEST_LOG` | on in dev, off in production | Set `1` to let a production server save play-test recordings to `playtests/` |
 | `GEMINI_DECISIONS_MODEL`, `GEMINI_TIP_MODEL`, `GEMINI_COACH_MODEL`, `GEMINI_STUCK_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_AVATAR_MODEL` | see `.env.example` | Swap models without code changes |
@@ -319,7 +319,7 @@ PROJECT_ID=your-gcp-project-id REGION=europe-west1 ./infra/deploy-cloud-run.sh
 - `DEPLOY_WITH_SERVER_KEY=1` stores the key from `.env` in **Secret Manager**, makes a class code (kept across redeploys; change it with `CLASS_CODE=...`), and prints the class link. Only class-link players use the key, never for avatar images, rate-limited per player.
 - Tear down: `PROJECT_ID=your-gcp-project-id ./infra/teardown.sh` (also deletes the stored key and class code)
 
-**Docker** (any host): `docker build -t spellweaver . && docker run -p 8080:8080 spellweaver` → http://localhost:8080 (add `-e GEMINI_API_KEY=...` for live mode).
+**Docker** (any host): `docker build -t spellweaver . && docker run -p 8080:8080 spellweaver` → http://localhost:8080 (Simulator Mode). With `-e GEMINI_API_KEY=...` the server makes a class code: live mode is only for players who open the class link printed in the logs.
 
 See **[docs/setup-guide.html](docs/setup-guide.html)** for the full IT checklist, platform table and AI-assistant preflight prompt.
 

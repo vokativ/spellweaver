@@ -36,7 +36,7 @@ const RECOMMENDED_EXPLAIN_RE =
 // Includes the game's four elements (fire, thunder/lightning, water, rock) and the strike words
 // players really use ("kill it with thunder" is a clear goal, even if the tips never say "kill")
 const ACTION_VERBS_RE =
-  /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|thunder|water|rock|rocks|stone|ice|kill|slay|defeat|destroy|attack|zap|smash|burn|shoot|punch|kick|hurl|crush|knock|shield|ward|protect|block|guard|scan|reveal|dispel|verify|check|confirm|heal|summon|stun|slow|focus|hit|banish|tame|clarify|calm|mark|tag|pop|ping|deflect|aim|launch|send|throw|track|intercept|lock|inspect)\b/gi;
+  /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|thunder|water|rock|rocks|ice|kill|slay|defeat|destroy|attack|zap|smash|burn|shoot|punch|kick|hurl|crush|knock|shield|ward|protect|block|guard|scan|reveal|dispel|verify|check|confirm|heal|summon|stun|slow|focus|hit|banish|tame|clarify|calm|mark|tag|pop|ping|deflect|aim|launch|send|throw|track|intercept|lock|inspect)\b/gi;
 
 const OUTCOME_PHRASES_RE =
   /\b(to break|to pop|to dispel|to tame|to clarify|to calm|to shield|to block|so that|until|weakening|stunning|stopping|without harming)\b/gi;
@@ -650,6 +650,7 @@ export function evaluateFamiliarSwarmLocally(config, fallbackReason = "no_api_ke
       const prompt = (fam.freeformPrompt || "").trim();
       const lower = prompt.toLowerCase();
 
+      ACTION_VERBS_RE.lastIndex = 0; // a /g regex keeps its position between .test() calls
       if (ACTION_VERBS_RE.test(prompt) && prompt.split(/\s+/).length >= 4) {
         clearGoal = 0.88;
       } else if (prompt.length >= 10) {

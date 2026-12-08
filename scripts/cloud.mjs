@@ -15,6 +15,9 @@
  *   --no-key          start without your key (players use Simulator Mode or their own key)
  *   --new-code        start with a new class code (the old class link stops using your key)
  *
+ * The class code is kept between starts (stored in Secret Manager). CLASS_CODE in .env is used
+ * only for the very first start, and only if it is long enough to be safe on the internet.
+ *
  * Your key is read from .env (GEMINI_API_KEY) and handed to Google's Secret Manager through
  * stdin: it never appears on screen, in a command line, or in a log. The project, region and
  * service you used are remembered in .cloud-run.json (not committed), so stop and status need
@@ -26,7 +29,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateClassCode } from "../server/classCode.js";
+import { generateClassCode, isWeakClassCode, MIN_CLASS_CODE_LENGTH } from "../server/classCode.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATE_FILE = path.join(ROOT, ".cloud-run.json");
@@ -160,6 +163,29 @@ function putSecret(project, name, value) {
   }
 }
 
+function deleteSecrets(project) {
+  for (const s of [keySecret, codeSecret]) {
+    if (gcloud(["secrets", "describe", s, `--project=${project}`]).ok) {
+      const d = gcloud(["secrets", "delete", s, `--project=${project}`, "--quiet"]);
+      if (d.ok) ok(`Deleted ${s}`);
+      else bad(`Couldn't delete ${s}`, `Delete it at https://console.cloud.google.com/security/secret-manager?project=${project}`);
+    }
+  }
+}
+
+/** Keep the stored code; first start may use a strong CLASS_CODE from .env; --new-code makes one. */
+function pickClassCode(project) {
+  if (flag("new-code")) return generateClassCode();
+  const stored = readSecret(project, codeSecret);
+  if (stored && !isWeakClassCode(stored)) return stored;
+  const fromEnv = process.env.CLASS_CODE?.trim();
+  if (fromEnv) {
+    if (!isWeakClassCode(fromEnv)) return fromEnv;
+    say(`  ! CLASS_CODE in .env is "off" or shorter than ${MIN_CLASS_CODE_LENGTH} characters: too easy to guess online. Using a random code instead.`);
+  }
+  return generateClassCode();
+}
+
 // ---------- commands ----------
 
 function start() {
@@ -171,14 +197,18 @@ function start() {
   const apis = ["run.googleapis.com", "cloudbuild.googleapis.com", "artifactregistry.googleapis.com"];
   if (withKey) apis.push("secretmanager.googleapis.com");
   const en = gcloud(["services", "enable", ...apis, `--project=${project}`], { quiet: false });
-  if (!en.ok) fail("Couldn't turn on the services.", "Make sure billing is on and your account is an Owner or Editor of the project.");
+  if (!en.ok) fail("Couldn't turn on the services.", "Make sure billing is on and your account is the project's Owner.");
 
   // Cloud Run builds the game with the project's default compute service account
   const runSa = `${projectNumber}-compute@developer.gserviceaccount.com`;
-  gcloud([
+  const builder = gcloud([
     "projects", "add-iam-policy-binding", project,
     `--member=serviceAccount:${runSa}`, "--role=roles/run.builder", "--condition=None", "--quiet",
   ]);
+  if (!builder.ok) {
+    say("  ! Couldn't give Cloud Run permission to build the game (this needs the project's Owner).");
+    say("    If the build fails with a permission error, ask the project Owner to run this command once.");
+  }
 
   const envVars = [
     "NODE_ENV=production",
@@ -191,17 +221,21 @@ function start() {
   if (withKey) {
     envVars.push(`SERVER_KEY_ROUTES=${process.env.SERVER_KEY_ROUTES || "cast,familiar-eval,zone-coach,stuck-coach,tts"}`);
     say("\nStoring your key and the class code in Secret Manager (never shown)...");
-    classCode = (!flag("new-code") && (process.env.CLASS_CODE?.trim() || readSecret(project, codeSecret))) || generateClassCode();
+    classCode = pickClassCode(project);
     putSecret(project, keySecret, process.env.GEMINI_API_KEY.trim());
     putSecret(project, codeSecret, classCode);
     for (const s of [keySecret, codeSecret]) {
-      gcloud([
+      const grant = gcloud([
         "secrets", "add-iam-policy-binding", s, `--project=${project}`,
         `--member=serviceAccount:${runSa}`, "--role=roles/secretmanager.secretAccessor", "--quiet",
       ]);
+      if (!grant.ok) fail(`Couldn't let the game read ${s}.`, "This needs the project's Owner role. Ask the Owner, or sign in as them, and run npm run cloud:start again.");
     }
     secretFlag = `--set-secrets=GEMINI_API_KEY=${keySecret}:latest,CLASS_CODE=${codeSecret}:latest`;
     ok("Stored");
+  } else {
+    // No key online: remove any key and code stored by an earlier start, so nothing claims otherwise
+    deleteSecrets(project);
   }
 
   say("\nBuilding and starting the game on Cloud Run (about 3-5 minutes)...");
@@ -218,7 +252,12 @@ function start() {
     ],
     { quiet: false }
   );
-  if (!dep.ok) fail("Cloud Run could not start the game (see the messages above).", "Run npm run cloud:check, fix what it reports, then try again.");
+  if (!dep.ok) {
+    fail(
+      "Cloud Run could not start the game (see the messages above).",
+      "On a first start, a permission error about secrets can just need a minute to take effect: run npm run cloud:start again. Otherwise run npm run cloud:check and fix what it reports."
+    );
+  }
 
   status({ quietCheck: true, classCode });
 }
@@ -245,14 +284,17 @@ function status({ quietCheck = false, classCode = "" } = {}) {
 function stop() {
   const { project } = check({ needKey: false });
   say(`\nTaking "${service}" offline in ${region} and deleting its stored key and class code...`);
-  const del = gcloud(["run", "services", "delete", service, `--project=${project}`, `--region=${region}`, "--quiet"], { quiet: false });
-  if (!del.ok) say("  (no running game found; nothing to delete)");
-  for (const s of [keySecret, codeSecret]) {
-    if (gcloud(["secrets", "describe", s, `--project=${project}`]).ok) {
-      gcloud(["secrets", "delete", s, `--project=${project}`, "--quiet"]);
-      ok(`Deleted ${s}`);
-    }
+  const exists = gcloud(["run", "services", "describe", service, `--project=${project}`, `--region=${region}`, "--format=value(metadata.name)"]);
+  if (exists.ok) {
+    const del = gcloud(["run", "services", "delete", service, `--project=${project}`, `--region=${region}`, "--quiet"], { quiet: false });
+    if (!del.ok) fail("Couldn't take the game offline (see the message above). Your key is still stored; nothing was deleted.", "Fix the problem and run npm run cloud:stop again.");
+    ok("Game taken offline");
+  } else if (/not.?found|could not be found/i.test(exists.err)) {
+    say("  (no running game found)");
+  } else {
+    fail("Couldn't check whether the game is running.", exists.err.split("\n").pop());
   }
+  deleteSecrets(project);
   say("\nOffline. The class link no longer works, and your key is no longer stored in Google Cloud.");
   say("Your API key itself still works in AI Studio; delete it there too if you no longer need it.");
 }

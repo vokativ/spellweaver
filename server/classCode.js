@@ -8,8 +8,11 @@
  * Simulator Mode or with their own key (BYOK is never blocked).
  *
  *   CLASS_CODE=abc123   use this code (e.g. to keep the same link across restarts)
- *   CLASS_CODE=off      no code (only for a trusted private network)
+ *   CLASS_CODE=off      no code (only for a trusted private network; ignored on Cloud Run)
  *   (unset)             localhost-only server: no code; reachable server: a fresh random code
+ *
+ * Guessing is slowed down: after a few wrong codes from one address, that address can't use
+ * the key for a while (players with the right link never send a wrong code).
  */
 
 import crypto from "node:crypto";
@@ -29,14 +32,24 @@ export function generateClassCode(length = 8) {
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
+const OFF_RE = /^(off|none|0|false|no)$/i;
+export const MIN_CLASS_CODE_LENGTH = 8;
+
+/** A code that must never guard a key on the internet: "off", or short enough to guess. */
+export function isWeakClassCode(code) {
+  const c = String(code ?? "").trim();
+  return !c || OFF_RE.test(c) || c.length < MIN_CLASS_CODE_LENGTH;
+}
 
 /**
  * @returns {{ code: string | null, generated: boolean }}
  */
 export function resolveClassCode(env = process.env, host = "127.0.0.1") {
   const raw = env.CLASS_CODE?.trim();
-  if (raw) {
-    if (/^(off|none|0|false|no)$/i.test(raw)) return { code: null, generated: false };
+  // On Cloud Run the game is on the public internet: never run a key there without a code
+  const onCloudRun = Boolean(env.K_SERVICE);
+  if (raw && !(onCloudRun && OFF_RE.test(raw))) {
+    if (OFF_RE.test(raw)) return { code: null, generated: false };
     return { code: raw, generated: false };
   }
   const hasServerKey = Boolean(env.GEMINI_API_KEY?.trim());
@@ -62,9 +75,42 @@ export function getActiveClassCode() {
   return activeCode;
 }
 
+/** Wrong codes per address: after MAX_WRONG_CODES in WRONG_CODE_WINDOW_MS that address is locked out. */
+export const MAX_WRONG_CODES = 20;
+const WRONG_CODE_WINDOW_MS = 15 * 60_000;
+const wrongCodes = new Map(); // ip -> { count, resetAt }
+const sweep = setInterval(() => {
+  const now = Date.now();
+  for (const [ip, b] of wrongCodes) if (b.resetAt <= now) wrongCodes.delete(ip);
+}, 60_000);
+sweep.unref?.();
+
+/** For tests. */
+export function resetWrongCodes() {
+  wrongCodes.clear();
+}
+
 /** May this request use the server's key? */
 export function requestHasClassAccess(req) {
-  return classCodeMatches(activeCode, req.header(CLASS_CODE_HEADER));
+  if (!activeCode) return true;
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  const now = Date.now();
+  let bucket = wrongCodes.get(ip);
+  if (bucket && bucket.resetAt <= now) {
+    wrongCodes.delete(ip);
+    bucket = undefined;
+  }
+  if (bucket && bucket.count >= MAX_WRONG_CODES) return false;
+  const provided = req.header(CLASS_CODE_HEADER);
+  const ok = classCodeMatches(activeCode, provided);
+  if (!ok && typeof provided === "string" && provided.length > 0) {
+    if (!bucket) {
+      bucket = { count: 0, resetAt: now + WRONG_CODE_WINDOW_MS };
+      wrongCodes.set(ip, bucket);
+    }
+    bucket.count += 1;
+  }
+  return ok;
 }
 
 /**

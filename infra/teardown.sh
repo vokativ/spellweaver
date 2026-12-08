@@ -11,12 +11,15 @@ fi
 SERVICE_NAME="${SERVICE_NAME:-spellweaver}"
 REGION="${REGION:-europe-west1}"
 
-gcloud run services delete "$SERVICE_NAME" \
-  --project "$PROJECT_ID" \
-  --region "$REGION" \
-  --quiet
-
-echo "Deleted Cloud Run service $SERVICE_NAME in $REGION."
+if gcloud run services describe "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" >/dev/null 2>&1; then
+  gcloud run services delete "$SERVICE_NAME" \
+    --project "$PROJECT_ID" \
+    --region "$REGION" \
+    --quiet
+  echo "Deleted Cloud Run service $SERVICE_NAME in $REGION."
+else
+  echo "No Cloud Run service $SERVICE_NAME in $REGION (already deleted)."
+fi
 
 # Secrets from DEPLOY_WITH_SERVER_KEY=1 (your key and the class code), if any
 for secret in "${SERVICE_NAME}-gemini-key" "${SERVICE_NAME}-class-code"; do

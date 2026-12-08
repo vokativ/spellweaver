@@ -431,7 +431,7 @@ NEVER print or echo the value of GEMINI_API_KEY — only report "configured" or 
             <td><strong>Windows 10/11</strong></td>
             <td>PowerShell, cmd, or Git Bash</td>
             <td><code>winget install OpenJS.NodeJS.LTS</code> and <code>winget install Git.Git</code></td>
-            <td>Keep the repo in a short path (e.g. <code>C:\dev</code>). The Cloud Run deploy script needs Git Bash or WSL.</td>
+            <td>Keep the repo in a short path (e.g. <code>C:\dev</code>). The Cloud Run commands (<code>npm run cloud:*</code>) work in PowerShell or cmd.</td>
           </tr>
           <tr>
             <td><strong>Linux</strong></td>
@@ -443,7 +443,7 @@ NEVER print or echo the value of GEMINI_API_KEY — only report "configured" or 
       </table>
       <div class="callout">
         <strong>Voice casting:</strong> needs Chrome or Edge, microphone permission, and a page served from <code>http://localhost</code> or HTTPS. Browsers block the mic on a plain-http LAN address such as <code>http://192.168.x.x</code>; keyboard casting still works there.
-        <br /><strong>Optional:</strong> the Google Cloud CLI (<code>gcloud</code>) plus a bash shell (macOS/Linux, or Git Bash/WSL on Windows) are only needed for the Cloud Run deploy script.
+        <br /><strong>Optional:</strong> the Google Cloud CLI (<code>gcloud</code>) is only needed to put the game on Cloud Run (<code>npm run cloud:start</code>, any operating system).
       </div>
     </section>
 
@@ -478,7 +478,7 @@ NEVER print or echo the value of GEMINI_API_KEY — only report "configured" or 
         <li>
           <label>
             <input type="checkbox" />
-            <span><span class="tag-opt">Optional</span><strong>Google Cloud CLI (<code>gcloud</code>) + a bash shell</strong> &mdash; Only needed if you want to deploy your own public instance to Google Cloud Run (bash: macOS/Linux, or Git Bash/WSL on Windows). Check with <code>gcloud --version</code>.</span>
+            <span><span class="tag-opt">Optional</span><strong>Google Cloud CLI (<code>gcloud</code>)</strong> &mdash; Only needed if you want to deploy your own public instance to Google Cloud Run (<code>npm run cloud:start</code>, any operating system). Check with <code>gcloud --version</code>.</span>
           </label>
         </li>
         <li>
@@ -581,7 +581,7 @@ npm run classroom
 # Prints the class link for students; stop with Ctrl+C after class</pre>
       </div>
       <p style="font-size: 0.9rem; color: var(--ink-soft);">
-        The class code changes each time you start; to keep the same link all term, add <code>CLASS_CODE=pick-a-word</code> to <code>.env</code>.
+        The class code changes each time you start; to keep the same link all term, add <code>CLASS_CODE=</code> followed by a code of at least 8 random letters and digits (for example <code>CLASS_CODE=k7m2p9xa</code>) to <code>.env</code>. (Cloud Run keeps its own code between starts.)
         The laptop's network address can still change between days, so check the printed link before class.
       </p>
 

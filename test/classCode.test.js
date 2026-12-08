@@ -14,6 +14,10 @@ const {
   rateLimitKey,
   classLink,
   lanAddresses,
+  isWeakClassCode,
+  requestHasClassAccess,
+  resetWrongCodes,
+  MAX_WRONG_CODES,
 } = await import("../server/classCode.js");
 const { createApp, resolveServerConfig } = await import("../server/index.js");
 const { resolveApiKey } = await import("../server/routes/cast.js");
@@ -143,4 +147,32 @@ test("only the photo upload, spells and play-test batches accept big bodies", as
     body: big,
   });
   assert.equal(res.status, 413);
+});
+
+test("Cloud Run never runs a key without a code, even with CLASS_CODE=off", () => {
+  const r = resolveClassCode({ CLASS_CODE: "off", GEMINI_API_KEY: "k", K_SERVICE: "spellweaver" }, "0.0.0.0");
+  assert.ok(r.code && r.generated);
+  // On a laptop, "off" is still the teacher's choice
+  assert.equal(resolveClassCode({ CLASS_CODE: "off", GEMINI_API_KEY: "k" }, "0.0.0.0").code, null);
+});
+
+test("weak class codes are recognised", () => {
+  for (const c of ["", "off", "None", "fox", "wizards"]) assert.equal(isWeakClassCode(c), true, c);
+  for (const c of ["k7m2p9xa", generateClassCode()]) assert.equal(isWeakClassCode(c), false, c);
+});
+
+test("too many wrong codes from one address locks it out, even with the right code", () => {
+  setActiveClassCode("k7m2p9xa");
+  resetWrongCodes();
+  const req = (code, ip = "10.0.0.9") => ({ ip, header: (h) => (h === "x-class-code" ? code : undefined) });
+  assert.equal(requestHasClassAccess(req("k7m2p9xa")), true);
+  for (let i = 0; i < MAX_WRONG_CODES; i++) assert.equal(requestHasClassAccess(req(`guess${i}xx`)), false);
+  assert.equal(requestHasClassAccess(req("k7m2p9xa")), false, "locked out");
+  assert.equal(requestHasClassAccess(req("k7m2p9xa", "10.0.0.10")), true, "other addresses unaffected");
+  // No code at all is not a guess
+  resetWrongCodes();
+  for (let i = 0; i < MAX_WRONG_CODES + 5; i++) requestHasClassAccess(req(undefined));
+  assert.equal(requestHasClassAccess(req("k7m2p9xa")), true);
+  resetWrongCodes();
+  setActiveClassCode(null);
 });

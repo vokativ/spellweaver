@@ -91,6 +91,11 @@ if [[ "$DEPLOY_WITH_SERVER_KEY" == "1" ]]; then
   if [[ -z "${CLASS_CODE:-}" ]]; then
     CLASS_CODE="$(gcloud secrets versions access latest --secret "$CODE_SECRET" --project "$PROJECT_ID" 2>/dev/null || true)"
   fi
+  # "off" or a short word would leave the key guessable on the internet: use a random code
+  if [[ -n "${CLASS_CODE:-}" ]] && (cd "$ROOT_DIR" && CODE="$CLASS_CODE" node -e 'import("./server/classCode.js").then((m) => process.exit(m.isWeakClassCode(process.env.CODE) ? 0 : 1))'); then
+    echo "CLASS_CODE is \"off\" or shorter than 8 characters: too easy to guess online. Using a random code." >&2
+    CLASS_CODE=""
+  fi
   if [[ -z "${CLASS_CODE:-}" ]]; then
     CLASS_CODE="$(cd "$ROOT_DIR" && node -e 'import("./server/classCode.js").then((m) => console.log(m.generateClassCode()))')"
   fi
@@ -102,6 +107,9 @@ if [[ "$DEPLOY_WITH_SERVER_KEY" == "1" ]]; then
   # Cloud Run runs as the project's default compute service account: let it read the two secrets
   PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
   RUN_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+  # A service first deployed with the key as a plain variable can't switch it to a secret in one step
+  gcloud run services update "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" \
+    --remove-env-vars=GEMINI_API_KEY,CLASS_CODE --quiet >/dev/null 2>&1 || true
   for secret in "$KEY_SECRET" "$CODE_SECRET"; do
     gcloud secrets add-iam-policy-binding "$secret" --project "$PROJECT_ID" \
       --member "serviceAccount:$RUN_SA" --role roles/secretmanager.secretAccessor --quiet >/dev/null

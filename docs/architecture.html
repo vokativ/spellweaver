@@ -221,7 +221,7 @@
     <section class="card">
       <h2>Keys, safety and privacy</h2>
       <ul>
-        <li><strong>Server key</strong> in <code>.env</code> never reaches the browser. <code>SERVER_KEY_ROUTES</code> limits which features may spend it; per-IP rate limits cap bursts.</li>
+        <li><strong>Server key</strong> in <code>.env</code> never reaches the browser. <code>SERVER_KEY_ROUTES</code> limits which features may spend it; rate limits cap bursts (per address, and per player for class-link players), and repeated wrong class codes lock an address out.</li>
         <li><strong>Bring your own key</strong>: a key pasted in Settings stays in that browser and is forwarded per request; it always wins over the server key.</li>
         <li>Logs carry route, model, latency and token counts only: never prompts, spells, photos or keys.</li>
         <li>Photos for the portrait are sent only on opt-in and are never stored.</li>
