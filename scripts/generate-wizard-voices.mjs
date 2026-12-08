@@ -21,6 +21,7 @@ import "dotenv/config";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -34,6 +35,7 @@ import {
   TRAINING_LUCKY_GUARD_LINE,
 } from "../shared/trainingGround.js";
 import { HELPER_STAGES, HELPER_INFO, HELPER_LINES } from "../shared/helperLessons.js";
+import { YOUR_TURN_LINE } from "../shared/gameRules.js";
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -107,8 +109,32 @@ const WIZARD_CLIPS = [
 const ELEMENT_WORDS = ["fire", "lightning", "water", "rock"];
 
 /** Every fixed line the Archmage says in the game, from the shared modules. */
+/**
+ * Fixed sentences written straight into the game code (battle intros, takeaways, zone lines).
+ * Found by scanning the source, so a new line is recorded without anyone listing it here.
+ * Lines built while the game runs (with names or numbers in them) stay live, as do AI tips.
+ * A few on-screen labels are caught too; recording them costs a fraction of a cent.
+ */
+const SOURCE_FILES = ["src/game/battleArena.ts", "src/game/engine.ts"];
+function sourceLines() {
+  const out = [];
+  const re = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
+  for (const rel of SOURCE_FILES) {
+    const src = readFileSync(path.join(ROOT_DIR, rel), "utf8");
+    let m;
+    while ((m = re.exec(src))) {
+      if (m[1] === "`" && m[2].includes("${")) continue;
+      const text = m[2].replace(/\\'/g, "'").replace(/\\"/g, '"');
+      if (text.length >= 25 && /^[A-Z]/.test(text) && /[.!?]$/.test(text) && text.split(" ").length >= 5) out.push(text);
+    }
+  }
+  return out;
+}
+
 function gameLines() {
   const lines = [
+    ...sourceLines(),
+    YOUR_TURN_LINE,
     ...ZONE1_NARRATION_LINES.map((l) => l.text),
     ...Object.values(CHAPTER_NARRATION_LINES),
     ...TRAINING_STAGES.map((s) => s.archmageLine),
