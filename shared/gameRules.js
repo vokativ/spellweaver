@@ -157,3 +157,31 @@ export function voiceDecision(s) {
   if (!s.priority && s.text === s.lastText && s.now - s.lastAt < VOICE_REPEAT_GAP_MS) return "skip-repeat";
   return "play";
 }
+
+/**
+ * Words that move a card along ("continue", "next", "ok"...). In a battle with no card waiting
+ * they are not a spell: the game reminds the player instead of scoring a miss (a play-tester
+ * typed "continue" mid-battle and lost a turn).
+ */
+const NOT_A_SPELL_RE = /^(continue|next|ok|okay|yes|yeah|yep|go|skip|start|done|ready|sure|proceed)[\s.!?]*$/i;
+export function isCardWord(text) {
+  return NOT_A_SPELL_RE.test(String(text ?? "").trim());
+}
+
+/** Said when a card word is used while it's the player's turn to cast. */
+export const YOUR_TURN_LINE = "Your turn! Type a spell, like: hit it with fire.";
+
+/** At most this many lines wait for the current protected line; the oldest waiting is dropped. */
+export const VOICE_QUEUE_MAX = 3;
+
+/**
+ * Add a line to the waiting queue (first in, first out). A line already waiting is not added
+ * twice; past the limit the oldest waiting line is dropped. Returns a new array.
+ * @param {Array<{ text: string; protect: boolean }>} queue
+ * @param {{ text: string; protect: boolean }} line
+ */
+export function enqueueVoiceLine(queue, line, max = VOICE_QUEUE_MAX) {
+  if (queue.some((q) => q.text === line.text)) return [...queue];
+  const next = [...queue, line];
+  return next.length > max ? next.slice(next.length - max) : next;
+}

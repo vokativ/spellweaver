@@ -74,3 +74,11 @@ test("a critical tip only claims the habits the spell actually had", () => {
     "Critical Clarity! Goal, context, guardrails, and checks locked in."
   );
 });
+
+test("play-test: the game's elements and common strike words are a clear goal", async () => {
+  const { analyzePromptLocally } = await import("../shared/promptEvaluator.js");
+  for (const spell of ["Kill it with thunder", "Put water on the dummy", "Throw rocks at the dummy", "Zap the imp"]) {
+    assert.equal(analyzePromptLocally(spell, {}).habits.clear_goal.passed, true, spell);
+  }
+  assert.equal(analyzePromptLocally("do something cool", {}).habits.clear_goal.passed, false);
+});

@@ -81,6 +81,8 @@ export interface EncounterContext {
   activeFamiliars: FamiliarId[];
   requiredHabits: HabitKey[];
   habitWeights?: Partial<Record<HabitKey, number>>;
+  /** false: this battle never shows AI tips (its own lesson lines coach), so don't write any */
+  aiTips?: boolean;
 }
 
 export interface CastRequest {

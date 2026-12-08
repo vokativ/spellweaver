@@ -169,3 +169,22 @@ test("re-sending the line that is playing restarts it (priority) instead of queu
   assert.equal(voiceDecision({ ...speaking, priority: true }), "play");
   assert.equal(voiceDecision(speaking), "skip-recent");
 });
+
+test("card words are not spells; real spells are", async () => {
+  const { isCardWord } = await import("../shared/gameRules.js");
+  for (const w of ["continue", "Continue.", "next", "OK!", "okay", "yes", " go "]) assert.equal(isCardWord(w), true, w);
+  for (const w of ["continue hitting it with fire", "hit it", "go hit the imp", ""]) assert.equal(isCardWord(w), false, w);
+});
+
+test("waiting voice lines play in order, without duplicates, and the queue stays short", async () => {
+  const { enqueueVoiceLine, VOICE_QUEUE_MAX } = await import("../shared/gameRules.js");
+  const l = (text) => ({ text, protect: true });
+  let q = [];
+  q = enqueueVoiceLine(q, l("You won!"));
+  q = enqueueVoiceLine(q, l("At work or school: ..."));
+  q = enqueueVoiceLine(q, l("You won!"));
+  assert.deepEqual(q.map((x) => x.text), ["You won!", "At work or school: ..."], "in order, no duplicate");
+  for (const t of ["a", "b", "c", "d"]) q = enqueueVoiceLine(q, l(t));
+  assert.equal(q.length, VOICE_QUEUE_MAX);
+  assert.deepEqual(q.map((x) => x.text), ["b", "c", "d"], "oldest dropped first");
+});

@@ -33,8 +33,10 @@ export function humanizeLabel(str) {
 const RECOMMENDED_EXPLAIN_RE =
   /\b(recommend|recommended|suggest|explain|auto|default setting|best setting|show me how)\b/i;
 
+// Includes the game's four elements (fire, thunder/lightning, water, rock) and the strike words
+// players really use ("kill it with thunder" is a clear goal, even if the tips never say "kill")
 const ACTION_VERBS_RE =
-  /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|shield|ward|protect|block|guard|scan|reveal|dispel|verify|check|confirm|heal|summon|stun|slow|focus|hit|banish|tame|clarify|calm|mark|tag|pop|ping|deflect|aim|launch|send|throw|track|intercept|lock|inspect)\b/gi;
+  /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|thunder|water|rock|rocks|stone|ice|kill|slay|defeat|destroy|attack|zap|smash|burn|shoot|punch|kick|hurl|crush|knock|shield|ward|protect|block|guard|scan|reveal|dispel|verify|check|confirm|heal|summon|stun|slow|focus|hit|banish|tame|clarify|calm|mark|tag|pop|ping|deflect|aim|launch|send|throw|track|intercept|lock|inspect)\b/gi;
 
 const OUTCOME_PHRASES_RE =
   /\b(to break|to pop|to dispel|to tame|to clarify|to calm|to shield|to block|so that|until|weakening|stunning|stopping|without harming)\b/gi;
@@ -62,7 +64,7 @@ const VERIFY_TARGET_RE =
 
 const SCHOOL_PATTERNS = {
   solar_bolt:
-    /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|hit|banish|tame|clarify|launch|aim)\b/gi,
+    /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|thunder|water|rock|rocks|ice|kill|slay|attack|zap|smash|burn|shoot|hit|banish|tame|clarify|launch|aim)\b/gi,
   arcane_ward:
     /\b(shield|ward|protect|block|guard|deflect|barrier|safe|cover|bubble|fortress)\b/gi,
   truth_pulse:

@@ -109,7 +109,6 @@ interface EncounterSpec {
   subtitle: string;
   theme: 'meadow' | 'dojo' | 'ruins' | 'summit';
   activeFamiliars: FamiliarId[];
-  canTestRun: boolean;
   starterChips: string[];
   showDontTellHint: string;
   heroWhisperCue: string;
@@ -237,7 +236,6 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     subtitle: 'Four habits, one dummy at a time (no timer)',
     theme: 'meadow',
     activeFamiliars: [],
-    canTestRun: false,
     starterChips: [
       'Frost bolt middle dummy',
       'Check which dummy is real, then hit it',
@@ -256,7 +254,6 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     subtitle: 'Context: tell your Scout which one, then strike',
     theme: 'dojo',
     activeFamiliars: ['scout_sprite'],
-    canTestRun: false,
     starterChips: [],
     showDontTellHint: 'The real imp is solid purple. Tell the Scout how to spot it.',
     heroWhisperCue: '',
@@ -270,7 +267,6 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     subtitle: 'Guardrails: tell your Ward what to protect',
     theme: 'dojo',
     activeFamiliars: ['scout_sprite', 'ward_golem'],
-    canTestRun: false,
     starterChips: [],
     showDontTellHint: 'The lantern is fragile. Give the Ward a job: protect it.',
     heroWhisperCue: '',
@@ -284,7 +280,6 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     subtitle: 'Verification and team sync: one job each, shared rules',
     theme: 'dojo',
     activeFamiliars: ['scout_sprite', 'ward_golem', 'critic_wisp'],
-    canTestRun: false,
     starterChips: [],
     showDontTellHint: 'Twins! Only a check tells them apart.',
     heroWhisperCue: '',
@@ -298,7 +293,6 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     subtitle: 'Guardrails: Cast a Safe Ring that moves with you & does not hurt you',
     theme: 'ruins',
     activeFamiliars: [],
-    canTestRun: false,
     starterChips: [
       'Safe protection ring that moves with me',
       "Shield ring that follows me, doesn't hurt me",
@@ -317,7 +311,6 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     subtitle: 'Your helpers remember their jobs: Scout finds, Ward guards the lantern, Critic checks',
     theme: 'ruins',
     activeFamiliars: ['scout_sprite', 'critic_wisp', 'ward_golem'],
-    canTestRun: false,
     starterChips: [
       'Hit the imp with my spell',
       'Hit the real imp and keep away from the lantern',
@@ -335,7 +328,6 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
     subtitle: 'Find the real head: check it yourself, or call your Critic by name',
     theme: 'summit',
     activeFamiliars: ['scout_sprite', 'critic_wisp', 'ward_golem'],
-    canTestRun: false,
     starterChips: [
       'Check which head is real, then hit it',
       'Critic, find the real head. Then hit the real head',
@@ -401,10 +393,6 @@ export class BattleArena {
   private swarmSummary: BattleSwarmSummary = evaluateBattleSwarmConfig(null);
   private wardBarrierActive = false;
   private resonanceReady = false;
-  private testRunActive = false;
-  private testRunTimer = 0;
-  private testRunStage = 0;
-  private testRunLog: string[] = [];
 
   // Hydra Boss shared state
   private hydraBossHp = 240;
@@ -589,9 +577,6 @@ export class BattleArena {
     this.swarmStepIndex = -1;
     this.wardBarrierActive = false;
     this.resonanceReady = false;
-    this.testRunActive = false;
-    this.testRunTimer = 0;
-    this.testRunStage = 0;
     this.projectiles = [];
     this.lastFeedbackLine = undefined;
     this.showDontTellHint = undefined;
@@ -1013,41 +998,6 @@ export class BattleArena {
     return false;
   }
 
-  triggerTestRun(swarmConfig: any): void {
-    if (!this.active || this.phase !== 'PLAYER_COMMAND') return;
-    const spec = ENCOUNTER_SPECS[this.encounterKind];
-    if (!spec.canTestRun) return;
-
-    this.swarmSummary = evaluateBattleSwarmConfig(swarmConfig);
-    this.swarmOrder = [...this.swarmSummary.handoffOrder];
-    this.testRunActive = true;
-    this.testRunTimer = 0;
-    this.testRunStage = 0;
-    this.testRunLog = [];
-    this.wardBarrierActive = false;
-    this.resonanceReady = false;
-    this.swarmStepIndex = 0;
-
-    // Reset decoy if previously popped so the test wave is always readable
-    for (const t of this.targets) {
-      if (t.kind === 'decoy') {
-        t.defeated = false;
-        t.hp = t.maxHp;
-        t.verifiedByCritic = false;
-      }
-    }
-
-    this.bannerText = 'TEST RUN WAVE';
-    this.bannerSubtext = 'Predict → Tweak → Test';
-    this.bannerTimer = 1.0;
-    this.callbacks.onAudioEvent?.('swarm');
-    this.callbacks.onCaption(
-      'Archmage',
-      'Running a 3.5s Swarm Test Wave! Watch each Familiar act in handoff order.',
-      'swarm'
-    );
-  }
-
   applyCastResult(prompt: string, result: any, swarmConfig: any): void {
     if (!this.active) return;
     if (this.phase === 'VICTORY' || this.phase === 'REWIND') return;
@@ -1060,7 +1010,6 @@ export class BattleArena {
       if (this.lessonAdvanceTimer > 0 || this.lessonStrike || this.lessonQueue.length > 0) return;
     }
 
-    this.testRunActive = false;
     this.swarmStepIndex = -1;
     this.lastSpell = String(prompt || '').slice(0, 200);
 
@@ -1716,10 +1665,10 @@ export class BattleArena {
     this.phase = 'SWARM_PREP';
     this.swarmStepIndex = 0;
     this.phaseTimer = 0.72;
-    this.executeSingleFamiliarBeat(orderedActive[0], false);
+    this.executeSingleFamiliarBeat(orderedActive[0]);
   }
 
-  private executeSingleFamiliarBeat(famId: FamiliarId, isTestRun: boolean): void {
+  private executeSingleFamiliarBeat(famId: FamiliarId): void {
     const vis = this.familiarVisuals[famId];
     const evalEntry = this.swarmSummary.byId[famId];
     vis.activeHighlight = 0.85;
@@ -1731,7 +1680,6 @@ export class BattleArena {
       vis.state = 'ORBIT';
       vis.callout = 'Resting...';
       vis.calloutTimer = 1.2;
-      if (isTestRun) this.testRunLog.push(`${famId.split('_')[0]} disabled`);
       return;
     }
 
@@ -1742,13 +1690,11 @@ export class BattleArena {
         vis.calloutTimer = 1.6;
         this.effects.spawnButterfly(vis.x, vis.y - 12);
         this.effects.spawnButterfly(vis.x + 18, vis.y - 20);
-        if (isTestRun) this.testRunLog.push('Scout distracted (tune Context!)');
       } else if (famId === 'ward_golem') {
         vis.shieldAngle = Math.PI;
         vis.callout = 'Shielding behind?!';
         vis.calloutTimer = 1.6;
         this.effects.spawnParchmentLeak(vis.x, vis.y);
-        if (isTestRun) this.testRunLog.push('Ward faced backward (tune Guardrails!)');
       } else {
         vis.callout = '100% REAL!';
         vis.calloutTimer = 1.6;
@@ -1756,7 +1702,6 @@ export class BattleArena {
           this.effects.spawnBeam(vis.x, vis.y, decoy.x, decoy.y, PALETTE.feedbackMiscast, 'tether', 0.45, 2.5);
           this.effects.spawnCallout(decoy.x, decoy.y - 36, 'Stamped REAL?!', PALETTE.feedbackMiscast, 0.9);
         }
-        if (isTestRun) this.testRunLog.push('Critic fooled by Decoy (ask it to check!)');
       }
       this.callbacks.onCaption(
         famId === 'scout_sprite' ? 'Scout' : famId === 'ward_golem' ? 'Ward' : 'Critic',
@@ -1766,11 +1711,11 @@ export class BattleArena {
       return;
     }
 
-    this.performHelperJob(famId, isTestRun);
+    this.performHelperJob(famId);
   }
 
   /** A taught helper does its job: Scout marks the real target, Critic pops fakes, Ward guards. */
-  private performHelperJob(famId: FamiliarId, isTestRun = false): void {
+  private performHelperJob(famId: FamiliarId): void {
     const vis = this.familiarVisuals[famId];
     const realHostile = this.targets.find((t) => !t.defeated && t.isReal && !t.isFragile);
     vis.activeHighlight = 0.85;
@@ -1783,7 +1728,6 @@ export class BattleArena {
         this.effects.spawnBeam(vis.x, vis.y, realHostile.x, realHostile.y, PALETTE.runeContext, 'tether', 0.65, 3.5);
         this.effects.spawnRipple(realHostile.x, realHostile.y, 44, PALETTE.runeContext, 0.4, 2.5);
         this.effects.spawnCallout(realHostile.x, realHostile.y - 46, '● SCOUT MARKED!', PALETTE.runeContextGlow, 0.96);
-        if (isTestRun) this.testRunLog.push(`Scout marked ${realHostile.slot}`);
       }
     } else if (famId === 'critic_wisp') {
       this.effects.spawnRipple(vis.x, vis.y, 120, PALETTE.runeVerification, 0.45, 3);
@@ -1802,7 +1746,6 @@ export class BattleArena {
       }
       vis.callout = poppedAny ? '✗ Mirage Popped!' : '✓ Real Verified!';
       vis.calloutTimer = 1.8;
-      if (isTestRun) this.testRunLog.push(poppedAny ? 'Critic popped Decoy' : 'Critic verified target');
     } else if (famId === 'ward_golem') {
       this.wardBarrierActive = true;
       vis.shieldAngle = 0;
@@ -1810,7 +1753,6 @@ export class BattleArena {
       vis.calloutTimer = 1.8;
       this.effects.spawnRipple(vis.x + 18, vis.y, 56, PALETTE.runeConstraints, 0.42, 3.2);
       this.effects.spawnCallout(vis.x + 12, vis.y - 42, '⬡ WARD SHIELD!', PALETTE.runeConstraintsGlow, 0.95);
-      if (isTestRun) this.testRunLog.push('Ward raised shield');
     }
   }
 
@@ -2047,12 +1989,6 @@ export class BattleArena {
 
     this.effects.update(clampedDt, clampedDt);
 
-    // Handle Stage 3 fast ~3.5s Test Run wave inside PLAYER_COMMAND
-    if (this.testRunActive && this.phase === 'PLAYER_COMMAND') {
-      this.updateTestRun(clampedDt);
-      return;
-    }
-
     // Phase state machine
     if (this.phase === 'INTRO') {
       this.phaseTimer -= clampedDt;
@@ -2069,7 +2005,7 @@ export class BattleArena {
         this.swarmStepIndex += 1;
         if (this.swarmStepIndex < orderedActive.length) {
           this.phaseTimer = 0.72;
-          this.executeSingleFamiliarBeat(orderedActive[this.swarmStepIndex], false);
+          this.executeSingleFamiliarBeat(orderedActive[this.swarmStepIndex]);
         } else {
           this.enterPlayerCommand();
         }
@@ -2153,72 +2089,6 @@ export class BattleArena {
         this.rewindNotified = false;
         this.phase = 'PLAYER_COMMAND';
         this.lastFeedbackLine = this.rewindReason;
-      }
-    }
-  }
-
-  private updateTestRun(dt: number): void {
-    this.testRunTimer += dt;
-    const orderedActive = this.swarmOrder.filter((id) => this.activeFamiliarIds.includes(id));
-
-    if (this.testRunStage === 0 && this.testRunTimer >= 0.15) {
-      this.testRunStage = 1;
-      this.swarmStepIndex = 0;
-      if (orderedActive[0]) this.executeSingleFamiliarBeat(orderedActive[0], true);
-    } else if (this.testRunStage === 1 && this.testRunTimer >= 1.05) {
-      this.testRunStage = 2;
-      this.swarmStepIndex = 1;
-      if (orderedActive[1]) this.executeSingleFamiliarBeat(orderedActive[1], true);
-    } else if (this.testRunStage === 2 && this.testRunTimer >= 1.95) {
-      this.testRunStage = 3;
-      this.swarmStepIndex = 2;
-      if (orderedActive[2]) this.executeSingleFamiliarBeat(orderedActive[2], true);
-    } else if (this.testRunStage === 3 && this.testRunTimer >= 2.75) {
-      this.testRunStage = 4;
-      // Practice volley & Resonance check!
-      const realImp = this.targets.find((t) => !t.defeated && t.isReal && !t.isFragile);
-      if (this.swarmSummary.resonanceReady && realImp) {
-        this.resonanceReady = true;
-        realImp.hp = Math.max(0, realImp.hp - 50);
-        realImp.flashTimer = 0.3;
-        this.effects.spawnCritBurst(realImp.x, realImp.y, HERO_POS.x + 30, HERO_POS.y);
-        this.effects.spawnCallout(realImp.x, realImp.y - 46, '⚡ TEST SYNC -50!', PALETTE.feedbackCrit, 1.1);
-        this.testRunLog.push('Swarm Resonance synced!');
-        if (realImp.hp <= 0) {
-          realImp.defeated = true;
-          this.effects.spawnConfettiPoof(realImp.x, realImp.y, 18);
-        }
-      } else if (realImp) {
-        // Fire a harmless practice volley so player sees whether Ward / Ring blocks it
-        this.projectiles.push({
-          fromX: realImp.x - 24,
-          fromY: realImp.y,
-          toX: HERO_POS.x + 28,
-          toY: HERO_POS.y,
-          progress: 0,
-          duration: 0.38,
-          color: PALETTE.runeConstraints,
-          secondaryColor: PALETTE.runeGoal,
-          radius: 8,
-          arcHeight: 20,
-          isEnemy: true,
-          onArrive: () => {
-            if (this.wardBarrierActive || (this.ringActive && this.ringSafe)) {
-              this.effects.spawnCallout(HERO_POS.x, HERO_POS.y - 52, '🛡️ TEST VOLLEY BLOCKED!', PALETTE.runeVerificationGlow, 1.0);
-            } else {
-              this.effects.spawnCallout(HERO_POS.x, HERO_POS.y - 52, '⚠️ Unblocked! Tune Ward!', PALETTE.feedbackMiscast, 1.0);
-            }
-          },
-        });
-      }
-    } else if (this.testRunTimer >= 3.5) {
-      this.testRunActive = false;
-      this.swarmStepIndex = -1;
-      const summary = this.testRunLog.join(' • ') || 'Test Run complete!';
-      this.lastFeedbackLine = `Test Run: ${summary}`;
-      this.callbacks.onCaption('Archmage', this.lastFeedbackLine, this.swarmSummary.resonanceReady ? 'crit' : 'info');
-      if (this.checkVictoryCondition()) {
-        this.triggerVictory();
       }
     }
   }
@@ -3546,8 +3416,6 @@ export class BattleArena {
       ringTurns: this.ringTurns,
       swarmStepIndex: this.swarmStepIndex,
       resonanceReady: this.resonanceReady,
-      canTestRun: spec.canTestRun,
-      testRunActive: this.testRunActive,
       starterChips: this.buildDynamicStarterChips(),
       lastFeedbackLine: this.lastFeedbackLine,
       showDontTellHint: this.showDontTellHint,

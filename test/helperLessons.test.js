@@ -167,3 +167,14 @@ test("a vague team rule ('be nice') is not a plan for taking turns", () => {
   assert.equal(judgeHelperCast(3, full + " Team, everyone be nice.").teamRule, false);
   assert.equal(judgeHelperCast(3, full + " Team, take turns and share what you find.").teamRule, true);
 });
+
+test("play-test: strike words and elements players really use count as the wizard's action", () => {
+  // "Kill it with thunder and water" fizzled in a play-test even though the goal was clear
+  const saved = { scout: "find the solid purple imp" };
+  for (const spell of ["Kill it with thunder and water", "Destroy it with rocks", "Throw rocks at it", "Hit the imp with water"]) {
+    const v = judgeHelperCast(0, spell, {}, undefined, saved);
+    assert.equal(v.passed, true, spell);
+  }
+  // Still a fizzle when there is no action at all
+  assert.equal(judgeHelperCast(0, "the imp please", {}, undefined, saved).passed, false);
+});

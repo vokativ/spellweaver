@@ -151,7 +151,7 @@ const NAME_ALIASES = [
 // A name only starts a part when it is spoken to, not talked about ("protect the scout")
 const NOT_ADDRESSED_BEFORE = new Set(["the", "a", "my", "your", "to", "for", "from", "of", "with", "at", "by", "and the"]);
 
-const STRIKE_VERB = "hit|strike|blast|attack|zap|smash|burn|freeze|shoot|banish|cast|bolt|fire at";
+const STRIKE_VERB = "hit|strike|blast|attack|zap|smash|burn|freeze|shoot|banish|cast|bolt|fire at|kill|slay|punch|kick|hurl|crush|throw";
 const BLOCKS_STRIKE = new Set([
   "not", "don't", "dont", "doesn't", "doesnt", "never", "to", "will", "won't", "can't", "cannot",
   "it", "they", "blast", "spell", "shouldn't", "mustn't", "would", "could", "can", "may", "might",

@@ -444,14 +444,6 @@ export default function App() {
     )?.selectBattleSlot?.(slot);
   }, []);
 
-  const handleTriggerStage3TestRun = useCallback(() => {
-    (
-      engineRef.current as
-        | (GameEngine & { triggerStage3TestRun?: () => void })
-        | null
-    )?.triggerStage3TestRun?.();
-  }, []);
-
   const handleOpenShrine = useCallback(() => {
     if (engineRef.current) {
       setFamiliarConfig(engineRef.current.getFamiliarConfig());
@@ -744,7 +736,6 @@ export default function App() {
           onFocusType={voice.focusTextInput}
           onOpenShrine={handleOpenShrine}
           onSelectBattleSlot={handleSelectBattleSlot}
-          onTriggerTestRun={handleTriggerStage3TestRun}
           onAppendChip={voice.appendChip}
           onSubmit={() => {
             void voice.submitCast(voice.transcript, "text");

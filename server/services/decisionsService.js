@@ -115,8 +115,10 @@ async function generateOptionalAiTip(apiKey, transcript, encounter, miscastCause
   try {
     const tipModel = getModels().tips;
     const prompt = [
-      "You are a warm, wise elderly British fantasy wizard mentor (Gandalf/Dumbledore cadence) in an all-ages RPG.",
-      "Write 1 to 2 crisp, encouraging sentences (max 24 words total) referencing what the apprentice actually said and how to level up the spell.",
+      "You are a kind old wizard teacher in an all-ages RPG (players can be 6 years old).",
+      "Write ONE short sentence (max 18 words) in plain everyday words that tells the apprentice exactly what to add to their spell, with a short example in quotes.",
+      "No flowery or mystical talk: never mention channelling, energy, focus, intent, fingers, wands or levelling up.",
+      "Only mention things that are in the scene below; never mention a Mirage or a lantern unless it is listed.",
       "The game shows separately whether the spell worked, so do NOT say it succeeded or failed, and do not open with praise (no \"well spoken\" or \"well done\"): start straight with the next improvement. Use only words for the target that appear in its name; do not invent materials or details.",
       "Never use violent words like kill, die, blood, destroy, or damage.",
       NEUTRAL_ADDRESS_RULE,
@@ -258,7 +260,8 @@ export async function evaluateCast({
   }
 
   const t0 = Date.now();
-  const wantTips = options?.enableAiTips !== false;
+  // Tips are skipped when the player turned them off, or the battle never shows them
+  const wantTips = options?.enableAiTips !== false && mergedEncounter.aiTips !== false;
 
   // Speculative tips (pedagogy-first, still fast): the tip must coach the
   // habit the Decisions verdict says is missing, but we only learn that after

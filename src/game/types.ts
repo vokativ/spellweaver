@@ -93,8 +93,6 @@ export interface BattleHudState {
   ringTurns: number;
   swarmStepIndex: number;
   resonanceReady: boolean;
-  canTestRun: boolean;
-  testRunActive: boolean;
   starterChips: string[];
   lastFeedbackLine?: string;
   showDontTellHint?: string;

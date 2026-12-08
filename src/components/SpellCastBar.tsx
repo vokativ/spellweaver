@@ -10,7 +10,6 @@ import {
   Sparkles,
   Loader2,
   Keyboard,
-  Play,
   AlertTriangle,
   Crosshair,
 } from "lucide-react";
@@ -54,7 +53,6 @@ export interface SpellCastBarProps {
   onFocusType: () => void;
   onOpenShrine: () => void;
   onSelectBattleSlot?: (slot: BattleSlotId | null) => void;
-  onTriggerTestRun?: () => void;
   onAppendChip: (fragment: string) => void;
   onSubmit: () => void;
 }
@@ -252,7 +250,6 @@ export function SpellCastBar({
   onFocusType,
   onOpenShrine,
   onSelectBattleSlot,
-  onTriggerTestRun,
   onAppendChip,
   onSubmit,
 }: SpellCastBarProps) {
@@ -324,8 +321,8 @@ export function SpellCastBar({
             : "0 10px 28px rgba(10, 16, 12, 0.48)",
         }}
       >
-        {/* Row 1: Quick Spell Cards (+ Glowing Emerald Test Swarm button in Stage 3) */}
-        {(quickCards.length > 0 || battle.canTestRun) && (
+        {/* Row 1: Quick Spell Cards */}
+        {quickCards.length > 0 && (
           <div
             style={{
               display: "flex",
@@ -391,36 +388,6 @@ export function SpellCastBar({
               );
             })}
 
-            {battle.canTestRun && (
-              <button
-                type="button"
-                disabled={isResolving || battle.testRunActive}
-                onClick={() => onTriggerTestRun?.()}
-                title="Test your Protection Ring & Familiar Swarm against a wave"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  padding: "0 14px",
-                  borderRadius: "var(--radius-sm)",
-                  background:
-                    "linear-gradient(135deg, rgba(59, 178, 122, 0.34), rgba(16, 185, 129, 0.22))",
-                  border: "1.5px solid #34D399",
-                  color: "#D1FAE5",
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  whiteSpace: "nowrap",
-                  flexShrink: 0,
-                  cursor: isResolving || battle.testRunActive ? "not-allowed" : "pointer",
-                  opacity: isResolving || battle.testRunActive ? 0.55 : 1,
-                  boxShadow: "0 0 14px rgba(52, 211, 153, 0.35)",
-                }}
-              >
-                <Play size={13} fill="currentColor" aria-hidden="true" />
-                <span>{battle.testRunActive ? "Testing..." : "Test Swarm"}</span>
-              </button>
-            )}
           </div>
         )}
 

@@ -1,4 +1,4 @@
-import { voiceDecision } from '../../shared/gameRules.js';
+import { enqueueVoiceLine, voiceDecision } from '../../shared/gameRules.js';
 import { playtest } from './playtest.ts';
 // Adaptive Fantasy RPG Soundtrack (Lyria-3.5 BGM + Web Audio Synth Fallback),
 // Procedural Web Audio API SFX & Spoken Archmage Coach.
@@ -923,13 +923,12 @@ export class SoundEffects {
   private playtestVoiceText = '';
   /** Instructions and hints are not cut off by a newer line: that line waits for them. */
   private currentProtected = false;
-  private queuedLine: { text: string; protect: boolean } | null = null;
+  private queuedLines: Array<{ text: string; protect: boolean }> = [];
 
   /** Plays a line that waited for a protected one, once the voice is free. Call every frame. */
   pumpVoiceQueue(): void {
-    if (!this.queuedLine || this.isVoiceBusy()) return;
-    const next = this.queuedLine;
-    this.queuedLine = null;
+    if (this.queuedLines.length === 0 || this.isVoiceBusy()) return;
+    const next = this.queuedLines.shift()!;
     this.speakHint(next.text, true, next.protect);
   }
 
@@ -965,7 +964,7 @@ export class SoundEffects {
       lastAt: this.lastSpokenAt,
     });
     if (decision === 'queue') {
-      this.queuedLine = { text: clean, protect };
+      this.queuedLines = enqueueVoiceLine(this.queuedLines, { text: clean, protect });
       playtest.log('voice', { text: clean, source: 'queued (waits for the current line)' });
       return;
     }
@@ -1043,7 +1042,7 @@ export class SoundEffects {
     }
     this.voiceRequestSeq += 1;
     this.pendingAutoplayVoice = null;
-    this.queuedLine = null;
+    this.queuedLines = [];
     this.currentProtected = false;
     this.disarmAutoplayUnlockListeners();
 

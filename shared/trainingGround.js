@@ -159,14 +159,21 @@ export function trainingChips(stageIndex, element = "fire") {
 
 /** What scoring and tips should focus on at this stage. */
 export function trainingEncounterContext(stageIndex) {
-  const stage = TRAINING_STAGES[Math.max(0, Math.min(TRAINING_STAGES.length - 1, stageIndex))];
+  const index = Math.max(0, Math.min(TRAINING_STAGES.length - 1, stageIndex));
+  const stage = TRAINING_STAGES[index];
+  const board = BOARD[index];
   const finale = stage.id === "finale";
+  // Describe what is really on screen (a tip once warned about a Mirage at the lantern dummy)
   const hazards = [];
-  if (stage.required.includes(CONTEXT)) hazards.push("Mirage");
-  if (stage.required.includes(GUARD)) hazards.push(finale ? "lantern" : "lanterns");
+  if (board.decoy) hazards.push(board.lookAlike ? "look-alike twin" : "see-through Mirage");
+  if (stage.required.includes(GUARD)) hazards.push(finale || board.lookAlike ? "lantern" : "lanterns");
   return {
     targetName: finale ? "Imp" : "Dummy",
-    targetWeakSpot: stage.required.includes(CONTEXT) ? "solid, not see-through" : "",
+    targetWeakSpot: !board.decoy
+      ? ""
+      : board.lookAlike
+        ? "looks exactly like its twin; only a check tells which is real"
+        : "solid, not see-through",
     hazards,
     requiredHabits: [...stage.required],
   };

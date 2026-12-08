@@ -15,6 +15,8 @@ import { ZONE1_NARRATION_LINES } from '../../shared/narration.js';
 import { fetchStuckCoaching } from './stuckCoach';
 import { playtest } from './playtest.ts';
 import {
+  isCardWord,
+  YOUR_TURN_LINE,
   lessonCastOutcome,
   nextHelperLesson,
   nextRuinsTrial,
@@ -272,8 +274,8 @@ export class GameEngine implements IGameEngine {
         this.pushCaption(mappedSpeaker, text, mappedTone);
         // Coaching in fights is spoken too (the player's eyes are on the board, not the caption)
         if (mappedSpeaker === 'Archmage' || mappedSpeaker === 'Critic') {
-          // Instructions, hints and helper intros finish before the next line starts
-          this.sfx.speakHint(text, true, mappedTone === 'info' || mappedTone === 'swarm');
+          // Battle lines are instructions, results and lessons: each finishes, then the next plays
+          this.sfx.speakHint(text, true, true);
         }
         this.emitHudSnapshot();
       },
@@ -475,11 +477,6 @@ export class GameEngine implements IGameEngine {
 
   public selectBattleSlot(slot: BattleSlotId | null): void {
     this.battleArena.selectSlot(slot);
-    this.emitHudSnapshot();
-  }
-
-  public triggerStage3TestRun(): void {
-    this.battleArena.triggerTestRun(this.familiars.config);
     this.emitHudSnapshot();
   }
 
@@ -789,6 +786,14 @@ export class GameEngine implements IGameEngine {
     if (this.mode === 'battle' && this.battleArena.isAwaitingVictoryContinue()) {
       // While the lesson card waits, any spell or "continue" just moves on (no API call)
       return this.battleArena.continueFromVictory();
+    }
+    if (this.mode === 'battle' && isCardWord(text)) {
+      // No card is waiting: "continue" is not a spell, so don't spend a turn (or an API call) on it
+      const line = this.withPlayerElement(YOUR_TURN_LINE);
+      this.pushCaption('Archmage', line, 'info');
+      this.sfx.speakHint(line, true, true);
+      this.emitHudSnapshot();
+      return true;
     }
     if (this.mode !== 'exploration') return false;
     if (this.computeInteractPrompt()?.kind !== 'battle') return false;
@@ -2498,6 +2503,7 @@ export class GameEngine implements IGameEngine {
             hazards: hl.hazards,
             activeFamiliars,
             requiredHabits: hl.requiredHabits as HabitKey[],
+            aiTips: false, // lesson lines coach here; 4 AI tips per spell would go unused
           };
         }
         case 'z3_ring_trial':
