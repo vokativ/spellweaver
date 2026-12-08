@@ -10,6 +10,8 @@ import {
   Sparkles,
   Loader2,
   Keyboard,
+  AlertTriangle,
+  Crosshair,
 } from "lucide-react";
 import { humanizeLabel } from "../../shared/promptEvaluator.js";
 import type {
@@ -18,7 +20,12 @@ import type {
   HabitKey,
   HighlightSpan,
 } from "../../shared/types";
-import type { FamiliarHudState, ZoneId } from "../game/types";
+import type {
+  BattleHudState,
+  BattleSlotId,
+  FamiliarHudState,
+  ZoneId,
+} from "../game/types";
 import type { ListeningMode, LocalAnalysis } from "../hooks/useVoiceCaster";
 
 export interface SpellCastBarProps {
@@ -39,19 +46,31 @@ export interface SpellCastBarProps {
   shakingHabits: HabitKey[];
   encounter: EncounterContext;
   familiars: FamiliarHudState[];
+  battle?: BattleHudState | null;
   showQuickCastChips: boolean;
   classroomSilentMode: boolean;
   onToggleMic: () => void;
   onFocusType: () => void;
   onOpenShrine: () => void;
+  onSelectBattleSlot?: (slot: BattleSlotId | null) => void;
   onAppendChip: (fragment: string) => void;
   onSubmit: () => void;
 }
+
+const SLOT_LABELS: Record<BattleSlotId, string> = {
+  top: "Top",
+  middle: "Middle",
+  bottom: "Bottom",
+  front: "Front",
+  back: "Back",
+};
 
 const RUNE_SPEC: Array<{
   key: HabitKey;
   shape: string;
   label: string;
+  shortTip: string;
+  color: string;
   className: string;
   renderIcon: () => React.ReactNode;
 }> = [
@@ -59,6 +78,8 @@ const RUNE_SPEC: Array<{
     key: "clear_goal",
     shape: "◆",
     label: "GOAL",
+    shortTip: "Goal",
+    color: "#E5A935",
     className: "rune-goal",
     renderIcon: () => <Target size={13} aria-hidden="true" />,
   },
@@ -66,6 +87,8 @@ const RUNE_SPEC: Array<{
     key: "context_pointing",
     shape: "●",
     label: "CONTEXT",
+    shortTip: "Context",
+    color: "#4BA3D9",
     className: "rune-context",
     renderIcon: () => <Compass size={13} aria-hidden="true" />,
   },
@@ -73,6 +96,8 @@ const RUNE_SPEC: Array<{
     key: "constraints_guardrails",
     shape: "⬡",
     label: "RULES",
+    shortTip: "Rules",
+    color: "#D96B8A",
     className: "rune-constraints",
     renderIcon: () => <Shield size={13} aria-hidden="true" />,
   },
@@ -80,9 +105,17 @@ const RUNE_SPEC: Array<{
     key: "verification",
     shape: "▲",
     label: "CHECK",
+    shortTip: "Check",
+    color: "#3BB27A",
     className: "rune-verification",
     renderIcon: () => <CheckCircle2 size={13} aria-hidden="true" />,
   },
+];
+
+const CARD_ACCENTS = [
+  { shape: "◆", color: "#E5A935", bg: "rgba(229, 169, 53, 0.12)", border: "rgba(229, 169, 53, 0.45)" },
+  { shape: "●", color: "#4BA3D9", bg: "rgba(75, 163, 217, 0.12)", border: "rgba(75, 163, 217, 0.45)" },
+  { shape: "▲", color: "#3BB27A", bg: "rgba(59, 178, 122, 0.12)", border: "rgba(59, 178, 122, 0.45)" },
 ];
 
 const FAMILIAR_BADGE_META: Record<
@@ -186,7 +219,7 @@ function getQuickChipsForEncounter(encounter: EncounterContext) {
       chipClass: "chip-verification",
       shape: "▲",
       text: humanizeLabel(
-        enemy === "Decoy" ? "verify Decoy" : enemy === "Hydra" ? "verify Hydra" : "verify shadow"
+        enemy === "Decoy" ? "verify Decoy" : enemy === "Hydra" ? "verify Hydra" : "check which is real"
       ),
     },
   ];
@@ -210,15 +243,19 @@ export function SpellCastBar({
   shakingHabits,
   encounter,
   familiars,
+  battle,
   showQuickCastChips,
   classroomSilentMode,
   onToggleMic,
   onFocusType,
   onOpenShrine,
+  onSelectBattleSlot,
   onAppendChip,
   onSubmit,
 }: SpellCastBarProps) {
+  const isBattleActive = Boolean(battle?.active);
   const isExpanded =
+    isBattleActive ||
     isListening ||
     isTypingFocused ||
     transcript.trim().length > 0;
@@ -235,6 +272,326 @@ export function SpellCastBar({
       focusBudgetPct <= 1 ? Math.round(focusBudgetPct * 100) : Math.round(focusBudgetPct)
     )
   );
+
+  // ============================================================================
+  // Slay-the-Spire Minimalist Tactical Command Dock (2 crisp rows, ~120px tall)
+  // ============================================================================
+  if (isBattleActive && battle) {
+    const isPlayerCommand = battle.phase === "PLAYER_COMMAND";
+    const isResolving = !isPlayerCommand;
+    const aliveTargets = battle.targets.filter((t) => !t.defeated);
+    const activeSlotLabel = battle.selectedSlot
+      ? SLOT_LABELS[battle.selectedSlot] ?? battle.selectedSlot
+      : null;
+
+    const handleCycleTarget = () => {
+      if (isResolving || !onSelectBattleSlot || aliveTargets.length === 0) return;
+      const idx = aliveTargets.findIndex((t) => t.slot === battle.selectedSlot);
+      const next = aliveTargets[(idx + 1) % aliveTargets.length];
+      onSelectBattleSlot(next.slot);
+    };
+
+    const handleQuickCardClick = (cardText: string) => {
+      if (isResolving) return;
+      onTranscriptChange(cardText);
+      onFocusType();
+    };
+
+    const quickCards = battle.starterChips.slice(0, 3);
+
+    return (
+      <section
+        className={`gg-cast-bar ${isListening ? "is-listening" : ""} ${
+          isTypingFocused ? "is-typing" : ""
+        }`}
+        aria-label="Tactical Spell Command Dock"
+        style={{
+          padding: "10px 14px",
+          gap: 8,
+          background: "rgba(18, 28, 22, 0.88)",
+          opacity: isResolving ? 0.56 : 1,
+          transition: "opacity 180ms ease, border-color 150ms ease, box-shadow 150ms ease",
+          borderColor: battle.resonanceReady
+            ? "#F5C542"
+            : isPlayerCommand
+              ? "rgba(200, 162, 82, 0.72)"
+              : "var(--hud-border)",
+          boxShadow: battle.resonanceReady
+            ? "0 0 20px rgba(245, 197, 66, 0.30), var(--shadow-hud)"
+            : "0 10px 28px rgba(10, 16, 12, 0.48)",
+        }}
+      >
+        {/* Row 1: Quick Spell Cards */}
+        {quickCards.length > 0 && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "stretch",
+              gap: 8,
+              pointerEvents: isResolving ? "none" : "auto",
+            }}
+          >
+            {quickCards.map((card, idx) => {
+              const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length];
+              const isSelectedCard = transcript.trim() === card.trim();
+              return (
+                <button
+                  key={`${idx}-${card}`}
+                  type="button"
+                  disabled={isResolving}
+                  onClick={() => handleQuickCardClick(card)}
+                  title="Click to load spell — then press Cast or tweak"
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 7,
+                    padding: "5px 9px",
+                    borderRadius: "var(--radius-sm)",
+                    background: isSelectedCard ? accent.bg : "rgba(26, 39, 30, 0.85)",
+                    border: `1px solid ${isSelectedCard ? accent.color : accent.border}`,
+                    borderTop: `2.5px solid ${accent.color}`,
+                    color: "var(--text-primary)",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    lineHeight: 1.25,
+                    textAlign: "left",
+                    whiteSpace: "normal",
+                    cursor: isResolving ? "default" : "pointer",
+                    boxShadow: isSelectedCard
+                      ? `0 0 10px ${accent.border}`
+                      : "0 2px 6px rgba(0, 0, 0, 0.25)",
+                    transition: "background 120ms ease, border-color 120ms ease, transform 120ms ease",
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      color: accent.color,
+                      fontSize: 12,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {accent.shape}
+                  </span>
+                  <span
+                    style={{
+                      whiteSpace: "normal",
+                      overflowWrap: "break-word",
+                      lineHeight: 1.25,
+                    }}
+                  >
+                    {card}
+                  </span>
+                </button>
+              );
+            })}
+
+          </div>
+        )}
+
+        {/* Row 2: Single Cast Row (Mic + Input + 4 Habit Gems + Target Pill + Safe Ring + Golden Cast) */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            pointerEvents: isResolving ? "none" : "auto",
+          }}
+        >
+          <button
+            type="button"
+            className={`gg-mic-btn ${isListening ? "is-listening" : ""} ${
+              isMicHot ? "is-hot" : ""
+            }`}
+            style={{ width: 38, height: 38, minWidth: 38, flexShrink: 0 }}
+            onClick={onToggleMic}
+            disabled={isResolving}
+            aria-pressed={isListening}
+            aria-label={isListening ? "Stop and cast spell" : "Speak spell"}
+            title={
+              speechSupported
+                ? "Tap or Hold [SPACE] to speak"
+                : "Voice unavailable — type your spell"
+            }
+          >
+            {speechSupported ? <Mic size={18} /> : <MicOff size={16} />}
+          </button>
+
+          <input
+            ref={inputRef}
+            type="text"
+            className="gg-cast-input"
+            style={{ flex: 1, minWidth: 0, height: 38 }}
+            value={transcript}
+            disabled={isResolving}
+            onChange={(e) => onTranscriptChange(e.target.value)}
+            onFocus={() => onTypingFocusChange(true)}
+            onBlur={() => onTypingFocusChange(false)}
+            placeholder={
+              isResolving
+                ? "Resolving turn..."
+                : isListening
+                  ? isMicHot
+                    ? "Listening... speak your spell"
+                    : "Warming mic..."
+                  : classroomSilentMode
+                    ? "Type your spell..."
+                    : "Speak [Space] or type your spell..."
+            }
+            aria-label="Tactical spell incantation input"
+            autoComplete="off"
+          />
+
+          {/* 4 Compact Habit Gem Indicators (light up live as you type) */}
+          <div
+            role="list"
+            aria-label="4 AI Habit Gems"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              flexShrink: 0,
+            }}
+          >
+            {RUNE_SPEC.map((rune) => {
+              const passed = Boolean(localAnalysis.habits[rune.key]?.passed);
+              const required = encounter.requiredHabits.includes(rune.key);
+              const shaking = shakingHabits.includes(rune.key);
+              return (
+                <span
+                  key={rune.key}
+                  role="listitem"
+                  title={rune.shortTip}
+                  className={shaking ? "is-shaking" : undefined}
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 12,
+                    fontWeight: 800,
+                    background: passed ? rune.color : "rgba(20, 30, 22, 0.82)",
+                    color: passed ? "#0F172A" : rune.color,
+                    border: passed
+                      ? `1.5px solid ${rune.color}`
+                      : required
+                        ? "1.5px solid rgba(245, 197, 66, 0.78)"
+                        : "1px solid rgba(255, 255, 255, 0.16)",
+                    boxShadow: passed
+                      ? `0 0 10px ${rune.color}99`
+                      : required
+                        ? "0 0 6px rgba(245, 197, 66, 0.30)"
+                        : "none",
+                    opacity: passed ? 1 : required ? 0.92 : 0.45,
+                    transition: "all 140ms ease",
+                  }}
+                >
+                  {rune.shape}
+                </span>
+              );
+            })}
+          </div>
+
+          {/* Active Target Micro-Pill (click any foe on screen, or click pill to cycle) */}
+          <button
+            type="button"
+            disabled={isResolving || aliveTargets.length === 0}
+            onClick={handleCycleTarget}
+            title="Active target — click any foe on screen or click here to cycle"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              height: 30,
+              padding: "0 9px",
+              borderRadius: "var(--radius-pill)",
+              background: activeSlotLabel
+                ? "rgba(229, 169, 53, 0.18)"
+                : "rgba(20, 30, 22, 0.75)",
+              border: activeSlotLabel
+                ? "1px solid rgba(245, 197, 66, 0.75)"
+                : "1px solid var(--hud-border)",
+              color: activeSlotLabel ? "#FEF3C7" : "var(--text-secondary)",
+              fontSize: 11.5,
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+              cursor: isResolving || aliveTargets.length === 0 ? "default" : "pointer",
+            }}
+          >
+            <Crosshair size={12} aria-hidden="true" />
+            <span>{activeSlotLabel ?? "Aim"}</span>
+          </button>
+
+          {/* Safe Ring Micro-Icon (shown only when active) */}
+          {battle.ringActive && (
+            <span
+              title={
+                battle.ringSafe
+                  ? `Safe Protection Ring: ${battle.ringTurns} turn(s) left`
+                  : `Unsafe Ring: ${battle.ringTurns} turn(s) left`
+              }
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                height: 30,
+                padding: "0 8px",
+                borderRadius: "var(--radius-pill)",
+                fontFamily: "var(--font-mono)",
+                fontSize: 11.5,
+                fontWeight: 800,
+                background: battle.ringSafe
+                  ? "rgba(59, 178, 122, 0.22)"
+                  : "rgba(217, 107, 138, 0.24)",
+                border: battle.ringSafe
+                  ? "1px solid #3BB27A"
+                  : "1px solid #D96B8A",
+                color: battle.ringSafe ? "#B9F0D3" : "#FAD0DC",
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
+            >
+              {battle.ringSafe ? (
+                <Shield size={12} aria-hidden="true" />
+              ) : (
+                <AlertTriangle size={12} aria-hidden="true" />
+              )}
+              <span>{battle.ringTurns}</span>
+            </span>
+          )}
+
+          {/* Golden Cast Button */}
+          <button
+            type="button"
+            className="gg-cast-submit-btn"
+            onClick={onSubmit}
+            disabled={isResolving || isSubmitting || !transcript.trim()}
+            style={{
+              height: 38,
+              padding: "0 16px",
+              flexShrink: 0,
+              background:
+                !isResolving && transcript.trim()
+                  ? "linear-gradient(135deg, #E5A935, #C8841D)"
+                  : undefined,
+              color: !isResolving && transcript.trim() ? "#1C1917" : undefined,
+              borderColor:
+                !isResolving && transcript.trim() ? "#FBE6A2" : undefined,
+              fontWeight: 800,
+            }}
+          >
+            {isSubmitting ? <Loader2 size={15} className="gg-spin" /> : <Send size={15} />}
+            <span>Cast</span>
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   // Compact Idle Mode (default across all 4 zones when not actively casting)
   if (!isExpanded) {
@@ -451,7 +808,7 @@ export function SpellCastBar({
             placeholder={
               isListening
                 ? isMicHot
-                  ? "Speak Goal, Context, Rules & Check..."
+                  ? "Say what, which one, what to avoid & check..."
                   : "Warming mic..."
                 : classroomSilentMode
                   ? "Silent Mode: press ENTER to type..."

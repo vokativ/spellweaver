@@ -1,5 +1,5 @@
 /**
- * Shared TypeScript interfaces for Genie Grimoire frontend & API contracts.
+ * Shared TypeScript interfaces for Spellweaver frontend & API contracts.
  */
 
 export type HabitKey =
@@ -31,7 +31,12 @@ export type FallbackReason =
   | "no_api_key"
   | "forced_simulator"
   | "api_timeout"
-  | "api_error";
+  | "api_error"
+  | "invalid_api_key"
+  | "model_unavailable"
+  | "quota_exceeded"
+  | "rate_limited"
+  | "server_unreachable";
 
 export type FamiliarId = "scout_sprite" | "ward_golem" | "critic_wisp";
 
@@ -76,6 +81,8 @@ export interface EncounterContext {
   activeFamiliars: FamiliarId[];
   requiredHabits: HabitKey[];
   habitWeights?: Partial<Record<HabitKey, number>>;
+  /** false: this battle never shows AI tips (its own lesson lines coach), so don't write any */
+  aiTips?: boolean;
 }
 
 export interface CastRequest {

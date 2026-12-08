@@ -1,13 +1,35 @@
-// Procedural Web Audio API SFX, Adaptive Medieval-Fantasy RPG Soundtrack & Spoken Archmage Coach
+import { enqueueVoiceLine, voiceDecision } from '../../shared/gameRules.js';
+import { playtest } from './playtest.ts';
+// Adaptive Fantasy RPG Soundtrack (Lyria-3.5 BGM + Web Audio Synth Fallback),
+// Procedural Web Audio API SFX & Spoken Archmage Coach.
 // Respects muted, musicEnabled, voiceCoachEnabled, and classroomSilentMode.
 
 const BYOK_STORAGE_KEY = 'gg_byok_gemini_key';
 const TTS_FETCH_TIMEOUT_MS = 8500;
 const MAX_CLIENT_TTS_CACHE = 40;
+
+// Procedural fallback synthesizer constants
 const MUSIC_IDLE_GAIN = 0.16;
 const MUSIC_FOCUS_GAIN = 0.055;
 const MUSIC_IDLE_FILTER_HZ = 1800;
 const MUSIC_FOCUS_FILTER_HZ = 750;
+
+// Pre-composed Lyria-3.5 zone BGM constants
+type MusicZoneId = 1 | 2 | 3 | 4;
+
+const ZONE_BGM_URLS: Record<MusicZoneId, string> = {
+  1: '/audio/bgm/zone1-meadow.mp3',
+  2: '/audio/bgm/zone2-dojo.mp3',
+  3: '/audio/bgm/zone3-ruins.mp3',
+  4: '/audio/bgm/zone4-hydra.mp3',
+};
+
+const BGM_IDLE_VOLUME = 0.28;
+const BGM_FOCUS_VOLUME = 0.085;
+const BGM_CROSSFADE_MS = 950;
+const BGM_DUCK_FADE_MS = 220;
+const BGM_FADE_TICK_MS = 32;
+const BGM_LOAD_FALLBACK_MS = 2500;
 
 export class SoundEffects {
   private ctx: AudioContext | null = null;
@@ -16,13 +38,24 @@ export class SoundEffects {
   private voiceCoachEnabled = true;
   private classroomSilentMode = false;
 
-  // Adaptive music engine state
+  // Adaptive music engine state (Lyria BGM tracks + WebAudio fallback)
   private musicGain: GainNode | null = null;
   private musicFilter: BiquadFilterNode | null = null;
   private musicTimer: number | null = null;
-  private musicZone: 1 | 2 | 3 | 4 = 1;
+  private musicZone: MusicZoneId = 1;
   private musicFocusDuck = false;
   private musicStep = 0;
+
+  // Zone BGM HTMLAudioElement crossfade deck
+  private bgmTracks: Map<MusicZoneId, HTMLAudioElement> = new Map();
+  private bgmFailedZones: Set<MusicZoneId> = new Set();
+  private bgmLoadedZones: Set<MusicZoneId> = new Set();
+  private bgmFadeTimer: number | null = null;
+  private bgmLastFadeTs = 0;
+  private bgmFadeDurationMs = BGM_CROSSFADE_MS;
+  private bgmFallbackTimer: number | null = null;
+  private bgmPendingUnlock = false;
+  private bgmUserUnlocked = false;
 
   // Voice Coach state (Pre-recorded manifest + Gemini TTS + Web Speech fallback)
   private lastSpokenAt = 0;
@@ -62,14 +95,19 @@ export class SoundEffects {
   setVoiceCoachOptions(enabled: boolean, classroomSilentMode: boolean): void {
     this.voiceCoachEnabled = enabled;
     this.classroomSilentMode = classroomSilentMode;
+    this.syncMusicState();
     if (!enabled || classroomSilentMode) {
       this.cancelVoiceCoach();
     }
   }
 
-  setMusicZone(zoneId: 1 | 2 | 3 | 4, arcaneFocus: boolean): void {
+  setMusicZone(zoneId: MusicZoneId, arcaneFocus: boolean): void {
+    const zoneChanged = this.musicZone !== zoneId;
+    const focusChanged = this.musicFocusDuck !== arcaneFocus;
     this.musicZone = zoneId;
     this.musicFocusDuck = arcaneFocus;
+
+    // Keep WebAudio fallback nodes in sync if active
     if (this.ctx && this.musicGain && this.musicFilter) {
       const now = this.ctx.currentTime;
       const targetGain = arcaneFocus ? MUSIC_FOCUS_GAIN : MUSIC_IDLE_GAIN;
@@ -77,9 +115,20 @@ export class SoundEffects {
       this.musicGain.gain.setTargetAtTime(targetGain, now, 0.08);
       this.musicFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
     }
+
+    if (zoneChanged) {
+      this.bgmFadeDurationMs = BGM_CROSSFADE_MS;
+    } else if (focusChanged) {
+      this.bgmFadeDurationMs = BGM_DUCK_FADE_MS;
+    }
+
+    this.syncMusicState();
   }
 
   unlockFromGesture(): void {
+    this.bgmUserUnlocked = true;
+    this.bgmPendingUnlock = false;
+
     const ctx = this.ensureContext();
     if (ctx) {
       if (ctx.state === 'suspended') {
@@ -89,14 +138,15 @@ export class SoundEffects {
             this.syncMusicState();
           })
           .catch(() => {});
-      } else {
-        this.syncMusicState();
       }
     }
+
+    this.syncMusicState();
     this.flushPendingAutoplayVoice();
   }
 
   destroy(): void {
+    this.stopAllBgmTracks(true);
     this.stopMusicLoop();
     this.cancelVoiceCoach();
     this.disarmAutoplayUnlockListeners();
@@ -160,15 +210,237 @@ export class SoundEffects {
     return true;
   }
 
+  private shouldPlayMusic(): boolean {
+    return !this.muted && this.musicEnabled && !this.classroomSilentMode;
+  }
+
+  private getTargetBgmVolume(): number {
+    return this.musicFocusDuck ? BGM_FOCUS_VOLUME : BGM_IDLE_VOLUME;
+  }
+
+  private clearBgmFallbackTimer(): void {
+    if (this.bgmFallbackTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.bgmFallbackTimer);
+      this.bgmFallbackTimer = null;
+    }
+  }
+
+  private clearBgmFadeTimer(): void {
+    if (this.bgmFadeTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.bgmFadeTimer);
+      this.bgmFadeTimer = null;
+    }
+  }
+
+  private getOrCreateBgmTrack(zone: MusicZoneId): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    const existing = this.bgmTracks.get(zone);
+    if (existing) return existing;
+
+    const audio = new Audio(ZONE_BGM_URLS[zone]);
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = 0;
+
+    audio.addEventListener('canplay', () => {
+      this.bgmLoadedZones.add(zone);
+      this.bgmFailedZones.delete(zone);
+      if (zone === this.musicZone && this.shouldPlayMusic()) {
+        this.clearBgmFallbackTimer();
+        if (this.bgmUserUnlocked && audio.paused && !this.bgmPendingUnlock) {
+          this.startBgmTrackPlayback(zone, audio);
+        }
+      }
+    });
+
+    audio.addEventListener('playing', () => {
+      this.bgmLoadedZones.add(zone);
+      this.bgmFailedZones.delete(zone);
+      if (zone === this.musicZone) {
+        this.clearBgmFallbackTimer();
+        this.stopMusicLoop();
+        this.ensureBgmFadeLoop();
+      }
+    });
+
+    audio.addEventListener('error', () => {
+      this.bgmFailedZones.add(zone);
+      this.bgmLoadedZones.delete(zone);
+      if (zone === this.musicZone && this.shouldPlayMusic()) {
+        this.clearBgmFallbackTimer();
+        this.startProceduralFallbackIfReady();
+      }
+    });
+
+    this.bgmTracks.set(zone, audio);
+    return audio;
+  }
+
+  private startBgmTrackPlayback(zone: MusicZoneId, audio: HTMLAudioElement): void {
+    if (!this.shouldPlayMusic() || zone !== this.musicZone) return;
+
+    if (audio.paused) {
+      try {
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((err: unknown) => {
+            if (zone !== this.musicZone || !this.shouldPlayMusic()) return;
+            const errName =
+              err && typeof err === 'object' && 'name' in err
+                ? String((err as { name?: unknown }).name)
+                : '';
+            if (errName === 'NotAllowedError') {
+              // Browser blocked autoplay before user gesture — arm unlock listeners
+              this.bgmPendingUnlock = true;
+              this.armAutoplayUnlockListeners();
+              return;
+            }
+            // Genuine decode/network failure — fall back to procedural WebAudio synth
+            this.bgmFailedZones.add(zone);
+            this.clearBgmFallbackTimer();
+            this.startProceduralFallbackIfReady();
+          });
+        }
+      } catch {
+        this.bgmFailedZones.add(zone);
+        this.clearBgmFallbackTimer();
+        this.startProceduralFallbackIfReady();
+        return;
+      }
+    }
+
+    this.ensureBgmFadeLoop();
+  }
+
+  private ensureBgmFadeLoop(): void {
+    if (typeof window === 'undefined') return;
+    if (this.bgmFadeTimer !== null) return;
+
+    this.bgmLastFadeTs = performance.now();
+    this.bgmFadeTimer = window.setInterval(() => {
+      const now = performance.now();
+      const dtMs = Math.max(1, Math.min(120, now - this.bgmLastFadeTs));
+      this.bgmLastFadeTs = now;
+
+      const fadeMs = Math.max(80, this.bgmFadeDurationMs);
+      const maxStep = (BGM_IDLE_VOLUME * dtMs) / fadeMs;
+      const playAllowed = this.shouldPlayMusic();
+      const activeTarget = playAllowed ? this.getTargetBgmVolume() : 0;
+
+      let stillAnimating = false;
+
+      for (const [zone, audio] of this.bgmTracks.entries()) {
+        const isTargetZone =
+          playAllowed && zone === this.musicZone && !this.bgmFailedZones.has(zone);
+        const target = isTargetZone ? activeTarget : 0;
+        const current = audio.volume;
+        const diff = target - current;
+
+        if (Math.abs(diff) <= 0.004) {
+          audio.volume = Math.max(0, Math.min(1, target));
+          if (target === 0 && !audio.paused) {
+            try {
+              audio.pause();
+            } catch {
+              // Ignore pause errors
+            }
+          }
+        } else {
+          const next = current + Math.sign(diff) * Math.min(Math.abs(diff), maxStep);
+          audio.volume = Math.max(0, Math.min(1, next));
+          stillAnimating = true;
+        }
+      }
+
+      if (!stillAnimating) {
+        this.clearBgmFadeTimer();
+      }
+    }, BGM_FADE_TICK_MS);
+  }
+
+  private stopAllBgmTracks(release = false): void {
+    this.clearBgmFadeTimer();
+    this.clearBgmFallbackTimer();
+    for (const audio of this.bgmTracks.values()) {
+      try {
+        audio.pause();
+        audio.volume = 0;
+        if (release) {
+          audio.removeAttribute('src');
+          audio.load();
+        }
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+    if (release) {
+      this.bgmTracks.clear();
+      this.bgmLoadedZones.clear();
+      this.bgmFailedZones.clear();
+    }
+  }
+
+  private startProceduralFallbackIfReady(): void {
+    if (!this.shouldPlayMusic() || typeof window === 'undefined') return;
+    if (this.musicTimer !== null) return;
+    if (!this.ctx || this.ctx.state === 'suspended') return;
+    this.startMusicLoop();
+  }
+
   private syncMusicState(): void {
-    if (this.muted || !this.musicEnabled) {
+    if (!this.shouldPlayMusic()) {
+      this.stopAllBgmTracks(false);
       this.stopMusicLoop();
       return;
     }
     if (typeof window === 'undefined') return;
-    if (this.musicTimer !== null) return;
-    if (!this.ctx || this.ctx.state === 'suspended') return;
-    this.startMusicLoop();
+
+    const zone = this.musicZone;
+
+    // If this zone's MP3 track failed to load/play, seamlessly use the procedural synth fallback
+    if (this.bgmFailedZones.has(zone)) {
+      this.ensureBgmFadeLoop();
+      this.startProceduralFallbackIfReady();
+      return;
+    }
+
+    // Do not attempt audio playback until a user gesture has unlocked audio
+    if (!this.bgmUserUnlocked && (!this.ctx || this.ctx.state === 'suspended')) {
+      this.bgmPendingUnlock = true;
+      this.armAutoplayUnlockListeners();
+      return;
+    }
+
+    const track = this.getOrCreateBgmTrack(zone);
+    if (!track) {
+      this.startProceduralFallbackIfReady();
+      return;
+    }
+
+    // Start (or crossfade into) the active zone's Lyria BGM track
+    this.startBgmTrackPlayback(zone, track);
+
+    // If the MP3 is already loaded/playing, make sure the procedural fallback is off
+    if (this.bgmLoadedZones.has(zone) || (!track.paused && track.readyState >= 2)) {
+      this.clearBgmFallbackTimer();
+      this.stopMusicLoop();
+      return;
+    }
+
+    // Grace period while the MP3 buffers; fall back to procedural synth only if loading stalls
+    if (this.bgmFallbackTimer === null && !this.bgmPendingUnlock) {
+      this.bgmFallbackTimer = window.setTimeout(() => {
+        this.bgmFallbackTimer = null;
+        if (
+          this.shouldPlayMusic() &&
+          this.musicZone === zone &&
+          !this.bgmPendingUnlock &&
+          (track.paused || track.readyState < 2)
+        ) {
+          this.startProceduralFallbackIfReady();
+        }
+      }, BGM_LOAD_FALLBACK_MS);
+    }
   }
 
   private startMusicLoop(): void {
@@ -181,7 +453,7 @@ export class SoundEffects {
     }
 
     this.musicTimer = window.setInterval(() => {
-      if (this.muted || !this.musicEnabled || !this.ctx || this.ctx.state !== 'running') {
+      if (!this.shouldPlayMusic() || !this.ctx || this.ctx.state !== 'running') {
         return;
       }
       this.scheduleMusicBeat();
@@ -285,7 +557,7 @@ export class SoundEffects {
 
     // Zone-adaptive medieval-fantasy RPG motifs:
     // Z1 Observatory: Mystical D Dorian harp arpeggios + ethereal open-fifth pad
-    // Z2 Familiar Dojo: Curious pastoral G/E lute bounce + warm wooden flute fifths
+    // Z2 Summoning Circle: Curious pastoral G/E lute bounce + warm wooden flute fifths
     // Z3 Courtyard: Rhythmic medieval tavern / battle pulse in A minor
     // Z4 Hydra Boss: Heroic E minor ostinato with driving fifths & urgent harp runs
     const patterns: Record<
@@ -537,6 +809,7 @@ export class SoundEffects {
     ) {
       return;
     }
+    playtest.log('voice', { text: clean, source: 'browser speech (fallback)' });
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(clean);
@@ -646,38 +919,79 @@ export class SoundEffects {
    * Web Speech synthesis if unavailable or timed out.
    * Instantly silenced when `cancelVoiceCoach()` is called.
    */
-  speakHint(text: string, priority = false): void {
+  /** The line now playing, for the play-test recorder's "cut off" note. */
+  private playtestVoiceText = '';
+  /** Instructions and hints are not cut off by a newer line: that line waits for them. */
+  private currentProtected = false;
+  private queuedLines: Array<{ text: string; protect: boolean }> = [];
+
+  /** Plays a line that waited for a protected one, once the voice is free. Call every frame. */
+  pumpVoiceQueue(): void {
+    if (this.queuedLines.length === 0 || this.isVoiceBusy()) return;
+    const next = this.queuedLines.shift()!;
+    this.speakHint(next.text, true, next.protect);
+  }
+
+  speakHint(text: string, priority = false, protect = false): void {
     if (
       this.muted ||
       !this.voiceCoachEnabled ||
       this.classroomSilentMode ||
       typeof window === 'undefined'
     ) {
+      playtest.log('voice', { text, source: 'skipped (voice off, muted or silent mode)' });
       return;
     }
 
     const clean = text
-      .replace(/[^\w\s.,!?'"-:;()]/g, ' ')
+      .replace(/[^\w\s.,!?'"\-:;()]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 420);
     if (!clean) return;
 
+    // Never cut off an instruction or hint mid-sentence: the newer line waits (newest wins)
     const now = Date.now();
-    if (!priority && now - this.lastSpokenAt < 7000) return;
-    if (!priority && clean === this.lastSpokenText && now - this.lastSpokenAt < 12000) return;
+    const decision = voiceDecision({
+      text: clean,
+      priority,
+      protect,
+      now,
+      busy: this.isVoiceBusy(),
+      currentProtected: this.currentProtected,
+      currentText: this.playtestVoiceText,
+      lastText: this.lastSpokenText,
+      lastAt: this.lastSpokenAt,
+    });
+    if (decision === 'queue') {
+      this.queuedLines = enqueueVoiceLine(this.queuedLines, { text: clean, protect });
+      playtest.log('voice', { text: clean, source: 'queued (waits for the current line)' });
+      return;
+    }
+    if (decision === 'skip-busy') return;
+    if (decision === 'skip-recent') {
+      playtest.log('voice', { text: clean, source: 'skipped (another line < 7 s ago)' });
+      return;
+    }
+    if (decision === 'skip-repeat') {
+      playtest.log('voice', { text: clean, source: 'skipped (same line < 12 s ago)' });
+      return;
+    }
 
     this.lastSpokenAt = now;
     this.lastSpokenText = clean;
 
     // Immediately stop any previous line (pre-recorded audio, Gemini TTS, or Web Speech)
     this.cancelVoiceCoach();
+    this.playtestVoiceText = clean;
+    this.currentProtected = protect;
     const seq = this.voiceRequestSeq;
 
     const manifestKey = this.normalizeManifestKey(clean);
     if (this.voiceManifest) {
       const staticUrl = this.voiceManifest[manifestKey];
       if (staticUrl) {
+        playtest.log('voice', { text: clean, source: 'pre-recorded' });
         this.playCachedAudioUrl(staticUrl, seq, clean);
         return;
       }
@@ -686,6 +1000,7 @@ export class SoundEffects {
     const cacheKey = clean.toLowerCase();
     const cachedUrl = this.ttsAudioCache.get(cacheKey);
     if (cachedUrl) {
+      playtest.log('voice', { text: clean, source: 'gemini-tts (cached in browser)' });
       // Refresh LRU position
       this.ttsAudioCache.delete(cacheKey);
       this.ttsAudioCache.set(cacheKey, cachedUrl);
@@ -698,20 +1013,37 @@ export class SoundEffects {
         if (seq !== this.voiceRequestSeq) return;
         const staticUrl = manifest[manifestKey];
         if (staticUrl) {
+          playtest.log('voice', { text: clean, source: 'pre-recorded' });
           this.playCachedAudioUrl(staticUrl, seq, clean);
           return;
         }
+        playtest.log('voice', { text: clean, source: 'gemini-tts (requested)' });
         this.fetchDynamicTts(clean, cacheKey, seq);
       });
       return;
     }
 
+    playtest.log('voice', { text: clean, source: 'gemini-tts (requested)' });
     this.fetchDynamicTts(clean, cacheKey, seq);
   }
 
+  /** True while a voice line is loading or playing (pre-recorded, Gemini TTS, or Web Speech). */
+  isVoiceBusy(): boolean {
+    if (this.muted || !this.voiceCoachEnabled) return false;
+    if (this.activeTtsAbort || this.pendingAutoplayVoice) return true;
+    const a = this.activeTtsAudio;
+    if (a && !a.paused && !a.ended) return true;
+    return typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.speaking;
+  }
+
   cancelVoiceCoach(): void {
+    if (playtest.enabled && this.isVoiceBusy()) {
+      playtest.log('voice-cut', { text: this.playtestVoiceText, note: 'stopped before it finished' });
+    }
     this.voiceRequestSeq += 1;
     this.pendingAutoplayVoice = null;
+    this.queuedLines = [];
+    this.currentProtected = false;
     this.disarmAutoplayUnlockListeners();
 
     if (this.activeTtsAbort) {

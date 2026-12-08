@@ -5,9 +5,11 @@ import type {
   EncounterContext,
   HabitKey,
   HabitScore,
+  FallbackReason,
   HighlightSpan,
 } from "../../shared/types";
 import type { CastModePreference } from "./useSettings";
+import { describeFallback, isErrorFallback } from "../game/fallbackMessages";
 
 interface SpeechRecognitionEventLike {
   resultIndex: number;
@@ -62,6 +64,8 @@ export interface UseVoiceCasterOptions {
   onCastStart?: () => void;
   onCastResult: (response: CastResponse, transcript: string) => void;
   onFallbackNotice?: (reason: string) => void;
+  /** Return true to consume the text locally (e.g. "yes" to start a fight) without scoring it. */
+  onBeforeCast?: (text: string) => boolean;
 }
 
 export interface LocalAnalysis {
@@ -87,6 +91,7 @@ export function useVoiceCaster({
   onCastStart,
   onCastResult,
   onFallbackNotice,
+  onBeforeCast,
 }: UseVoiceCasterOptions) {
   const [transcript, setTranscriptState] = useState("");
   const [isListening, setIsListening] = useState(false);
@@ -110,6 +115,7 @@ export function useVoiceCaster({
   const levelRafRef = useRef<number | null>(null);
 
   const transcriptRef = useRef("");
+  const lastNotifiedFallbackRef = useRef<FallbackReason>(null);
   const committedTranscriptRef = useRef("");
   const wantListeningRef = useRef(false);
   const listeningModeRef = useRef<ListeningMode>(null);
@@ -263,6 +269,12 @@ export function useVoiceCaster({
     async (rawText: string, inputMethod: "voice" | "text" | "chip") => {
       const cleaned = rawText.trim();
       if (!cleaned || isSubmitting) return;
+      if (onBeforeCast?.(cleaned)) {
+        committedTranscriptRef.current = "";
+        setTranscriptState("");
+        transcriptRef.current = "";
+        return;
+      }
 
       setIsSubmitting(true);
       onCastStart?.();
@@ -292,20 +304,30 @@ export function useVoiceCaster({
           }),
         });
         if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
+          const reason: FallbackReason =
+            res.status === 429 ? "rate_limited" : "api_error";
+          result = evaluatePromptLocally(cleaned, encounter, reason) as CastResponse;
+        } else {
+          result = (await res.json()) as CastResponse;
         }
-        result = (await res.json()) as CastResponse;
       } catch {
-        result = evaluatePromptLocally(cleaned, encounter, "api_error") as CastResponse;
+        result = evaluatePromptLocally(
+          cleaned,
+          encounter,
+          "server_unreachable"
+        ) as CastResponse;
       } finally {
         setIsSubmitting(false);
       }
 
-      if (
-        result.fallbackReason === "api_error" ||
-        result.fallbackReason === "api_timeout"
-      ) {
-        onFallbackNotice?.("Switched to Simulator Mode — check API key in Settings.");
+      // Notify once per distinct failure reason (not on every cast)
+      if (isErrorFallback(result.fallbackReason)) {
+        if (lastNotifiedFallbackRef.current !== result.fallbackReason) {
+          lastNotifiedFallbackRef.current = result.fallbackReason;
+          onFallbackNotice?.(describeFallback(result.fallbackReason));
+        }
+      } else {
+        lastNotifiedFallbackRef.current = null;
       }
 
       if (result.outcome === "miscast") {
@@ -325,6 +347,7 @@ export function useVoiceCaster({
     },
     [
       isSubmitting,
+      onBeforeCast,
       onCastStart,
       castMode,
       byokApiKey,
@@ -573,6 +596,7 @@ export function useVoiceCaster({
         }
         if (document.activeElement === inputRef.current) {
           e.preventDefault();
+          if (isSubmitting) return; // still sending the last spell: keep the box focused
           const current = transcriptRef.current.trim();
           if (current) {
             void submitCast(current, "text");
@@ -632,6 +656,7 @@ export function useVoiceCaster({
     disabled,
     isListening,
     isTypingFocused,
+    isSubmitting,
     startVoiceCapture,
     stopRecognition,
     submitCast,

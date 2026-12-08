@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { describeFallback } from "../game/fallbackMessages";
 import {
   X,
   KeyRound,
@@ -15,6 +16,7 @@ import {
   Loader2,
   Trash2,
 } from "lucide-react";
+import { PlaytestPanel } from "./PlaytestPanel";
 import type {
   AppSettings,
   CastModePreference,
@@ -116,7 +118,10 @@ export function SettingsModal({
       if (!res.ok) {
         setTestResult({
           status: "error",
-          message: `Server returned HTTP ${res.status}. Simulator Mode remains ready.`,
+          message:
+            res.status === 429
+              ? describeFallback("rate_limited")
+              : `Server returned HTTP ${res.status}. Simulator Mode remains ready.`,
         });
         return;
       }
@@ -129,7 +134,7 @@ export function SettingsModal({
       } else {
         setTestResult({
           status: "fallback",
-          message: `Fell back to Simulator Mode (${data.fallbackReason || "no_api_key"}). Check your key or server env.`,
+          message: `Fell back to Simulator Mode: ${describeFallback(data.fallbackReason || "no_api_key")}`,
         });
       }
     } catch {
@@ -465,6 +470,8 @@ export function SettingsModal({
             />
           </div>
         </section>
+
+        <PlaytestPanel />
 
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button type="button" className="gg-btn gg-btn-primary" onClick={onClose}>

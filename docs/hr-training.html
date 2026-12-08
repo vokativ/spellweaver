@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>For HR &amp; L&amp;D Managers — Spellweaver</title>
+  <meta name="description" content="How HR and L&amp;D teams pilot Spellweaver: measurable 4-habit mastery, interactive cost estimator, and a 1-click copy-paste email to IT." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #FAF8F5;
+      --paper-tint: #F3EFE8;
+      --surface: #FFFFFF;
+      --ink: #1C1917;
+      --ink-soft: #57534E;
+      --rule: #E5DEC9;
+      --forest: #1E4631;
+      --forest-soft: #E8F3EC;
+      --amber: #B47B2B;
+      --amber-soft: #FDF6E7;
+      --measure: 720px;
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 1.0625rem;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .site-nav {
+      border-bottom: 1px solid var(--rule);
+      background: rgba(250, 248, 245, 0.94);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .nav-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 24px;
+    }
+
+    .brand {
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 700;
+      font-size: 1.18rem;
+      color: var(--ink);
+      text-decoration: none;
+      letter-spacing: -0.01em;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      align-items: center;
+      font-size: 0.92rem;
+    }
+
+    .nav-links a {
+      color: var(--ink-soft);
+      text-decoration: none;
+      padding: 4px 0;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-links a:hover { color: var(--ink); }
+
+    .nav-links a.active {
+      color: var(--forest);
+      font-weight: 600;
+      border-bottom-color: var(--forest);
+    }
+
+    main {
+      max-width: var(--measure);
+      margin: 0 auto;
+      padding: 52px 24px 72px;
+    }
+
+    .kicker {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--forest);
+      margin: 0 0 14px;
+    }
+
+    h1, h2, h3 {
+      font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+      line-height: 1.22;
+      margin-top: 0;
+    }
+
+    h1 {
+      font-size: clamp(2.05rem, 4.4vw, 2.85rem);
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      font-size: clamp(1.48rem, 2.8vw, 1.85rem);
+      font-weight: 600;
+      margin-top: 52px;
+      margin-bottom: 16px;
+      padding-top: 28px;
+      border-top: 1px solid var(--rule);
+    }
+
+    h3 {
+      font-size: 1.18rem;
+      font-weight: 600;
+      margin-top: 26px;
+      margin-bottom: 8px;
+    }
+
+    p { margin: 0 0 1.25em; }
+
+    .lead {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: clamp(1.22rem, 2.2vw, 1.38rem);
+      line-height: 1.55;
+      color: var(--ink-soft);
+      margin-bottom: 28px;
+    }
+
+    .bullet-list {
+      padding-left: 20px;
+      margin: 16px 0 28px;
+    }
+
+    .bullet-list li {
+      margin-bottom: 10px;
+    }
+
+    .note {
+      background: var(--paper-tint);
+      border-left: 3px solid var(--forest);
+      padding: 18px 22px;
+      margin: 26px 0;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .note p:last-child { margin-bottom: 0; }
+
+    .shot {
+      margin: 28px 0 34px;
+    }
+
+    .shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--rule);
+      box-shadow: 0 12px 30px rgba(28, 25, 23, 0.11);
+    }
+
+    .shot figcaption {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--ink-soft);
+    }
+
+    .shot figcaption strong { color: var(--ink); }
+
+    /* Interactive Cost Estimator */
+    .estimator {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 12px;
+      padding: 24px;
+      margin: 24px 0 28px;
+    }
+
+    .estimator-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .estimator-label {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .size-toggle {
+      display: inline-flex;
+      background: var(--paper-tint);
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .size-btn {
+      background: transparent;
+      border: 0;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--ink-soft);
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .size-btn:hover { color: var(--ink); }
+
+    .size-btn.active {
+      background: var(--forest);
+      color: #FFFFFF;
+    }
+
+    .cost-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .cost-card {
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 18px;
+      background: var(--paper);
+    }
+
+    .cost-card.live {
+      background: var(--forest-soft);
+      border-color: #B7D6C3;
+    }
+
+    .cost-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--forest);
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .cost-amount {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.9rem;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.15;
+      margin-bottom: 4px;
+    }
+
+    .cost-sub {
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+      margin: 0 0 12px;
+    }
+
+    .cost-details {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 0.88rem;
+      color: var(--ink-soft);
+    }
+
+    .cost-card.live .cost-details { color: var(--ink); }
+    .cost-details li { margin-bottom: 5px; }
+
+    .cost-footnote {
+      margin: 16px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+      font-size: 0.88rem;
+      color: var(--ink-soft);
+    }
+
+    /* Copy-Paste Email to IT */
+    .email-shell {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 12px;
+      overflow: hidden;
+      margin: 24px 0 28px;
+    }
+
+    .email-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--paper-tint);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .email-bar-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+    }
+
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--forest);
+      color: #FFFFFF;
+      border: 0;
+      border-radius: 7px;
+      padding: 9px 16px;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .copy-btn:hover { background: #163625; }
+    .copy-btn:active { transform: translateY(1px); }
+    .copy-btn.copied { background: #15803D; }
+
+    .email-body {
+      margin: 0;
+      padding: 22px 24px;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+      line-height: 1.65;
+      color: var(--ink);
+      white-space: pre-wrap;
+      overflow-x: auto;
+      background: #FFFFFF;
+    }
+
+    .chapter-nav {
+      margin-top: 56px;
+      padding-top: 28px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .nav-dir {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--ink-soft);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .chapter-nav a {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--forest);
+      text-decoration: none;
+    }
+
+    .chapter-nav a:hover { text-decoration: underline; }
+
+    footer {
+      max-width: var(--measure);
+      margin: 0 auto;
+      padding: 24px 24px 48px;
+      border-top: 1px solid var(--rule);
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    footer a { color: var(--ink-soft); }
+
+    @media (max-width: 640px) {
+      .nav-inner { padding: 12px 18px; }
+      main { padding: 36px 18px 56px; }
+      .cost-grid { grid-template-columns: 1fr; }
+      .estimator { padding: 18px; }
+      .email-body { padding: 16px; font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav">
+    <nav class="nav-inner" aria-label="Primary">
+      <a class="brand" href="./index.html">Spellweaver</a>
+      <div class="nav-links">
+        <a href="./index.html">Overview</a>
+        <a href="./executives.html">Executives</a>
+        <a class="active" href="./hr-training.html" aria-current="page">HR &amp; Training</a>
+        <a href="./teachers.html">Teachers</a>
+        <a href="./setup-guide.html">IT Setup</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <p class="kicker">Chapter III &middot; For HR &amp; L&amp;D Managers</p>
+    <h1>Training people actually finish—and remember on Monday.</h1>
+    <p class="lead">
+      You do not need a 3-hour compliance course to build real AI confidence. Spellweaver fits inside a 20-minute session, works for non-technical staff, and gives every learner a measurable habit card at the end.
+    </p>
+
+    <h2>Why it works for mixed, non-technical teams</h2>
+    <p>
+      Many employees feel quiet anxiety around AI. They worry about asking "dumb" questions in front of colleagues or breaking something important.
+    </p>
+    <p>
+      Spellweaver removes that friction completely:
+    </p>
+    <ul class="bullet-list">
+      <li><strong>No gaming skill required.</strong> Battles are calm and turn-based. Players type or speak normal English at their own pace.</li>
+      <li><strong>Works in open offices.</strong> <em>Silent Keyboard Mode</em> and <em>Calm Reduced-Motion</em> are built in—no microphones or speakers needed.</li>
+      <li><strong>No accounts or privacy headaches.</strong> Employees open a browser link and play immediately. The optional wizard avatar creator never saves photos to disk.</li>
+      <li><strong>Measurable skill transfer.</strong> After defeating the Hallucination Hydra, each employee exports a personalized <strong>Mastery Badge (PNG)</strong> showing their scores across all four habits: Clear Goal, Context Pointing, Guardrails, and Verification.</li>
+    </ul>
+
+    <figure class="shot">
+      <img src="./screenshots/battle-swarm-lab.png" alt="Stage 3 Swarm Trial showing the clean 2-row command dock, starter spell cards, Sim mode indicator, and the lantern guardrail challenge" loading="lazy" />
+      <figcaption>
+        <strong>Low cognitive load by design:</strong> Notice the uncluttered screen. Three starter cards help hesitant learners begin immediately, four tiny gems confirm good habits in real time, and the top-right <em>Sim</em> badge confirms zero-cost offline mode.
+      </figcaption>
+    </figure>
+
+    <h2>What it costs to run</h2>
+    <p>
+      Pick your rollout size below. Both modes run the full 4-stage game—including the Protection Ring guardrail lesson, the Stage 3 Swarm Trial, and the Hydra boss finale.
+    </p>
+
+    <section class="estimator" aria-label="Rollout cost estimator">
+      <div class="estimator-top">
+        <span class="estimator-label">Estimate for your team size:</span>
+        <div class="size-toggle" role="group" aria-label="Select employee count">
+          <button class="size-btn active" type="button" data-size="25" aria-pressed="true">25 people</button>
+          <button class="size-btn" type="button" data-size="100" aria-pressed="false">100 people</button>
+          <button class="size-btn" type="button" data-size="500" aria-pressed="false">500 people</button>
+        </div>
+      </div>
+
+      <div class="cost-grid">
+        <div class="cost-card">
+          <span class="cost-tag">Option 1 &middot; Offline Simulator Mode</span>
+          <div class="cost-amount">$0</div>
+          <p class="cost-sub">Zero API spend &middot; Free local or static hosting</p>
+          <ul class="cost-details">
+            <li>No Gemini API key required.</li>
+            <li>Zero data leaves the browser or your internal network.</li>
+            <li>All 4 stages, 4-habit runes, and swarm lessons included.</li>
+          </ul>
+        </div>
+
+        <div class="cost-card live">
+          <span class="cost-tag">Option 2 &middot; Live Gemini API Mode</span>
+          <div class="cost-amount" id="live-api-cost">~$3&ndash;$5</div>
+          <p class="cost-sub" id="live-api-sub">Typical API spend for 25 learners (range $1&ndash;$14, from a perfect run to 5 tries per step)</p>
+          <ul class="cost-details">
+            <li id="live-eval-line">About $0.13&ndash;$0.18 per learner for a typical run (~36 spells). The wizard&rsquo;s generated voice lines are the biggest part; fixed lines are pre-recorded and free. <a href="https://github.com/vokativ/spellweaver/blob/main/docs/cost/ESTIMATE.md">Full breakdown</a>.</li>
+            <li id="live-hosting-line">Scale-to-zero Cloud Run hosting: <strong>~$0&ndash;$2/mo</strong> (sleeps when idle).</li>
+            <li>Adds dynamic custom coaching tips and live Archmage summaries.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="cost-footnote">
+        <strong>No recurring art or music fees:</strong> All painted battle scenes, pre-recorded wizard voice lines, and orchestral music tracks are already bundled in the repository. For private on-device AI without cloud tokens, IT can also enable local laptop NPU / Chrome Built-in AI mode.
+      </p>
+    </section>
+
+    <h2>Send this email to your IT team</h2>
+    <p>
+      Click once to copy a complete, jargon-free request for IT. It gives them the repo link, setup guide, API key steps, and the zero-cost offline option so they can approve a pilot in minutes.
+    </p>
+
+    <div class="email-shell">
+      <div class="email-bar">
+        <span class="email-bar-title">Ready-to-Send Email Template &middot; HR to IT</span>
+        <button class="copy-btn" type="button" id="copy-email-btn">Copy Email to IT</button>
+      </div>
+      <pre class="email-body" id="it-email-text">Subject: Quick Pilot Request: Spellweaver (20-Min AI Literacy Training App)
+
+Hi IT Team,
+
+We would like to run a short 20-minute AI literacy pilot for our team using Spellweaver—an open-source browser game that teaches universal AI habits (clear goals, context, guardrails, verification, and multi-agent teamwork) before employees apply them to real company tools.
+
+Why we like it:
+- No employee accounts, logins, or database required.
+- Works in any modern browser (including silent keyboard mode—no mic or webcam needed).
+- All art, music, and core wizard audio are already bundled in the repository.
+
+Repository &amp; Setup Guide:
+- GitHub Repo: https://github.com/vokativ/spellweaver
+- Full IT Setup Guide (Node.js / Docker / Scale-to-Zero Cloud Run):
+  https://vokativ.github.io/spellweaver/setup-guide.html
+
+There is no shared hosted demo, so we would need to self-host it. Requirements: Node.js 22+ (LTS), Git, and a modern browser. Works on macOS, Linux, and Windows 10/11.
+
+Two easy ways to host it:
+
+1. Zero-Cost Offline Simulator Mode ($0 API spend; needs no API key and makes no external calls)
+   - Clone the repo, then run:
+       npm install
+       npm run doctor      (preflight: checks Node, dependencies, ports; never prints keys)
+       npm run classroom   (builds, then serves the game on http://localhost:8080 and on the LAN)
+   - Health check: http://localhost:8080/api/health should return "ok":true and "defaultMode":"simulator".
+   - Leave `GEMINI_API_KEY` unset. Every stage and lesson works out of the box.
+   - (For a single machine, `npm run dev` + http://localhost:5173 also works; the dev server only listens on localhost.)
+
+2. Live Gemini API Mode (dynamic custom coaching tips, ~$1–$5 total for 100–500 learners)
+   - Step 1: Open Google AI Studio at https://aistudio.google.com/apikey and sign in.
+   - Step 2: Click "Create API key" in a test or training Google Cloud project.
+   - Step 3: Copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and run `npm run classroom`. It prints a class link (`...?class=CODE`): only people who open that link use our key; anyone else on the network plays offline.
+   - Recommended for a whole group: Cloud Run. `npm run cloud:start -- --project our-project` stores our key in Secret Manager, puts the game at a secure https link that works on any network (learners can speak their spells), and prints the class link. It scales to zero when idle; `npm run cloud:stop` takes it down and deletes the stored key.
+
+Could we spin up a quick pilot link for our first group this week? Happy to hop on a 5-minute call if you need anything from HR/L&amp;D.
+
+Thanks,
+[Your Name]
+[HR / L&amp;D Team]</pre>
+    </div>
+
+    <div class="note">
+      <p>
+        <strong>Facilitating a live workshop?</strong> You can run a 30-minute team session using the step-by-step script and discussion prompts in the <a href="./teacher-guide.html" style="color: var(--forest); font-weight: 600;">Facilitator &amp; Classroom Guide</a>.
+      </p>
+    </div>
+
+    <div class="chapter-nav">
+      <div>
+        <span class="nav-dir">Previous</span>
+        <a href="./executives.html">&larr; Chapter II: For C-Level Executives</a>
+      </div>
+      <div style="text-align: right;">
+        <span class="nav-dir">Read next</span>
+        <a href="./teachers.html">Chapter IV: For Teachers &amp; Educators &rarr;</a>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span>Spellweaver &middot; Open-Source AI Literacy RPG</span>
+    <span>
+      <a href="./setup-guide.html">IT Setup Guide</a>
+      &middot;
+      <a href="./teacher-guide.html">Facilitator Guide</a>
+      &middot;
+      <a href="https://github.com/vokativ/spellweaver" target="_blank" rel="noopener">GitHub</a>
+    </span>
+  </footer>
+
+  <script>
+    (function () {
+      const tiers = {
+        25: {
+          apiCost: '~$3&ndash;$5',
+          sub: 'Typical API spend for 25 learners (range $1\u2013$14, from a perfect run to 5 tries per step)',
+          hosting: 'Scale-to-zero Cloud Run hosting: <strong>~$0&ndash;$1/mo</strong> (free tier / sleeps when idle).'
+        },
+        100: {
+          apiCost: '~$13&ndash;$18',
+          sub: 'Typical API spend for 100 learners (range $3\u2013$56)',
+          hosting: 'Scale-to-zero Cloud Run hosting: <strong>~$0&ndash;$2/mo</strong> (sleeps between sessions).'
+        },
+        500: {
+          apiCost: '~$65&ndash;$90',
+          sub: 'Typical API spend for 500 learners (range $17\u2013$280)',
+          hosting: 'Scale-to-zero Cloud Run hosting: <strong>~$1&ndash;$5/mo</strong> (max 2 instances, 512Mi RAM).'
+        }
+      };
+
+      const buttons = document.querySelectorAll('.size-btn');
+      const costEl = document.getElementById('live-api-cost');
+      const subEl = document.getElementById('live-api-sub');
+      const hostingEl = document.getElementById('live-hosting-line');
+
+      buttons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const size = btn.getAttribute('data-size');
+          const data = tiers[size];
+          if (!data) return;
+
+          buttons.forEach(function (b) {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+
+          costEl.innerHTML = data.apiCost;
+          subEl.textContent = data.sub;
+          hostingEl.innerHTML = data.hosting;
+        });
+      });
+
+      const copyBtn = document.getElementById('copy-email-btn');
+      const emailEl = document.getElementById('it-email-text');
+      let resetTimer = null;
+
+      copyBtn.addEventListener('click', async function () {
+        const text = emailEl.textContent || '';
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          copyBtn.textContent = 'Copied!';
+          copyBtn.classList.add('copied');
+          clearTimeout(resetTimer);
+          resetTimer = setTimeout(function () {
+            copyBtn.textContent = 'Copy Email to IT';
+            copyBtn.classList.remove('copied');
+          }, 2000);
+        } catch (err) {
+          window.prompt('Copy this email to IT:', text);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

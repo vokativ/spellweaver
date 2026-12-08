@@ -1,12 +1,14 @@
 /**
- * Gemini TTS service (`gemini-3.8-flash-lite-tts` primary, `gemini-3.8-flash-tts` fallback)
+ * Gemini TTS service (`gemini-3.8-flash-tts` primary, `gemini-3.8-flash-lite-tts` fallback)
  * for warm, wise, resonant elderly British fantasy wizard Archmage narration.
  *
  * Security hygiene: NEVER log apiKey, request headers, or raw error objects.
  */
 
-const TTS_PRIMARY_MODEL = "gemini-3.8-flash-lite-tts";
-const TTS_FALLBACK_MODEL = "gemini-3.8-flash-tts";
+import { getModels } from "../config/models.js";
+
+import { recordUsage } from "./usageMeter.js";
+
 const TTS_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const TTS_TIMEOUT_MS = 8000;
 const MAX_TEXT_LENGTH = 420;
@@ -22,7 +24,7 @@ const audioCache = new Map();
 function normalizeText(raw) {
   if (typeof raw !== "string") return "";
   return raw
-    .replace(/[^\w\s.,!?'"-:;()]/g, " ")
+    .replace(/[^\w\s.,!?'"\-:;()]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_TEXT_LENGTH);
@@ -156,10 +158,16 @@ async function requestGeminiTtsModel(model, text, apiKey, timeoutMs, includeSpee
   if (!res.ok) {
     const err = new Error(`Gemini TTS HTTP ${res.status}`);
     err.status = res.status;
+    if (res.status === 429) {
+      // Tell a per-day quota (resets tomorrow) from a per-minute one (retry soon)
+      const body = await res.text().catch(() => "");
+      if (/per_day|PerDay/.test(body)) err.daily = true;
+    }
     throw err;
   }
 
   const json = await res.json();
+  recordUsage(model, "tts", json);
   const extracted = extractAudioFromResponse(json);
   if (!extracted) {
     throw new Error("Gemini TTS response contained no audio");
@@ -169,10 +177,12 @@ async function requestGeminiTtsModel(model, text, apiKey, timeoutMs, includeSpee
 
 /**
  * Synthesizes Archmage wizard speech via Gemini TTS with LRU caching and clean fallback.
- * @param {{ text: string, apiKey: string }} params
+ * `models` and `timeoutMs` let the voice recording script pin the premium model
+ * (no lite fallback) and allow long lines more time than live play does.
+ * @param {{ text: string, apiKey: string, models?: string[], timeoutMs?: number }} params
  * @returns {Promise<{ ok: true, buffer: Buffer, contentType: string, model: string, cached: boolean, latencyMs: number } | { ok: false, reason: string, latencyMs: number }>}
  */
-export async function synthesizeWizardSpeech({ text, apiKey }) {
+export async function synthesizeWizardSpeech({ text, apiKey, models, timeoutMs = TTS_TIMEOUT_MS }) {
   const startedAt = Date.now();
   const cleanText = normalizeText(text);
 
@@ -180,7 +190,10 @@ export async function synthesizeWizardSpeech({ text, apiKey }) {
     return { ok: false, reason: "empty_text", latencyMs: Date.now() - startedAt };
   }
 
-  const cacheKey = cleanText.toLowerCase();
+  const modelsToTry = (Array.isArray(models) && models.length ? models : [getModels().tts, getModels().ttsFallback])
+    .filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
+
+  const cacheKey = `${modelsToTry[0] || ""}|${cleanText.toLowerCase()}`;
   const cached = getCached(cacheKey);
   if (cached) {
     return {
@@ -197,15 +210,10 @@ export async function synthesizeWizardSpeech({ text, apiKey }) {
     return { ok: false, reason: "no_api_key", latencyMs: Date.now() - startedAt };
   }
 
-  const modelsToTry = [
-    process.env.GEMINI_TTS_MODEL?.trim() || TTS_PRIMARY_MODEL,
-    TTS_FALLBACK_MODEL,
-  ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
-
   let lastReason = "tts_error";
 
   for (const model of modelsToTry) {
-    const remainingMs = TTS_TIMEOUT_MS - (Date.now() - startedAt);
+    const remainingMs = timeoutMs - (Date.now() - startedAt);
     if (remainingMs <= 400) {
       lastReason = "timeout";
       break;
@@ -225,7 +233,7 @@ export async function synthesizeWizardSpeech({ text, apiKey }) {
     } catch (err) {
       // If speechMetadata caused a 400 schema error on this endpoint, retry once without it
       if (err?.status === 400) {
-        const retryMs = TTS_TIMEOUT_MS - (Date.now() - startedAt);
+        const retryMs = timeoutMs - (Date.now() - startedAt);
         if (retryMs > 400) {
           try {
             const audio = await requestGeminiTtsModel(model, cleanText, apiKey, retryMs, false);
@@ -252,7 +260,7 @@ export async function synthesizeWizardSpeech({ text, apiKey }) {
         lastReason = "timeout";
         break;
       }
-      lastReason = err?.status ? `http_${err.status}` : "tts_error";
+      lastReason = err?.status ? `http_${err.status}${err.daily ? "_daily" : ""}` : "tts_error";
     }
   }
 

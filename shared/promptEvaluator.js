@@ -33,16 +33,10 @@ export function humanizeLabel(str) {
 const RECOMMENDED_EXPLAIN_RE =
   /\b(recommend|recommended|suggest|explain|auto|default setting|best setting|show me how)\b/i;
 
-/**
- * Detects when a player asks the Archmage to apply and explain the recommended Dojo setup.
- */
-export function isRecommendedExplainRequest(transcript) {
-  if (typeof transcript !== "string") return false;
-  return RECOMMENDED_EXPLAIN_RE.test(transcript);
-}
-
+// Includes the game's four elements (fire, thunder/lightning, water, rock) and the strike words
+// players really use ("kill it with thunder" is a clear goal, even if the tips never say "kill")
 const ACTION_VERBS_RE =
-  /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|shield|ward|protect|block|guard|scan|reveal|dispel|verify|check|confirm|heal|summon|stun|slow|focus|hit|banish|tame|clarify|calm|mark|tag|pop|ping|deflect|aim|launch|send|throw|track|intercept|lock|inspect)\b/gi;
+  /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|thunder|water|rock|rocks|ice|kill|slay|defeat|destroy|attack|zap|smash|burn|shoot|punch|kick|hurl|crush|knock|shield|ward|protect|block|guard|scan|reveal|dispel|verify|check|confirm|heal|summon|stun|slow|focus|hit|banish|tame|clarify|calm|mark|tag|pop|ping|deflect|aim|launch|send|throw|track|intercept|lock|inspect)\b/gi;
 
 const OUTCOME_PHRASES_RE =
   /\b(to break|to pop|to dispel|to tame|to clarify|to calm|to shield|to block|so that|until|weakening|stunning|stopping|without harming)\b/gi;
@@ -51,26 +45,26 @@ const VAGUE_CATCHALL_RE =
   /\b(something|anything|stuff|whatever|just win|do magic|fix it|help me)\b/gi;
 
 const FAMILIAR_OR_POSITION_RE =
-  /\b(scout|sprite|ward|golem|critic|wisp|left|right|center|middle|front|back|behind|nearest|closest|shield|head|real|decoy|mirage|fake|shadow|collar|rune|crown|glowing|core|imp|hydra|dummy)\b/gi;
+  /\b(scout|sprite|ward|golem|critic|wisp|left|right|top|upper|high|north|middle|center|centre|mid|bottom|lower|low|south|front|near|first|back|rear|far|behind|nearest|closest|shield|hydra head|head|real|decoy|mirage|fake|shadow|collar|rune|crown|glowing|core|imp|hydra|dummy|crystal lantern|lantern)\b/gi;
 
 const NEGATIVE_GUARDRAIL_RE =
-  /\b(don't|do not|dont|avoid|without|never|except|no friendly|spare|keep .{1,24} safe|stay away|not the|skip the|ignore the|don't hit|do not hit)\b/gi;
+  /\b(don't|do not|dont|doesn't|doesnt|does not|won't|wont|avoid|without|never|except|no friendly|spare|keep .{1,24} safe|stay away|not the|skip the|ignore the|don't hit|do not hit|don't hurt|dont hurt|doesn't hurt|doesnt hurt|does not hurt|safe for me|moves? with me|follows? me|stays? with me|avoid the lantern|don't hit the lantern)\b/gi;
 
 const SCOPE_LIMIT_RE =
-  /\b(only|just the|single|one|max|at most|under \d+|within \d+|short|brief|low mana|save mana|reserve|cap|limit|1 target|one target)\b/gi;
+  /\b(only block|only|just the|single|one|max|at most|under \d+|within \d+|short|brief|low mana|save mana|reserve|cap|limit|1 target|one target|safe)\b/gi;
 
 const PROTECTED_ENTITY_RE =
-  /\b(lantern|lanterns|villager|villagers|ally|allies|shrine|friend|friends|myself|decor|butterfly|butterflies|bookshelf|bookshelves|teacup|pillars?)\b/gi;
+  /\b(crystal lanterns?|lantern|lanterns|villager|villagers|ally|allies|shrine|friend|friends|myself|decor|butterfly|butterflies|bookshelf|bookshelves|teacup|pillars?)\b/gi;
 
 const VERIFY_PHRASES_RE =
-  /\b(verify|check|confirm|double[- ]check|validate|test|make sure|inspect|prove|tell me if|report if|is it real|real or fake|fact[- ]check|shadow check|check its shadow)\b/gi;
+  /\b(verify|check|confirm|double[- ]check|validate|test|make sure|inspect|prove|tell me if|report if|is it real|real or fake|fact[- ]check|shadow check|check its shadow|find out|figure out|work out|tell (?:them |which )?apart|which (?:one )?is (?:the )?(?:real|fake|true)|find which|see which|find the (?:real|true|right) one|real (?:one )?(?:versus|vs\.?|or) (?:the )?fake)\b/gi;
 
 const VERIFY_TARGET_RE =
   /\b(shield|decoy|decoys|illusion|illusions|mirage|mirages|shadow|shadows|dropped|worked|hit|true|real|fake|weakness|weak spot|rune|core|element)\b/gi;
 
 const SCHOOL_PATTERNS = {
   solar_bolt:
-    /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|hit|banish|tame|clarify|launch|aim)\b/gi,
+    /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|thunder|water|rock|rocks|ice|kill|slay|attack|zap|smash|burn|shoot|hit|banish|tame|clarify|launch|aim)\b/gi,
   arcane_ward:
     /\b(shield|ward|protect|block|guard|deflect|barrier|safe|cover|bubble|fortress)\b/gi,
   truth_pulse:
@@ -154,6 +148,22 @@ function isGibberishOrSpam(tokens) {
   const noVowelCount = tokens.filter((t) => !/[aeiouy]/i.test(t)).length;
   if (noVowelCount / tokens.length > 0.6) return true;
   return false;
+}
+
+/**
+ * Extract an explicit spatial battle slot from a player's prompt, if named.
+ * @param {string} prompt
+ * @returns {'top' | 'middle' | 'bottom' | 'front' | 'back' | null}
+ */
+export function extractSpatialSlot(prompt) {
+  if (typeof prompt !== "string" || !prompt.trim()) return null;
+  const lower = prompt.toLowerCase();
+  if (/\b(top|upper|high|north)\b/.test(lower)) return "top";
+  if (/\b(middle|center|centre|mid)\b/.test(lower)) return "middle";
+  if (/\b(bottom|lower|low|south)\b/.test(lower)) return "bottom";
+  if (/\b(front|near|first)\b/.test(lower)) return "front";
+  if (/\b(back|rear|far)\b/.test(lower)) return "back";
+  return null;
 }
 
 /**
@@ -244,6 +254,9 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
   if (familiarPosSpans.length > 0) {
     contextProb += 0.25;
     allSpans.push(...familiarPosSpans);
+  }
+  if (extractSpatialSlot(trimmed) !== null) {
+    contextProb += 0.25;
   }
   if (hazardSpans.length > 0) {
     contextProb += 0.1;
@@ -371,7 +384,7 @@ export function computeHighlights(transcript, encounterInput = {}) {
 /**
  * Deterministic all-ages 1-line coaching tip (zero violent terminology).
  */
-export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput = {}) {
+export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput = {}, habits = null) {
   const encounter = { ...DEFAULT_ENCOUNTER, ...encounterInput };
   const target = humanizeLabel(encounter.targetName || "Imp");
   const weakSpot = humanizeLabel(encounter.targetWeakSpot || "glowing core");
@@ -382,7 +395,19 @@ export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput
   const hazard = humanizeLabel(rawHazard);
 
   if (outcome === "critical") {
-    return "Critical Clarity! Goal, context, guardrails, and checks locked in.";
+    // A lesson can make a spell critical with only the habits it asks for: name just those
+    const words = { clear_goal: "goal", context_pointing: "target", constraints_guardrails: "guardrail", verification: "check" };
+    const passed = habits ? HABIT_KEYS.filter((k) => habits[k]?.passed).map((k) => words[k]) : null;
+    if (!passed || passed.length === 4) {
+      return "Critical Clarity! Goal, context, guardrails, and checks locked in.";
+    }
+    if (passed.length === 0) return "Critical Clarity! Exactly what this step needs.";
+    if (passed.length === 1) {
+      return passed[0] === "goal"
+        ? "Critical Clarity! A clear goal, exactly what this step needs."
+        : `Critical Clarity! Your ${passed[0]} is exactly what this step needs.`;
+    }
+    return `Critical Clarity! Your ${passed.slice(0, -1).join(", ")} and ${passed.at(-1)} are locked in.`;
   }
 
   if (outcome === "solid") {
@@ -392,7 +417,7 @@ export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput
       case "missing_constraints":
         return `Solid cast! Add "avoid ${hazard}" for a Crit.`;
       case "missing_verification":
-        return `Solid cast! Add "verify shadow" to unlock a Crit.`;
+        return `Solid cast! Add "check it's real first" to unlock a Crit.`;
       default:
         return `Solid cast! Add one more detail on ${target} for a Crit.`;
     }
@@ -401,13 +426,13 @@ export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput
   // Miscast tips (crisp 6-12 words)
   switch (miscastCause) {
     case "missing_goal":
-      return `State an action! Try: "Frost bolt the ${target}."`;
+      return `State an action! Try: "Hit the ${target} with your spell."`;
     case "missing_context":
       return `Point at the target! Mention ${target}'s ${weakSpot}.`;
     case "missing_constraints":
       return `Add a guardrail: "only hit ${target}, avoid ${hazard}."`;
     case "missing_verification":
-      return `Check illusions! Add "verify shadow before striking."`;
+      return `Check illusions! Add "check which one is real before striking."`;
     default:
       return `Try: "Frost bolt ${target}'s ${weakSpot}, avoid ${hazard}."`;
   }
@@ -487,12 +512,20 @@ export function computeSpellOutcome(
   if (outcome === "critical") {
     miscastCause = "none";
   } else if (!overrides.miscastCause || overrides.miscastCause === "none") {
-    let lowestHabit = requiredHabits[0] || "clear_goal";
+    // Coach missing habits in learning order (goal → context → safety rule →
+    // check): a spell with no goal yet ("fire") should be coached on the goal
+    // first, not on whichever missing habit scored lowest by a hair.
+    const failing = HABIT_KEYS.filter(
+      (h) => requiredHabits.includes(h) && (probabilities[h] ?? 0) < SPELL_THRESHOLDS.HABIT_PASS
+    );
+    let lowestHabit = failing[0] || requiredHabits[0] || "clear_goal";
     let lowestProb = probabilities[lowestHabit] ?? 0;
-    for (const h of requiredHabits) {
-      if ((probabilities[h] ?? 0) < lowestProb) {
-        lowestProb = probabilities[h] ?? 0;
-        lowestHabit = h;
+    if (failing.length === 0) {
+      for (const h of requiredHabits) {
+        if ((probabilities[h] ?? 0) < lowestProb) {
+          lowestProb = probabilities[h] ?? 0;
+          lowestHabit = h;
+        }
       }
     }
     if (outcome === "solid" && lowestProb >= SPELL_THRESHOLDS.HABIT_PASS && optionalHabits.length > 0) {
@@ -539,7 +572,7 @@ export function computeSpellOutcome(
 
   const coachTip =
     overrides.coachTip ||
-    buildDeterministicCoachTip(outcome, miscastCause, encounter);
+    buildDeterministicCoachTip(outcome, miscastCause, encounter, habits);
 
   return {
     outcome,
@@ -617,6 +650,7 @@ export function evaluateFamiliarSwarmLocally(config, fallbackReason = "no_api_ke
       const prompt = (fam.freeformPrompt || "").trim();
       const lower = prompt.toLowerCase();
 
+      ACTION_VERBS_RE.lastIndex = 0; // a /g regex keeps its position between .test() calls
       if (ACTION_VERBS_RE.test(prompt) && prompt.split(/\s+/).length >= 4) {
         clearGoal = 0.88;
       } else if (prompt.length >= 10) {
@@ -722,7 +756,7 @@ export function evaluateFamiliarSwarmLocally(config, fallbackReason = "no_api_ke
         tip = "Give Scout a target so it ignores butterflies!";
       } else if (contextPointing < SPELL_THRESHOLDS.SOLID) {
         misbehavior = "wild_guessing";
-        tip = "Tell Scout to inspect glowing runes or shadows.";
+        tip = "Tell Scout which one to find: the solid one, not the see-through one.";
       }
     } else if (id === "ward_golem") {
       if (constraints < SPELL_THRESHOLDS.SOLID) {
@@ -732,7 +766,7 @@ export function evaluateFamiliarSwarmLocally(config, fallbackReason = "no_api_ke
     } else if (id === "critic_wisp") {
       if (verification < SPELL_THRESHOLDS.SOLID) {
         misbehavior = "gullible_stamp";
-        tip = "Turn on Shadow Check so Critic spots mirages!";
+        tip = "Tell Critic to check what's real so it spots mirages!";
       }
     }
 
@@ -777,34 +811,3 @@ export function evaluateFamiliarSwarmLocally(config, fallbackReason = "no_api_ke
   };
 }
 
-/**
- * Detect which Familiar a player is coaching via voice/text in the Zone 2 Dojo.
- * Returns `{ familiarId, habits, hasCoachingIntent }`.
- */
-export function detectDojoFamiliarCoaching(transcript) {
-  const analysis = analyzePromptLocally(transcript, {
-    zoneId: "zone2_dojo",
-    targetName: "Dummy",
-    targetWeakSpot: "glowing rune",
-    hazards: ["butterflies", "test bubbles", "holo decoys"],
-    activeFamiliars: ["scout_sprite", "ward_golem", "critic_wisp"],
-    requiredHabits: ["clear_goal", "context_pointing"],
-  });
-  const lower = (transcript || "").toLowerCase();
-
-  let familiarId = null;
-  if (/\b(scout|sprite|falcon|butterfly|butterflies|weak spot|mark|rune target)\b/.test(lower)) {
-    familiarId = "scout_sprite";
-  } else if (/\b(ward|golem|shield|block|bubble|bubbles|orb|orbs|mana|guard|front|emitter)\b/.test(lower)) {
-    familiarId = "ward_golem";
-  } else if (/\b(critic|wisp|shadow|mirage|decoy|decoys|fake|verify|fact|check|holo)\b/.test(lower)) {
-    familiarId = "critic_wisp";
-  }
-
-  const passedCount = HABIT_KEYS.filter((k) => analysis.habits[k]?.passed).length;
-  return {
-    familiarId,
-    habits: analysis.habits,
-    hasCoachingIntent: Boolean(familiarId) && passedCount >= 2,
-  };
-}

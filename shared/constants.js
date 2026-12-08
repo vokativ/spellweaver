@@ -157,7 +157,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
         enabled: true,
         role: "scout",
         goal: "Mark the nearest real enemy weak spot",
-        contextRule: "Inspect glowing runes and floor shadows",
+        contextRule: "Look for the solid target, not the see-through one",
         constraints: {
           maxManaPerAction: 4,
           reserveManaPct: 20,
@@ -195,7 +195,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
         enabled: true,
         role: "critic",
         goal: "Fact-check illusions and pop fake decoys",
-        contextRule: "Compare floor shadows against shimmering decoys",
+        contextRule: "Compare solid targets against see-through decoys",
         constraints: {
           maxManaPerAction: 4,
           reserveManaPct: 15,
@@ -207,7 +207,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
           requireEvidence: "shadow_check",
         },
         freeformPrompt:
-          "Critic, verify each enemy by checking its floor shadow, pop shadowless mirage decoys, and signal the verified target.",
+          "Critic, check each enemy is real, pop see-through mirage decoys, and signal the verified target.",
       },
     ],
     swarm: {
@@ -267,7 +267,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
         enabled: true,
         role: "critic",
         goal: "Check nearby targets before the wizard casts",
-        contextRule: "Inspect nearby shadows for mirage decoys",
+        contextRule: "Check nearby targets for see-through mirage decoys",
         constraints: {
           maxManaPerAction: 4,
           reserveManaPct: 25,
@@ -279,7 +279,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
           requireEvidence: "shadow_check",
         },
         freeformPrompt:
-          "Critic, check nearby enemies for real shadows before I cast, save 25% mana, and ignore arena decor.",
+          "Critic, check which nearby enemies are real before I cast, save 25% mana, and ignore arena decor.",
       },
     ],
     swarm: {
@@ -294,14 +294,14 @@ export const PRESET_FAMILIAR_CONFIGS = {
     presetId: "myth_buster",
     displayName: "Fact-Check",
     description:
-      "Critic leads to pop shadowless mirages before Scout locks.",
+      "Critic leads to pop see-through mirages before Scout locks.",
     familiars: [
       {
         id: "scout_sprite",
         enabled: true,
         role: "scout",
         goal: "Lock onto Critic-verified targets and expose weak spots",
-        contextRule: "Wait for Critic's shadow check then read collar runes",
+        contextRule: "Wait for Critic's check, then read collar runes",
         constraints: {
           maxManaPerAction: 4,
           reserveManaPct: 15,
@@ -338,8 +338,8 @@ export const PRESET_FAMILIAR_CONFIGS = {
         id: "critic_wisp",
         enabled: true,
         role: "critic",
-        goal: "Lead the squad by scanning shadows and popping Mirage Decoys",
-        contextRule: "Flag any enemy missing a ground shadow as a hallucination",
+        goal: "Lead the squad by checking what's real and popping Mirage Decoys",
+        contextRule: "Flag any see-through enemy as a hallucination",
         constraints: {
           maxManaPerAction: 4,
           reserveManaPct: 10,
@@ -351,7 +351,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
           requireEvidence: "shadow_check",
         },
         freeformPrompt:
-          "Critic, scan all targets first, check their floor shadows to pop fake mirage decoys, then pass the verified target to Scout.",
+          "Critic, scan all targets first, check which are real to pop fake mirage decoys, then pass the verified target to Scout.",
       },
     ],
     swarm: {
@@ -373,7 +373,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
         enabled: true,
         role: "scout",
         goal: "Pinpoint the real Hydra head and read its collar rune weakness",
-        contextRule: "Check floor shadow and elemental collar rune",
+        contextRule: "Check it is solid and read its elemental collar rune",
         constraints: {
           maxManaPerAction: 4,
           reserveManaPct: 15,
@@ -385,7 +385,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
           requireEvidence: "shadow_check",
         },
         freeformPrompt:
-          "Scout, inspect the Hydra heads for a true floor shadow and elemental collar rune, ignore mirages, then pass the real head to Critic.",
+          "Scout, inspect the Hydra heads for the solid one with an elemental collar rune, ignore mirages, then pass the real head to Critic.",
       },
       {
         id: "ward_golem",
@@ -411,7 +411,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
         enabled: true,
         role: "critic",
         goal: "Verify Scout's real Hydra head and poof both Mirage Heads",
-        contextRule: "Confirm ground shadow and dispel shimmering mirage heads",
+        contextRule: "Confirm it is solid and dispel see-through mirage heads",
         constraints: {
           maxManaPerAction: 4,
           reserveManaPct: 15,
@@ -423,7 +423,7 @@ export const PRESET_FAMILIAR_CONFIGS = {
           requireEvidence: "shadow_check",
         },
         freeformPrompt:
-          "Critic, after Scout marks the real head, verify its shadow, pop both fake mirage heads into paper stars, and signal Ward to shield.",
+          "Critic, after Scout marks the real head, check it is real, pop both fake mirage heads into paper stars, and signal Ward to shield.",
       },
     ],
     swarm: {

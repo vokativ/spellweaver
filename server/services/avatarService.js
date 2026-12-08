@@ -7,8 +7,10 @@
  * - NEVER log imageBase64, apiKey, request headers, or raw error objects.
  */
 
-const AVATAR_PRIMARY_MODEL = "gemini-2.5-flash-image";
-const AVATAR_FALLBACK_MODEL = "gemini-3.1-flash-image-preview";
+import { getModels } from "../config/models.js";
+
+import { recordUsage } from "./usageMeter.js";
+
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const AVATAR_TIMEOUT_MS = 20000;
 const MAX_BASE64_LENGTH = 3_500_000; // ~2.5MB binary cap
@@ -107,6 +109,7 @@ async function callGeminiImageModel(model, prompt, imageBase64, mimeType, apiKey
   }
 
   const json = await res.json();
+  recordUsage(model, "avatar", json);
   const img = extractGeneratedImage(json);
   if (!img) {
     throw new Error("Gemini Avatar response contained no image");
@@ -151,16 +154,19 @@ export async function generateWizardAvatar({
   const animalDesc = ANIMAL_DESCRIPTIONS[spiritAnimal] || ANIMAL_DESCRIPTIONS.owl;
 
   const prompt = [
-    "Transform this person into a friendly, charming, hand-painted stylized medieval fantasy RPG apprentice wizard portrait (storybook cel-shaded illustration style).",
-    "Keep the person's face, smile, hair, glasses, and likeness clearly recognizable and warm.",
-    `Dress them in a cozy royal-indigo wizard robe with ${animalDesc}, and a pointed wizard hat accented with ${elemDesc}.`,
+    "Create a hand-painted, storybook cel-shaded fantasy RPG wizard portrait of the person in the reference photo.",
+    // The previous wording ("keep the person's smile, hair, glasses") made models
+    // INVENT glasses, hair and a grin. Likeness-first wording fixed that in testing.
+    "LIKENESS IS THE TOP PRIORITY: preserve their exact face shape, eye colour, nose, eyebrows, skin tone, apparent age, hairline and hair length, and facial hair (style and colour, including any grey) exactly as in the photo.",
+    "Do NOT add anything that is not in the photo: no glasses unless they are wearing glasses, no extra hair, no makeup. Keep their natural expression, softened into a gentle, friendly look.",
+    `Dress them in a cozy royal-indigo wizard robe with ${animalDesc}, and a pointed wizard hat accented with ${elemDesc}. The element should be clearly visible in the hat and lighting.`,
     "Background: softly glowing starry astral library alcove with warm candlelight.",
-    "Square 1:1 head-and-shoulders portrait framing, bright, welcoming, completely classroom-safe and all-ages appropriate, no text or watermarks.",
+    "Square 1:1 head-and-shoulders framing, bright, welcoming, completely classroom-safe and all-ages appropriate, no text or watermarks.",
   ].join(" ");
 
   const modelsToTry = [
-    process.env.GEMINI_AVATAR_MODEL?.trim() || AVATAR_PRIMARY_MODEL,
-    AVATAR_FALLBACK_MODEL,
+    getModels().avatar,
+    getModels().avatarFallback,
   ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
   let lastReason = "avatar_error";

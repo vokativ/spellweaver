@@ -1,9 +1,10 @@
-// V2.4 Sunlit Zelda-Style Outdoor Fantasy World Geometry
-// Pastel-green meadows, wildflowers, mossy sandstone garden walls, sunlit limestone walkways,
-// dappled golden sunbeams, ivy-wrapped ancient stone temple pillars, Dojo glade pads & archways.
+// V2.5 Storybook Sunlit Outdoor Fantasy World Geometry
+// Painterly pastel-green meadows, beveled cobblestone walkways, swaying wildflowers & grass tufts,
+// multi-layered sunlit tree canopies, mossy sandstone garden walls, ivy-draped carved temple pillars,
+// flickering warm braziers (Zones 3 & 4), and zone-specific ambient particles.
 // Logical coordinates: 1280 x 720 viewport.
 
-import { PALETTE, drawRuneShape, type HabitRuneKey } from './palette.ts';
+import { PALETTE } from './palette.ts';
 import type { ZoneId } from './types.ts';
 
 export type { ZoneId };
@@ -21,12 +22,6 @@ export interface LanternPool {
   r: number;
 }
 
-export interface DojoStations {
-  scoutDummy: { x: number; y: number };
-  wardLauncher: { x: number; y: number };
-  criticPedestal: { x: number; y: number };
-}
-
 export interface ZoneLayout {
   id: ZoneId;
   name: string;
@@ -37,71 +32,219 @@ export interface ZoneLayout {
   lanterns: LanternPool[];
   archwayNext?: { x: number; y: number; r: number; targetZone: ZoneId; label: string };
   archwayPrev?: { x: number; y: number; r: number; targetZone: ZoneId; label: string };
-  shrinePos?: { x: number; y: number; r: number };
-  tutorialCircle?: { x: number; y: number; r: number };
   archmagePos?: { x: number; y: number };
   dummyPos?: { x: number; y: number };
-  holoDummyPos?: { x: number; y: number };
-  sparkPos?: { x: number; y: number };
-  pedestalPos?: { x: number; y: number; r: number };
-  dojoStations?: DojoStations;
 }
 
 export const WORLD_WIDTH = 1280;
 export const WORLD_HEIGHT = 720;
 
-// Deterministic sunlit pollen/leaf motes drifting gently across the meadow
-const SUN_MOTES = Array.from({ length: 34 }, (_, i) => {
-  const seed = (i + 1) * 137.508;
+// Deterministic painterly turf blotches for organic hand-painted meadow shading
+const TURF_PATCHES = Array.from({ length: 28 }, (_, i) => {
+  const seed = (i + 3) * 149.73;
   return {
-    x: ((seed * 19.3) % (WORLD_WIDTH - 120)) + 60,
-    y: ((seed * 31.7) % (WORLD_HEIGHT - 120)) + 60,
-    size: 1.8 + (i % 3) * 0.85,
-    phase: (i * 1.17) % (Math.PI * 2),
-    color: i % 3 === 0 ? '#FFF6CC' : i % 2 === 0 ? '#F8DF9B' : '#FAF3E0',
+    x: 110 + ((seed * 37.1) % 1060),
+    y: 120 + ((seed * 29.3) % 465),
+    rx: 56 + (i % 5) * 24,
+    ry: 34 + (i % 4) * 16,
+    rot: ((i * 0.67) % Math.PI) - Math.PI / 2,
+    warm: i % 2 === 0,
+    alpha: 0.08 + (i % 3) * 0.035,
   };
 });
 
-// Deterministic meadow grass tufts & tiny pastel wildflowers (cream, buttercup, sky-blue)
-const MEADOW_DETAILS = Array.from({ length: 68 }, (_, i) => {
+// Deterministic ambient particles adapted per zone (pollen, fireflies, arcane motes, embers)
+const AMBIENT_MOTES = Array.from({ length: 36 }, (_, i) => {
+  const seed = (i + 1) * 137.508;
+  return {
+    x: ((seed * 19.3) % (WORLD_WIDTH - 180)) + 90,
+    y: ((seed * 31.7) % (WORLD_HEIGHT - 200)) + 100,
+    size: 1.9 + (i % 4) * 0.65,
+    phase: (i * 1.17) % (Math.PI * 2),
+    speed: 0.65 + (i % 5) * 0.18,
+    driftAmpX: 7 + (i % 4) * 3.5,
+    driftAmpY: 5 + (i % 3) * 3,
+    variant: i % 3,
+  };
+});
+
+// Deterministic meadow grass tufts & blooming wildflowers (cream, buttercup, sky-blue, rose, lavender)
+const MEADOW_DETAILS = Array.from({ length: 92 }, (_, i) => {
   const seed = (i + 7) * 97.31;
-  const x = 115 + ((seed * 41.7) % 1050);
-  const y = 125 + ((seed * 23.9) % 455);
-  const isFlower = i % 3 === 0;
-  const flowerColors = ['#FAF3E0', '#F6D365', '#93C5FD', '#F7C6D9'];
+  const x = 108 + ((seed * 41.7) % 1064);
+  const y = 118 + ((seed * 23.9) % 470);
+  const kind: 'flower' | 'tuft' | 'clover' = i % 3 === 0 ? 'flower' : i % 5 === 0 ? 'clover' : 'tuft';
+  const flowerColors = ['#FFF9EA', '#F6D365', '#93C5FD', '#F7C6D9', '#DDD6FE'];
   return {
     x,
     y,
-    isFlower,
+    kind,
     color: flowerColors[i % flowerColors.length],
-    scale: 0.8 + (i % 4) * 0.14,
+    scale: 0.78 + (i % 4) * 0.15,
+    phase: (i * 0.91) % (Math.PI * 2),
   };
 });
 
-// Deterministic forest canopy treetop clusters framing the outer meadow perimeter
-const CANOPY_TREES = (() => {
-  const trees: Array<{ x: number; y: number; r: number; shade: string }> = [];
-  const shades = ['#243E2B', '#2F5238', '#3B6644', '#4B7B50'];
-  for (let x = 20; x <= WORLD_WIDTH - 20; x += 68) {
-    trees.push({ x, y: 26 + ((x * 7) % 22), r: 34 + ((x * 3) % 14), shade: shades[x % shades.length] });
-    trees.push({
-      x: x + 20,
-      y: WORLD_HEIGHT - 24 - ((x * 5) % 20),
-      r: 36 + ((x * 7) % 14),
-      shade: shades[(x + 1) % shades.length],
-    });
+interface CanopyTree {
+  x: number;
+  y: number;
+  r: number;
+  deepShade: string;
+  midShade: string;
+  lightShade: string;
+  phase: number;
+  hasBlossom: boolean;
+  blossomColor: string;
+  lobes: Array<{ dx: number; dy: number; rScale: number }>;
+}
+
+// Deterministic multi-layered storybook forest canopy clusters framing the perimeter
+const CANOPY_TREES: CanopyTree[] = (() => {
+  const trees: CanopyTree[] = [];
+  const palettes = [
+    { deep: '#1E3624', mid: '#2D5236', light: '#578E54' },
+    { deep: '#223B28', mid: '#355E3D', light: '#689F5E' },
+    { deep: '#27422A', mid: '#3F6A44', light: '#79AF66' },
+    { deep: '#1C3325', mid: '#2B4E37', light: '#4F8554' },
+  ];
+  const blossoms = ['#FAF3E0', '#F6D365', '#F7C6D9'];
+
+  const makeTree = (x: number, y: number, r: number, idx: number): CanopyTree => {
+    const pal = palettes[idx % palettes.length];
+    return {
+      x,
+      y,
+      r,
+      deepShade: pal.deep,
+      midShade: pal.mid,
+      lightShade: pal.light,
+      phase: (idx * 0.83) % (Math.PI * 2),
+      hasBlossom: idx % 4 === 1,
+      blossomColor: blossoms[idx % blossoms.length],
+      lobes: [
+        { dx: -r * 0.42, dy: r * 0.14, rScale: 0.68 },
+        { dx: r * 0.44, dy: r * 0.16, rScale: 0.64 },
+        { dx: -r * 0.18, dy: -r * 0.34, rScale: 0.72 },
+        { dx: r * 0.24, dy: -r * 0.26, rScale: 0.62 },
+      ],
+    };
+  };
+
+  let idx = 0;
+  for (let x = 18; x <= WORLD_WIDTH - 18; x += 64) {
+    trees.push(makeTree(x, 24 + ((x * 7) % 22), 36 + ((x * 3) % 14), idx++));
+    trees.push(makeTree(x + 18, WORLD_HEIGHT - 22 - ((x * 5) % 20), 38 + ((x * 7) % 14), idx++));
   }
-  for (let y = 90; y <= WORLD_HEIGHT - 90; y += 72) {
-    trees.push({ x: 26 + ((y * 5) % 16), y, r: 34 + ((y * 3) % 12), shade: shades[y % shades.length] });
-    trees.push({
-      x: WORLD_WIDTH - 26 - ((y * 7) % 16),
-      y: y + 14,
-      r: 34 + ((y * 5) % 12),
-      shade: shades[(y + 2) % shades.length],
-    });
+  for (let y = 86; y <= WORLD_HEIGHT - 86; y += 68) {
+    trees.push(makeTree(24 + ((y * 5) % 16), y, 36 + ((y * 3) % 12), idx++));
+    trees.push(makeTree(WORLD_WIDTH - 24 - ((y * 7) % 16), y + 12, 36 + ((y * 5) % 12), idx++));
   }
   return trees;
 })();
+
+// Precomputed cobblestone block geometry along zone paths (zero per-frame allocations)
+interface CobbleStone {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  angle: number;
+  tone: string;
+  highlight: string;
+}
+
+function buildCobblestonesForPolyline(
+  points: Array<[number, number]>,
+  pathWidth: number,
+  seedOffset: number
+): CobbleStone[] {
+  const stones: CobbleStone[] = [];
+  const tones = ['#DFD5BC', '#D8CCB0', '#E4DAC3', '#CFC1A1'];
+  const highlights = ['#F3ECD8', '#ECE2CA', '#F7F1E2', '#E3D7BC'];
+  const step = 19;
+  const rows = pathWidth >= 24 ? [-5.5, 5.5] : [-4.2, 4.2];
+  let idx = seedOffset;
+
+  for (let s = 0; s < points.length - 1; s++) {
+    const [x1, y1] = points[s];
+    const [x2, y2] = points[s + 1];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) continue;
+    const angle = Math.atan2(dy, dx);
+    const nx = -dy / len;
+    const ny = dx / len;
+    const steps = Math.max(1, Math.floor(len / step));
+
+    for (let i = 0; i <= steps; i++) {
+      const baseT = i / steps;
+      for (let r = 0; r < rows.length; r++) {
+        // Stagger alternate rows like running-bond masonry
+        const stagger = r === 1 ? 0.45 / steps : 0;
+        const t = Math.min(1, baseT + stagger);
+        const jitterAlong = (((idx * 37) % 7) - 3) * 0.6;
+        const jitterAcross = (((idx * 23) % 5) - 2) * 0.55;
+        const px = x1 + dx * t + nx * (rows[r] + jitterAcross) + (dx / len) * jitterAlong;
+        const py = y1 + dy * t + ny * (rows[r] + jitterAcross) + (dy / len) * jitterAlong;
+        stones.push({
+          x: px,
+          y: py,
+          w: 13.5 + (idx % 3) * 1.4,
+          h: 8.2 + ((idx + 1) % 3) * 0.9,
+          angle: angle + (((idx * 17) % 7) - 3) * 0.025,
+          tone: tones[idx % tones.length],
+          highlight: highlights[idx % highlights.length],
+        });
+        idx++;
+      }
+    }
+  }
+  return stones;
+}
+
+const ZONE1_COBBLES: CobbleStone[] = [
+  ...buildCobblestonesForPolyline(
+    [
+      [220, 380],
+      [610, 380],
+      [820, 350],
+      [1110, 355],
+    ],
+    24,
+    1
+  ),
+  ...buildCobblestonesForPolyline(
+    [
+      [610, 380],
+      [820, 470],
+    ],
+    22,
+    97
+  ),
+];
+
+const ZONE3_COBBLES: CobbleStone[] = buildCobblestonesForPolyline(
+  [
+    [390, 225],
+    [890, 225],
+    [890, 495],
+    [390, 495],
+    [390, 225],
+  ],
+  26,
+  521
+);
+
+const ZONE4_COBBLES: CobbleStone[] = buildCobblestonesForPolyline(
+  [
+    [165, 355],
+    [330, 355],
+    [560, 355],
+  ],
+  26,
+  641
+);
 
 export const ZONE_LAYOUTS: Record<ZoneId, ZoneLayout> = {
   1: {
@@ -117,16 +260,13 @@ export const ZONE_LAYOUTS: Record<ZoneId, ZoneLayout> = {
       { x: 840, y: 365, r: 175 },
       { x: 410, y: 245, r: 155 },
     ],
-    sparkPos: { x: 610, y: 380 },
-    tutorialCircle: { x: 410, y: 380, r: 54 },
     archmagePos: { x: 410, y: 235 },
     dummyPos: { x: 820, y: 350 },
-    holoDummyPos: { x: 820, y: 470 },
-    archwayNext: { x: 1135, y: 355, r: 44, targetZone: 2, label: 'Z2: Familiar Glade' },
+    archwayNext: { x: 1135, y: 355, r: 44, targetZone: 2, label: 'Z2: Summoning Circle' },
   },
   2: {
     id: 2,
-    name: 'Zone 2: Familiar Glade',
+    name: 'Zone 2: Summoning Circle',
     subtitle: 'Train Your Helpers',
     bounds: { left: 90, top: 105, right: 1190, bottom: 600 },
     spawn: { x: 210, y: 360 },
@@ -137,18 +277,12 @@ export const ZONE_LAYOUTS: Record<ZoneId, ZoneLayout> = {
       { x: 920, y: 355, r: 135 },
       { x: 880, y: 505, r: 135 },
     ],
-    shrinePos: { x: 470, y: 355, r: 46 },
-    dojoStations: {
-      scoutDummy: { x: 880, y: 205 },
-      wardLauncher: { x: 920, y: 355 },
-      criticPedestal: { x: 880, y: 505 },
-    },
     archwayPrev: { x: 135, y: 355, r: 40, targetZone: 1, label: 'Z1: Meadow' },
     archwayNext: { x: 1135, y: 355, r: 44, targetZone: 3, label: 'Z3: Garden Ruins' },
   },
   3: {
     id: 3,
-    name: 'Zone 3: Ancient Garden Ruins',
+    name: 'Zone 3: Garden Ruins',
     subtitle: 'Swarm Combat Arena',
     bounds: { left: 90, top: 105, right: 1190, bottom: 600 },
     spawn: { x: 210, y: 360 },
@@ -165,8 +299,7 @@ export const ZONE_LAYOUTS: Record<ZoneId, ZoneLayout> = {
       { x: 390, y: 495, r: 130 },
       { x: 890, y: 495, r: 130 },
     ],
-    shrinePos: { x: 640, y: 355, r: 48 },
-    archwayPrev: { x: 135, y: 355, r: 40, targetZone: 2, label: 'Z2: Familiar Glade' },
+    archwayPrev: { x: 135, y: 355, r: 40, targetZone: 2, label: 'Z2: Summoning Circle' },
     archwayNext: { x: 1135, y: 355, r: 44, targetZone: 4, label: 'Z4: Highland Temple' },
   },
   4: {
@@ -217,7 +350,7 @@ export function resolveWorldCollisions(
 }
 
 /**
- * Render the V2.4 Sunlit Zelda-Style Outdoor Fantasy World.
+ * Render the V2.5 Storybook Sunlit Outdoor Fantasy World.
  */
 export function renderWorld(
   ctx: CanvasRenderingContext2D,
@@ -225,10 +358,7 @@ export function renderWorld(
   time: number,
   options: {
     nextArchUnlocked: boolean;
-    tutorialStep: number;
-    shrineHighlighted: boolean;
     reducedMotion: boolean;
-    dojoTrained?: Record<'scout_sprite' | 'ward_golem' | 'critic_wisp', boolean>;
   }
 ): void {
   const floorColor =
@@ -248,31 +378,25 @@ export function renderWorld(
           ? PALETTE.zone3Ring
           : PALETTE.zone4Ring;
 
-  // 1. Deep sunlit forest canopy backdrop + scalloped treetop foliage framing the meadow
+  // 1. Deep sunlit forest canopy backdrop + multi-layered scalloped treetop foliage framing the meadow
   ctx.fillStyle = PALETTE.canopy;
   ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
-  for (const tree of CANOPY_TREES) {
-    ctx.save();
-    ctx.fillStyle = tree.shade;
-    ctx.beginPath();
-    ctx.arc(tree.x, tree.y, tree.r, 0, Math.PI * 2);
-    ctx.fill();
-    // Sunlit top-left leaf highlight crescent
-    ctx.fillStyle = 'rgba(130, 196, 122, 0.22)';
-    ctx.beginPath();
-    ctx.arc(tree.x - tree.r * 0.25, tree.y - tree.r * 0.25, tree.r * 0.52, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+  drawForestCanopy(ctx, time, options.reducedMotion);
 
-  // 2. Mossy Sandstone Low Garden Walls with 2.5D Depth
+  // 2. Mossy Sandstone Low Garden Walls with 2.5D Depth, Ashlar Joints & Hanging Ivy
   const { left, top, right, bottom } = layout.bounds;
   const w = right - left;
   const h = bottom - top;
 
   ctx.save();
-  // Outer drop-elevation wall shadow & plinth
+  // Soft directional drop shadow under outer garden wall
+  ctx.fillStyle = 'rgba(20, 34, 20, 0.34)';
+  ctx.beginPath();
+  ctx.roundRect(left - 22, top - 14, w + 52, h + 52, 30);
+  ctx.fill();
+
+  // Outer drop-elevation wall plinth
   ctx.beginPath();
   ctx.roundRect(left - 24, top - 20, w + 48, h + 48, 28);
   ctx.fillStyle = PALETTE.stoneDeep;
@@ -290,6 +414,26 @@ export function renderWorld(
   ctx.lineWidth = 2.8;
   ctx.stroke();
 
+  // Subtle carved ashlar stone block joints along top & bottom parapets
+  ctx.strokeStyle = 'rgba(92, 78, 56, 0.36)';
+  ctx.lineWidth = 1.4;
+  for (let bx = left + 40; bx < right - 30; bx += 76) {
+    ctx.beginPath();
+    ctx.moveTo(bx, top - 19);
+    ctx.lineTo(bx, top - 1);
+    ctx.moveTo(bx + 34, bottom + 1);
+    ctx.lineTo(bx + 34, bottom + 17);
+    ctx.stroke();
+  }
+  for (let by = top + 40; by < bottom - 30; by += 72) {
+    ctx.beginPath();
+    ctx.moveTo(left - 17, by);
+    ctx.lineTo(left - 1, by);
+    ctx.moveTo(right + 1, by + 28);
+    ctx.lineTo(right + 17, by + 28);
+    ctx.stroke();
+  }
+
   // Warm sunlit top-edge limestone bevel
   ctx.beginPath();
   ctx.roundRect(left - 15, top - 17, w + 30, h + 32, 21);
@@ -297,7 +441,7 @@ export function renderWorld(
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Corner carved moss-stone medallions
+  // Corner carved moss-stone medallions with gilded rune rivets
   const corners = [
     [left - 8, top - 8],
     [right + 8, top - 8],
@@ -305,32 +449,54 @@ export function renderWorld(
     [right + 8, bottom + 8],
   ];
   for (const [cx, cy] of corners) {
-    ctx.fillStyle = PALETTE.runeGoal;
+    ctx.fillStyle = PALETTE.stoneHighlight;
     ctx.strokeStyle = PALETTE.void;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 7.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = PALETTE.runeGoal;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3.8, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Soft mossy ivy patches clinging to garden walls
+  // Layered mossy ivy clusters & tiny wildflowers clinging to garden walls
   const mossSpots = [
-    [left + 140, top - 12],
-    [left + 490, top - 12],
-    [left + 840, top - 12],
-    [left + 260, bottom + 10],
-    [left + 720, bottom + 10],
+    [left + 140, top - 11],
+    [left + 490, top - 11],
+    [left + 840, top - 11],
+    [left + 260, bottom + 9],
+    [left + 720, bottom + 9],
+    [left + 980, bottom + 9],
   ];
-  for (const [mx, my] of mossSpots) {
+  for (let i = 0; i < mossSpots.length; i++) {
+    const [mx, my] = mossSpots[i];
+    ctx.fillStyle = '#2B5B35';
+    ctx.beginPath();
+    ctx.ellipse(mx + 2, my + 2, 21, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.fillStyle = PALETTE.hedgeLeaf;
     ctx.beginPath();
-    ctx.ellipse(mx, my, 18, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx, my, 19, 6.2, 0, 0, Math.PI * 2);
     ctx.fill();
+
     ctx.fillStyle = PALETTE.hedgeHighlight;
     ctx.beginPath();
-    ctx.ellipse(mx - 4, my - 1.5, 9, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(mx - 5, my - 1.8, 10, 3.5, -0.1, 0, Math.PI * 2);
+    ctx.ellipse(mx + 7, my - 0.5, 6.5, 2.8, 0.15, 0, Math.PI * 2);
     ctx.fill();
+
+    // Tiny sunlit wall flower bud
+    if (i % 2 === 0) {
+      ctx.fillStyle = '#FFF6CC';
+      ctx.beginPath();
+      ctx.arc(mx + 3, my - 1, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Recessed sunlit meadow clip region
@@ -340,10 +506,11 @@ export function renderWorld(
   ctx.fill();
   ctx.clip();
 
-  // 3. Soft sunlit pastel meadow grass tiles (gentle Minish Cap lawn patchwork)
+  // 3. Layered Painterly Meadow Turf Shading (Sea of Stars / Minish Cap lawn craft)
+  // 3a. Soft sunlit pastel lawn patchwork
   const tileSize = 48;
   ctx.fillStyle = tileColor;
-  ctx.globalAlpha = 0.55;
+  ctx.globalAlpha = 0.44;
   for (let gx = left; gx < right; gx += tileSize) {
     for (let gy = top; gy < bottom; gy += tileSize) {
       const ix = Math.floor((gx - left) / tileSize);
@@ -355,47 +522,60 @@ export function renderWorld(
   }
   ctx.globalAlpha = 1;
 
-  // Grass tufts & tiny pastel wildflowers scattered across the meadow
-  for (const d of MEADOW_DETAILS) {
-    if (d.x < left + 12 || d.x > right - 12 || d.y < top + 12 || d.y > bottom - 12) continue;
-    if (d.isFlower) {
-      // Tiny pastel 4-petal wildflower
-      ctx.fillStyle = d.color;
-      const r = 2.6 * d.scale;
-      ctx.beginPath();
-      ctx.arc(d.x - r * 0.7, d.y, r * 0.75, 0, Math.PI * 2);
-      ctx.arc(d.x + r * 0.7, d.y, r * 0.75, 0, Math.PI * 2);
-      ctx.arc(d.x, d.y - r * 0.7, r * 0.75, 0, Math.PI * 2);
-      ctx.arc(d.x, d.y + r * 0.7, r * 0.75, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#D99B26';
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, 1.3 * d.scale, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      // Soft V-shaped grass tuft
-      ctx.strokeStyle = 'rgba(46, 98, 52, 0.42)';
-      ctx.lineWidth = 1.6;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(d.x - 4 * d.scale, d.y - 3 * d.scale);
-      ctx.lineTo(d.x - 1 * d.scale, d.y + 2 * d.scale);
-      ctx.lineTo(d.x + 2 * d.scale, d.y - 4 * d.scale);
-      ctx.stroke();
-    }
+  // 3b. Organic painterly turf watercolor blotches (warm sunlit patches & cool mossy hollows)
+  for (const patch of TURF_PATCHES) {
+    ctx.save();
+    ctx.translate(patch.x, patch.y);
+    ctx.rotate(patch.rot);
+    ctx.fillStyle = patch.warm
+      ? layout.id === 4
+        ? `rgba(218, 192, 114, ${patch.alpha})`
+        : `rgba(176, 224, 132, ${patch.alpha})`
+      : `rgba(42, 86, 48, ${patch.alpha * 0.9})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, patch.rx, patch.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
-  // Soft warm shadow cast by top garden wall onto grass
-  const topShadow = ctx.createLinearGradient(0, top, 0, top + 24);
-  topShadow.addColorStop(0, 'rgba(34, 48, 28, 0.28)');
-  topShadow.addColorStop(1, 'rgba(34, 48, 28, 0)');
-  ctx.fillStyle = topShadow;
-  ctx.fillRect(left, top, w, 24);
+  // 3c. Gentle diagonal golden sunlight atmospheric wash across the meadow
+  const sunWash = ctx.createLinearGradient(left, top, right, bottom);
+  if (layout.id === 4) {
+    sunWash.addColorStop(0, 'rgba(255, 232, 168, 0.16)');
+    sunWash.addColorStop(0.55, 'rgba(255, 232, 168, 0.02)');
+    sunWash.addColorStop(1, 'rgba(38, 28, 18, 0.14)');
+  } else if (layout.id === 3) {
+    sunWash.addColorStop(0, 'rgba(248, 238, 196, 0.12)');
+    sunWash.addColorStop(0.55, 'rgba(46, 158, 140, 0.03)');
+    sunWash.addColorStop(1, 'rgba(26, 48, 34, 0.12)');
+  } else {
+    sunWash.addColorStop(0, 'rgba(255, 248, 208, 0.14)');
+    sunWash.addColorStop(0.6, 'rgba(255, 248, 208, 0)');
+    sunWash.addColorStop(1, 'rgba(28, 54, 34, 0.1)');
+  }
+  ctx.fillStyle = sunWash;
+  ctx.fillRect(left, top, w, h);
 
-  // 4. Warm Sunlit Limestone Walkways, Flagstones & Marble Temple Rings per Zone
+  // 3d. Swaying grass tufts, clover clusters & blooming 5-petal wildflowers
+  drawMeadowFlora(ctx, layout.bounds, time, options.reducedMotion);
+
+  // 3e. Soft directional cast shadows from top & left garden walls + perimeter canopy dapple
+  const topShadow = ctx.createLinearGradient(0, top, 0, top + 28);
+  topShadow.addColorStop(0, 'rgba(28, 44, 24, 0.32)');
+  topShadow.addColorStop(1, 'rgba(28, 44, 24, 0)');
+  ctx.fillStyle = topShadow;
+  ctx.fillRect(left, top, w, 28);
+
+  const leftShadow = ctx.createLinearGradient(left, 0, left + 22, 0);
+  leftShadow.addColorStop(0, 'rgba(28, 44, 24, 0.22)');
+  leftShadow.addColorStop(1, 'rgba(28, 44, 24, 0)');
+  ctx.fillStyle = leftShadow;
+  ctx.fillRect(left, top, 22, h);
+
+  // 4. Beveled Stone Cobblestone Paths, Flagstones & Carved Temple Plazas per Zone
   renderZoneFloorMarkings(ctx, layout, time, options.reducedMotion);
 
-  // 5. Dappled Golden Sunbeam Pools (replaces dark dungeon lanterns)
+  // 5. Dappled Golden Sunbeam Pools + Warm Flickering Brazier Light Pools (Zones 3 & 4)
   for (const pool of layout.lanterns) {
     const pulse = options.reducedMotion ? 1 : 0.96 + 0.04 * Math.sin(time * 1.8 + pool.x * 0.01);
     const grad = ctx.createRadialGradient(
@@ -407,10 +587,13 @@ export function renderWorld(
       pool.r * pulse
     );
     if (layout.id === 4) {
-      // Golden-hour warm temple sunbeams
-      grad.addColorStop(0, 'rgba(255, 236, 173, 0.28)');
-      grad.addColorStop(0.6, 'rgba(230, 168, 46, 0.10)');
-      grad.addColorStop(1, 'rgba(230, 168, 46, 0)');
+      grad.addColorStop(0, 'rgba(255, 232, 162, 0.30)');
+      grad.addColorStop(0.55, 'rgba(230, 152, 42, 0.12)');
+      grad.addColorStop(1, 'rgba(230, 152, 42, 0)');
+    } else if (layout.id === 3) {
+      grad.addColorStop(0, 'rgba(255, 240, 194, 0.24)');
+      grad.addColorStop(0.55, 'rgba(222, 184, 108, 0.09)');
+      grad.addColorStop(1, 'rgba(222, 184, 108, 0)');
     } else {
       grad.addColorStop(0, 'rgba(255, 248, 214, 0.24)');
       grad.addColorStop(0.55, 'rgba(248, 223, 155, 0.08)');
@@ -422,22 +605,26 @@ export function renderWorld(
     ctx.fill();
   }
 
-  // Gentle floating golden pollen / sunlit leaf motes inside the meadow
-  for (let i = 0; i < 16; i++) {
-    const m = SUN_MOTES[i * 2];
-    if (m.x > left + 16 && m.x < right - 16 && m.y > top + 16 && m.y < bottom - 16) {
-      const a = options.reducedMotion ? 0.35 : 0.18 + 0.3 * (0.5 + 0.5 * Math.sin(time * 1.6 + m.phase));
-      const driftX = options.reducedMotion ? 0 : Math.cos(time * 0.7 + m.phase) * 4;
-      const driftY = options.reducedMotion ? 0 : Math.sin(time * 0.9 + m.phase) * 3;
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.fillStyle = m.color;
+  // Warm flickering torch/brazier light pools around pillars in Zones 3 & 4
+  if (layout.id === 3 || layout.id === 4) {
+    for (const pillar of layout.pillars) {
+      const flicker = options.reducedMotion
+        ? 1
+        : 0.92 + 0.06 * Math.sin(time * 9.5 + pillar.x * 0.07) + 0.04 * Math.cos(time * 15.3 + pillar.y * 0.05);
+      const glowR = (layout.id === 4 ? 128 : 108) * flicker;
+      const fireGrad = ctx.createRadialGradient(pillar.x, pillar.y - 6, 8, pillar.x, pillar.y - 6, glowR);
+      fireGrad.addColorStop(0, 'rgba(255, 198, 92, 0.34)');
+      fireGrad.addColorStop(0.45, 'rgba(235, 128, 42, 0.15)');
+      fireGrad.addColorStop(1, 'rgba(235, 128, 42, 0)');
+      ctx.fillStyle = fireGrad;
       ctx.beginPath();
-      ctx.arc(m.x + driftX, m.y + driftY, m.size, 0, Math.PI * 2);
+      ctx.arc(pillar.x, pillar.y - 6, glowR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
   }
+
+  // 5b. Zone-Specific Ambient Floating Particles (pollen Z1, fireflies Z2, turquoise motes Z3, embers Z4)
+  drawAmbientParticles(ctx, layout.id, layout.bounds, time, options.reducedMotion);
 
   ctx.restore(); // End floor clip
 
@@ -450,106 +637,7 @@ export function renderWorld(
   ctx.stroke();
   ctx.restore();
 
-  // 6. Zone 1 Tutorial Floor Circle (Step 0: "STEP HERE")
-  if (layout.tutorialCircle && options.tutorialStep === 0) {
-    const c = layout.tutorialCircle;
-    const pulse = options.reducedMotion ? 1 : 1 + 0.06 * Math.sin(time * 4.5);
-    ctx.save();
-    ctx.fillStyle = 'rgba(250, 243, 224, 0.34)';
-    ctx.strokeStyle = PALETTE.runeGoal;
-    ctx.lineWidth = 3.2;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, c.r * pulse, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.font = '800 13px Georgia, Inter, serif';
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = PALETTE.void;
-    ctx.lineWidth = 3.5;
-    ctx.strokeText('STEP HERE (WASD)', c.x, c.y + c.r + 20);
-    ctx.fillStyle = PALETTE.parchment;
-    ctx.fillText('STEP HERE (WASD)', c.x, c.y + c.r + 20);
-    ctx.restore();
-  }
-
-  // 7. Zone 2 Familiar Glade Labeled Sandstone Pads
-  if (layout.dojoStations) {
-    const trained = options.dojoTrained;
-    drawDojoPad(
-      ctx,
-      layout.dojoStations.scoutDummy.x,
-      layout.dojoStations.scoutDummy.y,
-      'context',
-      'SCOUT PAD',
-      'MARK TARGET',
-      Boolean(trained?.scout_sprite),
-      time,
-      options.reducedMotion
-    );
-    drawDojoPad(
-      ctx,
-      layout.dojoStations.wardLauncher.x,
-      layout.dojoStations.wardLauncher.y,
-      'constraints',
-      'WARD PAD',
-      'BLOCK HAZARD',
-      Boolean(trained?.ward_golem),
-      time,
-      options.reducedMotion
-    );
-    drawDojoPad(
-      ctx,
-      layout.dojoStations.criticPedestal.x,
-      layout.dojoStations.criticPedestal.y,
-      'verification',
-      'CRITIC PAD',
-      'POP DECOY',
-      Boolean(trained?.critic_wisp),
-      time,
-      options.reducedMotion
-    );
-  }
-
-  // 8. Optional Mini-Pedestal (backward compatibility)
-  if (layout.pedestalPos) {
-    const p = layout.pedestalPos;
-    const active = options.tutorialStep >= 4;
-    ctx.save();
-    if (active) {
-      ctx.fillStyle = 'rgba(46, 139, 192, 0.2)';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r + 16, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = PALETTE.stoneHighlight;
-    ctx.strokeStyle = PALETTE.void;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 20, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    const bob = options.reducedMotion ? 0 : Math.sin(time * 3.5) * 3;
-    ctx.fillStyle = active ? PALETTE.runeContext : PALETTE.textMuted;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y - 16 + bob);
-    ctx.lineTo(p.x + 10, p.y - 4 + bob);
-    ctx.lineTo(p.x, p.y + 8 + bob);
-    ctx.lineTo(p.x - 10, p.y - 4 + bob);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 9. Summoning Shrine (Zones 2 & 3)
-  if (layout.shrinePos) {
-    drawSummoningShrine(ctx, layout.shrinePos, time, options.shrineHighlighted, options.reducedMotion);
-  }
-
-  // 10. Ivy-Wrapped Ancient Zelda-Style Stone Temple Pillars (Zones 3 & 4)
+  // 10. Ivy-Wrapped Ancient Carved Stone Temple Pillars with Flickering Braziers (Zones 3 & 4)
   for (const pillar of layout.pillars) {
     drawCrystalObelisk(ctx, pillar, layout.id === 4, time, options.reducedMotion);
   }
@@ -579,6 +667,313 @@ export function renderWorld(
   }
 }
 
+/**
+ * Multi-layered leafy perimeter forest canopy with dappled sunlight crowns & cast shadows.
+ */
+function drawForestCanopy(ctx: CanvasRenderingContext2D, time: number, reducedMotion: boolean): void {
+  // Pass 1: Soft directional canopy cast shadow
+  ctx.fillStyle = 'rgba(16, 30, 18, 0.36)';
+  for (const tree of CANOPY_TREES) {
+    ctx.beginPath();
+    ctx.arc(tree.x + 8, tree.y + 10, tree.r * 1.04, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Pass 2: Deep under-canopy foliage silhouette
+  for (const tree of CANOPY_TREES) {
+    const swayX = reducedMotion ? 0 : Math.sin(time * 1.1 + tree.phase) * 1.6;
+    const swayY = reducedMotion ? 0 : Math.cos(time * 0.9 + tree.phase) * 1.1;
+    const tx = tree.x + swayX;
+    const ty = tree.y + swayY;
+
+    ctx.fillStyle = tree.deepShade;
+    ctx.beginPath();
+    ctx.arc(tx, ty, tree.r, 0, Math.PI * 2);
+    for (const lobe of tree.lobes) {
+      ctx.moveTo(tx + lobe.dx + tree.r * lobe.rScale, ty + lobe.dy);
+      ctx.arc(tx + lobe.dx, ty + lobe.dy, tree.r * lobe.rScale, 0, Math.PI * 2);
+    }
+    ctx.fill();
+
+    // Pass 3: Mid-tone leafy canopy clusters
+    ctx.fillStyle = tree.midShade;
+    ctx.beginPath();
+    ctx.arc(tx - tree.r * 0.08, ty - tree.r * 0.08, tree.r * 0.84, 0, Math.PI * 2);
+    ctx.arc(tx - tree.r * 0.34, ty + tree.r * 0.05, tree.r * 0.54, 0, Math.PI * 2);
+    ctx.arc(tx + tree.r * 0.3, ty - tree.r * 0.18, tree.r * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pass 4: Sunlit top-left leaf crown highlights & dappled golden-lime flecks
+    ctx.fillStyle = tree.lightShade;
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.arc(tx - tree.r * 0.24, ty - tree.r * 0.26, tree.r * 0.48, 0, Math.PI * 2);
+    ctx.arc(tx + tree.r * 0.08, ty - tree.r * 0.34, tree.r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(182, 232, 146, 0.32)';
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(tx - tree.r * 0.32, ty - tree.r * 0.34, tree.r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (tree.hasBlossom) {
+      ctx.fillStyle = tree.blossomColor;
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.arc(tx - tree.r * 0.16, ty - tree.r * 0.14, 2.6, 0, Math.PI * 2);
+      ctx.arc(tx + tree.r * 0.12, ty - tree.r * 0.24, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+/**
+ * Swaying grass tufts, clover patches & 5-petal storybook wildflowers.
+ */
+function drawMeadowFlora(
+  ctx: CanvasRenderingContext2D,
+  bounds: ZoneLayout['bounds'],
+  time: number,
+  reducedMotion: boolean
+): void {
+  const { left, top, right, bottom } = bounds;
+  ctx.lineCap = 'round';
+
+  for (const d of MEADOW_DETAILS) {
+    if (d.x < left + 12 || d.x > right - 12 || d.y < top + 12 || d.y > bottom - 12) continue;
+    const sway = reducedMotion ? 0 : Math.sin(time * 2.1 + d.phase) * 1.8 * d.scale;
+
+    if (d.kind === 'flower') {
+      // Tiny dark-green leafy stem base
+      ctx.fillStyle = 'rgba(42, 92, 48, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(d.x, d.y + 2.5 * d.scale, 4.2 * d.scale, 1.9 * d.scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 5-petal blooming wildflower with subtle breeze sway
+      const fx = d.x + sway * 0.55;
+      const fy = d.y;
+      const pr = 2.15 * d.scale;
+      const dist = 2.15 * d.scale;
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      for (let p = 0; p < 5; p++) {
+        const a = (Math.PI * 2 * p) / 5 + d.phase;
+        const px = fx + Math.cos(a) * dist;
+        const py = fy + Math.sin(a) * dist;
+        ctx.moveTo(px + pr, py);
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      // Warm golden pollen center
+      ctx.fillStyle = '#D99B26';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 1.35 * d.scale, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (d.kind === 'clover') {
+      ctx.fillStyle = 'rgba(46, 102, 52, 0.34)';
+      const r = 2.2 * d.scale;
+      ctx.beginPath();
+      ctx.arc(d.x - r * 0.85, d.y, r, 0, Math.PI * 2);
+      ctx.arc(d.x + r * 0.85, d.y, r, 0, Math.PI * 2);
+      ctx.arc(d.x, d.y - r * 0.9, r, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // 3-blade gently swaying botanical grass tuft
+      ctx.strokeStyle = 'rgba(40, 88, 46, 0.48)';
+      ctx.lineWidth = 1.55;
+      ctx.beginPath();
+      // Left blade
+      ctx.moveTo(d.x - 1 * d.scale, d.y + 2.5 * d.scale);
+      ctx.quadraticCurveTo(
+        d.x - 3.5 * d.scale + sway * 0.4,
+        d.y - 1.5 * d.scale,
+        d.x - 5 * d.scale + sway,
+        d.y - 4.5 * d.scale
+      );
+      // Center tall blade
+      ctx.moveTo(d.x, d.y + 2.5 * d.scale);
+      ctx.quadraticCurveTo(
+        d.x + sway * 0.5,
+        d.y - 2.5 * d.scale,
+        d.x + 0.8 * d.scale + sway * 1.1,
+        d.y - 6.2 * d.scale
+      );
+      // Right blade
+      ctx.moveTo(d.x + 1.2 * d.scale, d.y + 2.5 * d.scale);
+      ctx.quadraticCurveTo(
+        d.x + 3.4 * d.scale + sway * 0.4,
+        d.y - 1.2 * d.scale,
+        d.x + 4.8 * d.scale + sway * 0.9,
+        d.y - 4 * d.scale
+      );
+      ctx.stroke();
+    }
+  }
+}
+
+/**
+ * Zone-specific ambient floating particles (zero per-frame allocations).
+ * Z1: sunlit pollen | Z2: golden fireflies | Z3: mystical turquoise motes | Z4: glowing embers
+ */
+function drawAmbientParticles(
+  ctx: CanvasRenderingContext2D,
+  zoneId: ZoneId,
+  bounds: ZoneLayout['bounds'],
+  time: number,
+  reducedMotion: boolean
+): void {
+  const { left, top, right, bottom } = bounds;
+  const count = reducedMotion ? 12 : 28;
+
+  for (let i = 0; i < count; i++) {
+    const m = AMBIENT_MOTES[i];
+    let px = m.x;
+    let py = m.y;
+
+    if (!reducedMotion) {
+      if (zoneId === 4) {
+        // Rising embers drifting upward & slightly right
+        const rise = ((time * (22 * m.speed) + m.phase * 45) % (bottom - top - 30));
+        py = bottom - 18 - rise;
+        px = m.x + Math.sin(time * 1.8 * m.speed + m.phase) * 14;
+      } else if (zoneId === 3) {
+        // Mystical turquoise motes rising gently
+        const rise = ((time * (12 * m.speed) + m.phase * 55) % (bottom - top - 30));
+        py = bottom - 18 - rise;
+        px = m.x + Math.cos(time * 1.1 * m.speed + m.phase) * 12;
+      } else if (zoneId === 2) {
+        // Woodland golden fireflies weaving in lazy figure-8 loops
+        px = m.x + Math.cos(time * 0.85 * m.speed + m.phase) * (m.driftAmpX * 1.4);
+        py = m.y + Math.sin(time * 1.3 * m.speed + m.phase) * (m.driftAmpY * 1.5);
+      } else {
+        // Sunlit pollen drifting on a gentle breeze
+        const breeze = ((time * (10 * m.speed) + m.phase * 60) % (right - left - 30));
+        px = left + 16 + breeze;
+        py = m.y + Math.sin(time * 1.1 * m.speed + m.phase) * m.driftAmpY;
+      }
+    }
+
+    if (px < left + 10 || px > right - 10 || py < top + 10 || py > bottom - 10) continue;
+
+    const twinkle = reducedMotion ? 0.55 : 0.24 + 0.56 * (0.5 + 0.5 * Math.sin(time * (2.2 * m.speed) + m.phase));
+
+    if (zoneId === 1) {
+      // Z1: Warm sunlit pollen & cream blossom motes
+      ctx.globalAlpha = twinkle * 0.8;
+      ctx.fillStyle = m.variant === 0 ? '#FFF7D1' : m.variant === 1 ? '#F8DF9B' : '#FAF3E0';
+      ctx.beginPath();
+      ctx.arc(px, py, m.size, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (zoneId === 2) {
+      // Z2: Golden woodland fireflies with soft halo glow
+      ctx.globalAlpha = twinkle * 0.3;
+      ctx.fillStyle = '#F6E05E';
+      ctx.beginPath();
+      ctx.arc(px, py, m.size * 2.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = twinkle * 0.95;
+      ctx.fillStyle = '#FFFBEB';
+      ctx.beginPath();
+      ctx.arc(px, py, m.size * 0.95, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (zoneId === 3) {
+      // Z3: Mystical turquoise & celadon arcane motes
+      ctx.globalAlpha = twinkle * 0.28;
+      ctx.fillStyle = m.variant === 0 ? '#2DD4BF' : '#5EEAD4';
+      ctx.beginPath();
+      ctx.arc(px, py, m.size * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = twinkle * 0.9;
+      ctx.fillStyle = m.variant === 2 ? '#CCFBF1' : '#99F6E4';
+      ctx.beginPath();
+      ctx.arc(px, py, m.size * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Z4: Glowing warm temple embers
+      ctx.globalAlpha = twinkle * 0.32;
+      ctx.fillStyle = m.variant === 0 ? '#F97316' : '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(px, py, m.size * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = twinkle * 0.95;
+      ctx.fillStyle = m.variant === 2 ? '#FEF3C7' : '#FBBF24';
+      ctx.beginPath();
+      ctx.arc(px, py, m.size * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Draw precomputed cobblestones with warm bevel highlights and subtle mortar gaps.
+ */
+function drawCobblestones(ctx: CanvasRenderingContext2D, stones: CobbleStone[]): void {
+  for (const st of stones) {
+    ctx.save();
+    ctx.translate(st.x, st.y);
+    ctx.rotate(st.angle);
+    const hw = st.w * 0.5;
+    const hh = st.h * 0.5;
+
+    // Stone body
+    ctx.fillStyle = st.tone;
+    ctx.strokeStyle = 'rgba(78, 66, 48, 0.52)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(-hw, -hh, st.w, st.h, 2.8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Warm sunlit top-left bevel highlight
+    ctx.strokeStyle = st.highlight;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(-hw + 2.2, hh - 2.2);
+    ctx.lineTo(-hw + 2.2, -hh + 1.6);
+    ctx.lineTo(hw - 2.2, -hh + 1.6);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+/**
+ * Helper to draw a weathered stone mortar bed under cobblestone paths.
+ */
+function drawCobbleBed(
+  ctx: CanvasRenderingContext2D,
+  polylines: Array<Array<[number, number]>>,
+  width: number
+): void {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Soft mossy earthen verge edge
+  ctx.strokeStyle = 'rgba(64, 58, 38, 0.26)';
+  ctx.lineWidth = width + 8;
+  ctx.beginPath();
+  for (const pts of polylines) {
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]);
+      else ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+  }
+  ctx.stroke();
+
+  // Warm recessed mortar bed
+  ctx.strokeStyle = 'rgba(138, 123, 97, 0.72)';
+  ctx.lineWidth = width + 1;
+  ctx.stroke();
+}
+
 function renderZoneFloorMarkings(
   ctx: CanvasRenderingContext2D,
   layout: ZoneLayout,
@@ -588,45 +983,61 @@ function renderZoneFloorMarkings(
   ctx.save();
 
   if (layout.id === 1) {
-    // Zone 1: Observatory Meadow warm limestone courtyard ring & stepping-stone paths
+    // Zone 1: Observatory Meadow cobblestone paths + sunlit limestone astrolabe courtyard
     const cx = 610;
     const cy = 380;
 
-    // Warm limestone stepping-stone walkway linking spawn -> ring -> spark -> dummy -> east archway
-    ctx.strokeStyle = PALETTE.limestone;
-    ctx.lineWidth = 24;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    drawCobbleBed(
+      ctx,
+      [
+        [
+          [220, 380],
+          [610, 380],
+          [820, 350],
+          [1110, 355],
+        ],
+        [
+          [610, 380],
+          [820, 470],
+        ],
+      ],
+      24
+    );
+    drawCobblestones(ctx, ZONE1_COBBLES);
+
+    // Limestone sunlit observatory plaza circle with crisp dark-ink rim & beveled stonework
+    ctx.fillStyle = 'rgba(26, 40, 22, 0.28)';
     ctx.beginPath();
-    ctx.moveTo(220, 380);
-    ctx.lineTo(610, 380);
-    ctx.lineTo(820, 350);
-    ctx.lineTo(1110, 355);
-    ctx.moveTo(610, 380);
-    ctx.lineTo(820, 470);
-    ctx.stroke();
+    ctx.arc(cx + 3, cy + 5, 142, 0, Math.PI * 2);
+    ctx.fill();
 
-    ctx.strokeStyle = 'rgba(138, 123, 97, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([12, 10]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Limestone sunlit observatory plaza circle
-    ctx.fillStyle = 'rgba(223, 213, 188, 0.72)';
-    ctx.strokeStyle = PALETTE.stoneDeep;
-    ctx.lineWidth = 2.5;
+    ctx.fillStyle = 'rgba(223, 213, 188, 0.88)';
+    ctx.strokeStyle = '#1B1626';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.arc(cx, cy, 138, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Antique-gold etched astrolabe dial
+    // Inner sunlit bevel ring & brass-inlaid concentric masonry rings
+    ctx.strokeStyle = 'rgba(255, 250, 236, 0.78)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 134, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(184, 138, 48, 0.52)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 82, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Antique-gold etched astrolabe dial with cardinal brass studs
     ctx.save();
     ctx.translate(cx, cy);
     if (!reducedMotion) ctx.rotate(time * 0.06);
-    ctx.strokeStyle = 'rgba(140, 106, 50, 0.35)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(184, 138, 48, 0.62)';
+    ctx.lineWidth = 2.2;
     ctx.setLineDash([10, 8]);
     ctx.beginPath();
     ctx.arc(0, 0, 108, 0, Math.PI * 2);
@@ -634,104 +1045,147 @@ function renderZoneFloorMarkings(
     ctx.setLineDash([]);
     for (let i = 0; i < 8; i++) {
       const a = (Math.PI / 4) * i;
+      ctx.strokeStyle = 'rgba(140, 106, 50, 0.5)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a) * 108, Math.sin(a) * 108);
-      ctx.lineTo(Math.cos(a) * 136, Math.sin(a) * 136);
+      ctx.lineTo(Math.cos(a) * 135, Math.sin(a) * 135);
+      ctx.stroke();
+
+      // Engraved brass compass stud
+      ctx.fillStyle = i % 2 === 0 ? '#E6B94D' : '#C8962E';
+      ctx.strokeStyle = '#1B1626';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 121, Math.sin(a) * 121, i % 2 === 0 ? 3.5 : 2.3, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     }
     ctx.restore();
-  } else if (layout.id === 2 && layout.shrinePos && layout.dojoStations) {
-    // Zone 2: Woodland Familiar Glade warm sandstone/timber paths linking Shrine -> 3 Pads
-    const s = layout.shrinePos;
-    const st = layout.dojoStations;
-    const links: Array<{ to: { x: number; y: number }; accent: string }> = [
-      { to: st.scoutDummy, accent: 'rgba(46, 139, 192, 0.45)' },
-      { to: st.wardLauncher, accent: 'rgba(200, 90, 124, 0.45)' },
-      { to: st.criticPedestal, accent: 'rgba(46, 158, 107, 0.45)' },
-    ];
-
-    for (const link of links) {
-      // Wide sandstone footpath
-      ctx.strokeStyle = PALETTE.flagstone;
-      ctx.lineWidth = 20;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(s.x, s.y);
-      ctx.lineTo(s.x + 150, s.y);
-      ctx.lineTo(s.x + 210, link.to.y);
-      ctx.lineTo(link.to.x, link.to.y);
-      ctx.stroke();
-
-      // Colored storybook inlay line
-      ctx.strokeStyle = link.accent;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-
-    // Warm sandstone clearing circle around Shrine
-    ctx.fillStyle = 'rgba(223, 213, 188, 0.65)';
-    ctx.strokeStyle = PALETTE.stoneDeep;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, 112, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
   } else if (layout.id === 3) {
-    // Zone 3: Ancient Garden Ruins weathered tan flagstones & central courtyard circle
-    ctx.strokeStyle = PALETTE.flagstone;
-    ctx.lineWidth = 26;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(390, 225);
-    ctx.lineTo(890, 225);
-    ctx.lineTo(890, 495);
-    ctx.lineTo(390, 495);
-    ctx.closePath();
-    ctx.stroke();
+    // Zone 3: Garden Ruins weathered cobblestone perimeter & central courtyard circle
+    drawCobbleBed(
+      ctx,
+      [
+        [
+          [390, 225],
+          [890, 225],
+          [890, 495],
+          [390, 495],
+          [390, 225],
+        ],
+      ],
+      26
+    );
+    drawCobblestones(ctx, ZONE3_COBBLES);
 
-    ctx.fillStyle = 'rgba(214, 200, 169, 0.68)';
-    ctx.strokeStyle = PALETTE.stoneDeep;
-    ctx.lineWidth = 2.5;
+    ctx.fillStyle = 'rgba(26, 40, 22, 0.3)';
+    ctx.beginPath();
+    ctx.arc(643, 360, 165, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(214, 200, 169, 0.86)';
+    ctx.strokeStyle = '#1B1626';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.arc(640, 355, 162, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(140, 106, 50, 0.35)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(248, 240, 220, 0.62)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(640, 355, 158, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Radial weathered flagstone joint lines + glowing turquoise engraved rune pips
+    ctx.strokeStyle = 'rgba(92, 78, 56, 0.4)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 12; i++) {
+      const a = (Math.PI * 2 * i) / 12;
+      ctx.beginPath();
+      ctx.moveTo(640 + Math.cos(a) * 118, 355 + Math.sin(a) * 118);
+      ctx.lineTo(640 + Math.cos(a) * 160, 355 + Math.sin(a) * 160);
+      ctx.stroke();
+    }
+
+    const runePulse = reducedMotion ? 0.55 : 0.4 + 0.25 * Math.sin(time * 2.2);
+    ctx.strokeStyle = `rgba(45, 212, 191, ${runePulse})`;
+    ctx.lineWidth = 2.2;
     ctx.setLineDash([10, 8]);
     ctx.beginPath();
     ctx.arc(640, 355, 118, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   } else if (layout.id === 4) {
-    // Zone 4: Highland Temple Plateau pale marble temple rings & golden inlay seal
+    // Zone 4: Highland Temple Plateau cobblestone approach & pale marble sanctum with golden seal
     const cx = 780;
     const cy = 355;
 
-    ctx.fillStyle = 'rgba(232, 223, 200, 0.72)';
-    ctx.strokeStyle = PALETTE.stoneDeep;
+    drawCobbleBed(
+      ctx,
+      [
+        [
+          [165, 355],
+          [330, 355],
+          [560, 355],
+        ],
+      ],
+      26
+    );
+    drawCobblestones(ctx, ZONE4_COBBLES);
+
+    ctx.fillStyle = 'rgba(26, 36, 22, 0.34)';
+    ctx.beginPath();
+    ctx.arc(cx + 4, cy + 6, 222, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(232, 223, 200, 0.88)';
+    ctx.strokeStyle = '#1B1626';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(cx, cy, 218, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
+    // Sunlit pale marble bevel rim + inlaid brass outer band
+    ctx.strokeStyle = 'rgba(255, 250, 236, 0.82)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 213, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(200, 150, 46, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 204, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Radial marble temple slab joints
+    ctx.strokeStyle = 'rgba(110, 96, 74, 0.34)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 12; i++) {
+      const a = (Math.PI * 2 * i) / 12;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 154, cy + Math.sin(a) * 154);
+      ctx.lineTo(cx + Math.cos(a) * 215, cy + Math.sin(a) * 215);
+      ctx.stroke();
+    }
+
     ctx.save();
     ctx.translate(cx, cy);
     if (!reducedMotion) ctx.rotate(-time * 0.08);
-    ctx.strokeStyle = 'rgba(217, 155, 38, 0.5)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(217, 155, 38, 0.68)';
+    ctx.lineWidth = 2.8;
     ctx.setLineDash([14, 10]);
     ctx.beginPath();
     ctx.arc(0, 0, 152, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Ancient 6-point golden temple seal
-    ctx.strokeStyle = 'rgba(184, 59, 75, 0.25)';
-    ctx.lineWidth = 2;
+    // Ancient 6-point golden-crimson temple seal + brass vertex studs
+    ctx.strokeStyle = 'rgba(184, 59, 75, 0.34)';
+    ctx.lineWidth = 2.4;
     for (let t = 0; t < 2; t++) {
       ctx.beginPath();
       for (let i = 0; i < 3; i++) {
@@ -744,177 +1198,25 @@ function renderZoneFloorMarkings(
       ctx.closePath();
       ctx.stroke();
     }
+    ctx.fillStyle = '#E6B94D';
+    ctx.strokeStyle = '#1B1626';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 152, Math.sin(a) * 152, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   ctx.restore();
 }
 
-function drawDojoPad(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  rune: HabitRuneKey,
-  title: string,
-  subtitle: string,
-  trained: boolean,
-  time: number,
-  reducedMotion: boolean
-): void {
-  const pulse = reducedMotion ? 1 : 0.96 + 0.04 * Math.sin(time * 3.5 + y * 0.02);
-  const accent = trained
-    ? PALETTE.runeVerification
-    : rune === 'context'
-      ? PALETTE.runeContext
-      : rune === 'constraints'
-        ? PALETTE.runeConstraints
-        : PALETTE.runeVerification;
-
-  ctx.save();
-
-  // Warm sunlit emerald halo when trained
-  if (trained) {
-    const grad = ctx.createRadialGradient(x, y, 16, x, y, 64 * pulse);
-    grad.addColorStop(0, 'rgba(46, 158, 107, 0.32)');
-    grad.addColorStop(1, 'rgba(46, 158, 107, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, 64 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Carved sunlit sandstone floor pad
-  ctx.fillStyle = trained ? 'rgba(232, 245, 233, 0.88)' : 'rgba(223, 213, 188, 0.9)';
-  ctx.strokeStyle = trained ? PALETTE.runeVerification : PALETTE.stoneDeep;
-  ctx.lineWidth = trained ? 3.2 : 2.5;
-  ctx.beginPath();
-  ctx.roundRect(x - 62, y - 42, 124, 84, 14);
-  ctx.fill();
-  ctx.stroke();
-
-  // Inner carved rune border
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.6;
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  ctx.roundRect(x - 54, y - 34, 108, 68, 10);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Small rune emblem on left edge of pad
-  drawRuneShape(ctx, rune, x - 44, y - 24, 7.5, true, true);
-
-  // Crisp parchment-contrasted label below pad
-  ctx.font = '800 11px Georgia, Inter, serif';
-  ctx.textAlign = 'center';
-  ctx.strokeStyle = PALETTE.void;
-  ctx.lineWidth = 3.2;
-  const labelText = trained ? `✓ ${title} READY` : `${title} • ${subtitle}`;
-  ctx.strokeText(labelText, x, y + 54);
-  ctx.fillStyle = trained ? PALETTE.runeVerificationGlow : PALETTE.parchment;
-  ctx.fillText(labelText, x, y + 54);
-
-  // Green checkmark badge on top-right corner when trained
-  if (trained) {
-    ctx.fillStyle = PALETTE.runeVerification;
-    ctx.strokeStyle = PALETTE.void;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x + 48, y - 28, 11, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.strokeStyle = PALETTE.parchment;
-    ctx.lineWidth = 2.6;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x + 43, y - 28);
-    ctx.lineTo(x + 46.5, y - 24.5);
-    ctx.lineTo(x + 53.5, y - 31.5);
-    ctx.stroke();
-  }
-
-  ctx.restore();
-}
-
-function drawSummoningShrine(
-  ctx: CanvasRenderingContext2D,
-  s: { x: number; y: number; r: number },
-  time: number,
-  highlighted: boolean,
-  reducedMotion: boolean
-): void {
-  const pulse = reducedMotion ? 1 : 1 + 0.04 * Math.sin(time * 3);
-  ctx.save();
-
-  // Outer golden-azure sanctuary ring
-  ctx.fillStyle = highlighted ? 'rgba(217, 155, 38, 0.22)' : 'rgba(217, 155, 38, 0.1)';
-  ctx.strokeStyle = highlighted ? PALETTE.runeGoal : PALETTE.runeContext;
-  ctx.lineWidth = highlighted ? 3 : 2.2;
-  ctx.beginPath();
-  ctx.arc(s.x, s.y, s.r * pulse + 16, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Rotating inner rune ring
-  ctx.save();
-  ctx.translate(s.x, s.y);
-  if (!reducedMotion) ctx.rotate(time * 0.55);
-  ctx.strokeStyle = 'rgba(140, 106, 50, 0.55)';
-  ctx.lineWidth = 1.8;
-  ctx.setLineDash([7, 7]);
-  ctx.beginPath();
-  ctx.arc(0, 0, 36, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  // Octagonal carved sunlit marble pedestal
-  ctx.fillStyle = PALETTE.stoneWall;
-  ctx.strokeStyle = PALETTE.void;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const a = (Math.PI / 4) * i + Math.PI / 8;
-    const px = s.x + Math.cos(a) * 29;
-    const py = s.y + Math.sin(a) * 29;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Inner raised limestone plate
-  ctx.fillStyle = PALETTE.stoneHighlight;
-  ctx.beginPath();
-  ctx.arc(s.x, s.y - 2, 18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Glowing antique-gold crystal core
-  ctx.fillStyle = PALETTE.runeGoal;
-  ctx.beginPath();
-  ctx.moveTo(s.x, s.y - 12);
-  ctx.lineTo(s.x + 9, s.y - 2);
-  ctx.lineTo(s.x, s.y + 8);
-  ctx.lineTo(s.x - 9, s.y - 2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.font = '800 12px Georgia, Inter, serif';
-  ctx.textAlign = 'center';
-  ctx.strokeStyle = PALETTE.void;
-  ctx.lineWidth = 3.5;
-  ctx.strokeText('SUMMONING SHRINE [E]', s.x, s.y + 48);
-  ctx.fillStyle = PALETTE.parchment;
-  ctx.fillText('SUMMONING SHRINE [E]', s.x, s.y + 48);
-  ctx.restore();
-}
-
 /**
- * Ivy-wrapped ancient Zelda-style carved stone temple pillar.
+ * Weathered carved stone temple pillar with crisp dark-ink outline, brass brazier rim,
+ * glowing engraved shaft rune, moss, trailing ivy, cast shadow, and flickering flame.
  */
 function drawCrystalObelisk(
   ctx: CanvasRenderingContext2D,
@@ -923,18 +1225,32 @@ function drawCrystalObelisk(
   time: number,
   reducedMotion: boolean
 ): void {
+  const ink = '#1B1626';
   ctx.save();
 
-  // Soft sunlit ground shadow
-  ctx.fillStyle = PALETTE.shadow;
+  // Soft directional sunlit ground shadow (top-left light -> bottom-right shadow)
+  ctx.fillStyle = 'rgba(26, 40, 22, 0.36)';
   ctx.beginPath();
-  ctx.ellipse(pillar.x + 4, pillar.y + 12, pillar.r + 5, pillar.r * 0.62, 0, 0, Math.PI * 2);
+  ctx.ellipse(pillar.x + 8, pillar.y + 13, pillar.r + 7, pillar.r * 0.66, 0.14, 0, Math.PI * 2);
   ctx.fill();
+
+  // Base moss tufts hugging the stone plinth
+  ctx.fillStyle = PALETTE.hedgeLeaf;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(pillar.x - pillar.r * 0.55, pillar.y + pillar.r * 0.48, 8, 4.5, -0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(pillar.x + pillar.r * 0.52, pillar.y + pillar.r * 0.52, 7, 4, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
 
   // Base carved sandstone plinth
   ctx.fillStyle = PALETTE.stoneDeep;
-  ctx.strokeStyle = PALETTE.void;
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const a = (Math.PI / 3) * i - Math.PI / 6;
@@ -947,10 +1263,34 @@ function drawCrystalObelisk(
   ctx.fill();
   ctx.stroke();
 
+  // Fluted vertical stone facet lines + glowing engraved front rune on shaft
+  ctx.strokeStyle = 'rgba(27, 22, 38, 0.34)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(pillar.x - pillar.r * 0.45, pillar.y - 4);
+  ctx.lineTo(pillar.x - pillar.r * 0.45, pillar.y + pillar.r * 0.72);
+  ctx.moveTo(pillar.x + pillar.r * 0.45, pillar.y - 4);
+  ctx.lineTo(pillar.x + pillar.r * 0.45, pillar.y + pillar.r * 0.72);
+  ctx.stroke();
+
+  const runeGlow = reducedMotion ? 0.85 : 0.65 + 0.35 * Math.sin(time * 3.2 + pillar.x * 0.03);
+  ctx.fillStyle = isSanctum ? '#FBBF24' : '#5EEAD4';
+  ctx.globalAlpha = runeGlow;
+  ctx.beginPath();
+  ctx.moveTo(pillar.x, pillar.y + 8);
+  ctx.lineTo(pillar.x + 4, pillar.y + 13);
+  ctx.lineTo(pillar.x, pillar.y + 18);
+  ctx.lineTo(pillar.x - 4, pillar.y + 13);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
   // Raised 2.5D weathered temple stone column cap
-  const rInner = pillar.r * 0.78;
-  const topY = pillar.y - 8;
+  const rInner = pillar.r * 0.8;
+  const topY = pillar.y - 9;
   ctx.fillStyle = isSanctum ? PALETTE.marble : PALETTE.stoneHighlight;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const a = (Math.PI / 3) * i - Math.PI / 6;
@@ -963,36 +1303,75 @@ function drawCrystalObelisk(
   ctx.fill();
   ctx.stroke();
 
+  // Weathered crack etching on column cap
+  ctx.strokeStyle = 'rgba(110, 96, 74, 0.5)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(pillar.x - rInner * 0.55, topY - rInner * 0.2);
+  ctx.lineTo(pillar.x - rInner * 0.25, topY - rInner * 0.05);
+  ctx.lineTo(pillar.x - rInner * 0.32, topY + rInner * 0.2);
+  ctx.stroke();
+
   // Trailing green ivy vines wrapped around stone edge
-  ctx.strokeStyle = PALETTE.hedgeLeaf;
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#2B5B35';
+  ctx.lineWidth = 3.2;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(pillar.x - rInner * 0.6, topY + rInner * 0.4);
-  ctx.quadraticCurveTo(pillar.x - rInner * 0.2, topY + rInner * 0.9, pillar.x + rInner * 0.5, topY + rInner * 0.55);
+  ctx.moveTo(pillar.x - rInner * 0.65, topY + rInner * 0.35);
+  ctx.quadraticCurveTo(pillar.x - rInner * 0.15, topY + rInner * 0.95, pillar.x + rInner * 0.55, topY + rInner * 0.5);
   ctx.stroke();
 
-  // Tiny ivy leaf buds
+  // Layered ivy leaf buds
   ctx.fillStyle = PALETTE.hedgeHighlight;
   ctx.beginPath();
-  ctx.arc(pillar.x - rInner * 0.5, topY + rInner * 0.5, 3.5, 0, Math.PI * 2);
-  ctx.arc(pillar.x + rInner * 0.35, topY + rInner * 0.65, 3.5, 0, Math.PI * 2);
+  ctx.arc(pillar.x - rInner * 0.52, topY + rInner * 0.5, 3.6, 0, Math.PI * 2);
+  ctx.arc(pillar.x - rInner * 0.05, topY + rInner * 0.72, 3.2, 0, Math.PI * 2);
+  ctx.arc(pillar.x + rInner * 0.38, topY + rInner * 0.62, 3.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Embedded sunlit temple gem
-  const glowPulse = reducedMotion ? 1 : 0.85 + 0.15 * Math.sin(time * 3 + pillar.x * 0.02);
-  ctx.fillStyle = isSanctum ? PALETTE.runeGoal : PALETTE.runeVerification;
-  ctx.globalAlpha = glowPulse;
+  // Sculpted bronze-and-brass brazier bowl on top of the pillar
+  ctx.fillStyle = '#523E2D';
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(pillar.x, topY - 7);
-  ctx.lineTo(pillar.x + 6, topY);
-  ctx.lineTo(pillar.x, topY + 7);
-  ctx.lineTo(pillar.x - 6, topY);
+  ctx.ellipse(pillar.x, topY + 1, 10.5, 6.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = '#C8962E';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(pillar.x, topY + 0.5, 9, 5.2, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Glowing ember coals inside bowl
+  ctx.fillStyle = '#C84B31';
+  ctx.beginPath();
+  ctx.ellipse(pillar.x, topY + 0.5, 6.8, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Flickering warm torch/brazier flame tongues
+  const flicker = reducedMotion ? 0 : Math.sin(time * 11 + pillar.x * 0.1) * 1.6;
+  const sway = reducedMotion ? 0 : Math.cos(time * 8.5 + pillar.y * 0.08) * 1.4;
+  const flameH = (isSanctum ? 14.5 : 12) + flicker;
+
+  // Outer warm ember-orange flame
+  ctx.fillStyle = isSanctum ? '#EA580C' : '#E07A22';
+  ctx.beginPath();
+  ctx.moveTo(pillar.x - 5.5, topY + 0.5);
+  ctx.quadraticCurveTo(pillar.x - 4.5, topY - flameH * 0.55, pillar.x + sway, topY - flameH);
+  ctx.quadraticCurveTo(pillar.x + 4.5, topY - flameH * 0.55, pillar.x + 5.5, topY + 0.5);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = PALETTE.void;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
+
+  // Inner bright golden-cream flame core
+  ctx.fillStyle = '#FEF08A';
+  ctx.beginPath();
+  ctx.moveTo(pillar.x - 2.8, topY);
+  ctx.quadraticCurveTo(pillar.x - 2, topY - flameH * 0.42, pillar.x + sway * 0.6, topY - flameH * 0.66);
+  ctx.quadraticCurveTo(pillar.x + 2, topY - flameH * 0.42, pillar.x + 2.8, topY);
+  ctx.closePath();
+  ctx.fill();
 
   ctx.restore();
 }
@@ -1006,59 +1385,163 @@ function drawArchway(
   time: number,
   reducedMotion: boolean
 ): void {
+  const ink = '#1B1626';
   ctx.save();
-  const glow = unlocked ? PALETTE.parchment : PALETTE.textMuted;
-  const pulse = reducedMotion ? 1 : 0.92 + 0.08 * Math.sin(time * 4);
+  const glow = unlocked ? PALETTE.parchment : '#D4C8B4';
+  const pulse = reducedMotion ? 1 : 0.93 + 0.07 * Math.sin(time * 3.8);
 
-  if (unlocked) {
-    const grad = ctx.createRadialGradient(x, y, 6, x, y, 54 * pulse);
-    grad.addColorStop(0, 'rgba(217, 155, 38, 0.38)');
-    grad.addColorStop(0.6, 'rgba(46, 158, 107, 0.18)');
-    grad.addColorStop(1, 'rgba(46, 158, 107, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, 54 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Carved sandstone stone gate frame
-  ctx.fillStyle = PALETTE.stoneWall;
-  ctx.strokeStyle = PALETTE.void;
-  ctx.lineWidth = 2.5;
+  // Soft cast shadow under stone archway
+  ctx.fillStyle = 'rgba(26, 40, 22, 0.34)';
   ctx.beginPath();
-  ctx.roundRect(x - 18, y - 38, 36, 76, 12);
+  ctx.ellipse(x + 5, y + 38, 27, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Soft radial light pool (radiant emerald-gold when open, subtle warm amber lock aura when locked)
+  const auraGrad = ctx.createRadialGradient(x, y, 6, x, y, (unlocked ? 62 : 42) * pulse);
+  if (unlocked) {
+    auraGrad.addColorStop(0, 'rgba(255, 232, 148, 0.44)');
+    auraGrad.addColorStop(0.5, 'rgba(46, 158, 107, 0.24)');
+    auraGrad.addColorStop(1, 'rgba(46, 158, 107, 0)');
+  } else {
+    auraGrad.addColorStop(0, 'rgba(184, 59, 75, 0.2)');
+    auraGrad.addColorStop(1, 'rgba(184, 59, 75, 0)');
+  }
+  ctx.fillStyle = auraGrad;
+  ctx.beginPath();
+  ctx.arc(x, y, (unlocked ? 62 : 42) * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Stepped carved stone threshold plinth at base
+  ctx.fillStyle = PALETTE.stoneDeep;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.roundRect(x - 24, y + 29, 48, 11, 4);
   ctx.fill();
   ctx.stroke();
 
-  // Antique-gold keystone rune accent at top
-  ctx.fillStyle = unlocked ? PALETTE.runeGoal : PALETTE.stoneDeep;
+  // Carved sandstone arched gate frame with crisp dark-ink outline
+  ctx.fillStyle = unlocked ? PALETTE.stoneWall : '#ABA08A';
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.moveTo(x, y - 42);
-  ctx.lineTo(x + 8, y - 34);
+  ctx.roundRect(x - 21, y - 40, 42, 74, [18, 18, 6, 6]);
+  ctx.fill();
+  ctx.stroke();
+
+  // Sunlit stone bevel highlight on arch rim
+  ctx.strokeStyle = unlocked ? PALETTE.stoneRim : '#CFC5B2';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(x - 18, y - 37, 36, 68, [15, 15, 4, 4]);
+  ctx.stroke();
+
+  // Brass pillar trim bands on left & right jambs
+  ctx.fillStyle = unlocked ? '#D99B26' : '#8A7B61';
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.4;
+  ctx.fillRect(x - 21, y - 10, 7, 5);
+  ctx.strokeRect(x - 21, y - 10, 7, 5);
+  ctx.fillRect(x + 14, y - 10, 7, 5);
+  ctx.strokeRect(x + 14, y - 10, 7, 5);
+
+  // Portal opening interior
+  ctx.beginPath();
+  ctx.roundRect(x - 12, y - 27, 24, 57, [12, 12, 3, 3]);
+  if (unlocked) {
+    // Swirling cel-shaded emerald & gold open portal
+    const portalGrad = ctx.createLinearGradient(x, y - 27, x, y + 30);
+    portalGrad.addColorStop(0, '#1D7A56');
+    portalGrad.addColorStop(0.5, '#2E9E6B');
+    portalGrad.addColorStop(1, '#5CD69C');
+    ctx.fillStyle = portalGrad;
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Luminous inner shimmer band
+    ctx.fillStyle = 'rgba(255, 248, 214, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(x - 5.5, y - 20, 11, 44, 6);
+    ctx.fill();
+
+    // Rising golden portal motes
+    if (!reducedMotion) {
+      ctx.fillStyle = '#FFFDF5';
+      for (let i = 0; i < 4; i++) {
+        const py = y + 22 - ((time * 26 + i * 12) % 44);
+        const px = x + Math.sin(time * 4.2 + i * 1.9) * 5.5;
+        ctx.beginPath();
+        ctx.arc(px, py, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    // Locked Gate: deep shadowed archway + forged dark-iron portcullis bars + riveted brass seal
+    ctx.fillStyle = '#312924';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Forged iron vertical & horizontal portcullis bars
+    ctx.strokeStyle = '#6B5E54';
+    ctx.lineWidth = 2.2;
+    for (const bx of [x - 6, x, x + 6]) {
+      ctx.beginPath();
+      ctx.moveTo(bx, y - 25);
+      ctx.lineTo(bx, y + 29);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(x - 11, y - 8);
+    ctx.lineTo(x + 11, y - 8);
+    ctx.moveTo(x - 11, y + 12);
+    ctx.lineTo(x + 11, y + 12);
+    ctx.stroke();
+
+    // Center forged brass lock-seal medallion
+    ctx.fillStyle = '#C8962E';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y + 2, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing crimson lock rune core
+    ctx.fillStyle = '#E05263';
+    ctx.beginPath();
+    ctx.arc(x, y + 2, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Sculpted brass & antique-gold keystone crown at top of arch
+  ctx.fillStyle = unlocked ? '#E6B94D' : '#8A7B61';
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 46);
+  ctx.lineTo(x + 9.5, y - 36);
   ctx.lineTo(x, y - 26);
-  ctx.lineTo(x - 8, y - 34);
+  ctx.lineTo(x - 9.5, y - 36);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Warm sunlit emerald/gold portal shimmer
-  ctx.fillStyle = unlocked ? 'rgba(46, 158, 107, 0.65)' : 'rgba(138, 123, 97, 0.35)';
+  // Glowing engraved keystone gem
+  ctx.fillStyle = unlocked ? '#FFF9DB' : '#B83B4B';
   ctx.beginPath();
-  ctx.roundRect(x - 10, y - 25, 20, 50, 8);
+  ctx.arc(x, y - 36, 3.2, 0, Math.PI * 2);
   ctx.fill();
-  if (unlocked) {
-    ctx.fillStyle = 'rgba(250, 243, 224, 0.55)';
-    ctx.beginPath();
-    ctx.roundRect(x - 4, y - 18, 8, 36, 4);
-    ctx.fill();
-  }
 
   ctx.font = '800 12px Georgia, Inter, serif';
   ctx.textAlign = 'center';
-  ctx.strokeStyle = PALETTE.void;
-  ctx.lineWidth = 3.5;
-  ctx.strokeText(label, x, y + 52);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3.8;
+  ctx.strokeText(label, x, y + 54);
   ctx.fillStyle = glow;
-  ctx.fillText(label, x, y + 52);
+  ctx.fillText(label, x, y + 54);
   ctx.restore();
 }

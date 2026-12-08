@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>For C-Level Executives — Spellweaver</title>
+  <meta name="description" content="Why universal AI habits cut operational risk, speed up adoption across non-technical teams, and pay back a 20-minute rollout." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #FAF8F5;
+      --paper-tint: #F3EFE8;
+      --surface: #FFFFFF;
+      --ink: #1C1917;
+      --ink-soft: #57534E;
+      --rule: #E5DEC9;
+      --forest: #1E4631;
+      --forest-soft: #E8F3EC;
+      --amber: #B47B2B;
+      --measure: 720px;
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 1.0625rem;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .site-nav {
+      border-bottom: 1px solid var(--rule);
+      background: rgba(250, 248, 245, 0.94);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .nav-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 24px;
+    }
+
+    .brand {
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 700;
+      font-size: 1.18rem;
+      color: var(--ink);
+      text-decoration: none;
+      letter-spacing: -0.01em;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      align-items: center;
+      font-size: 0.92rem;
+    }
+
+    .nav-links a {
+      color: var(--ink-soft);
+      text-decoration: none;
+      padding: 4px 0;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-links a:hover { color: var(--ink); }
+
+    .nav-links a.active {
+      color: var(--forest);
+      font-weight: 600;
+      border-bottom-color: var(--forest);
+    }
+
+    main {
+      max-width: var(--measure);
+      margin: 0 auto;
+      padding: 52px 24px 72px;
+    }
+
+    .kicker {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--forest);
+      margin: 0 0 14px;
+    }
+
+    h1, h2, h3 {
+      font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+      line-height: 1.22;
+      margin-top: 0;
+    }
+
+    h1 {
+      font-size: clamp(2.05rem, 4.4vw, 2.85rem);
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      font-size: clamp(1.48rem, 2.8vw, 1.85rem);
+      font-weight: 600;
+      margin-top: 52px;
+      margin-bottom: 16px;
+      padding-top: 28px;
+      border-top: 1px solid var(--rule);
+    }
+
+    h3 {
+      font-size: 1.18rem;
+      font-weight: 600;
+      margin-top: 26px;
+      margin-bottom: 8px;
+    }
+
+    p { margin: 0 0 1.25em; }
+
+    .lead {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: clamp(1.22rem, 2.2vw, 1.38rem);
+      line-height: 1.55;
+      color: var(--ink-soft);
+      margin-bottom: 28px;
+    }
+
+    /* Key Numbers Strip */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 28px 0 36px;
+    }
+
+    .metric {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 18px 18px 16px;
+    }
+
+    .metric-val {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--forest);
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+
+    .metric-label {
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+      line-height: 1.4;
+    }
+
+    .note {
+      background: var(--paper-tint);
+      border-left: 3px solid var(--forest);
+      padding: 18px 22px;
+      margin: 28px 0;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .note p:last-child { margin-bottom: 0; }
+
+    .shot {
+      margin: 28px 0 34px;
+    }
+
+    .shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--rule);
+      box-shadow: 0 12px 30px rgba(28, 25, 23, 0.11);
+    }
+
+    .shot figcaption {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--ink-soft);
+    }
+
+    .shot figcaption strong { color: var(--ink); }
+
+    .risk-list {
+      list-style: none;
+      padding: 0;
+      margin: 24px 0 32px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .risk-list li {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+
+    .risk-list strong {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.14rem;
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .risk-list p {
+      margin: 0;
+      font-size: 0.96rem;
+      color: var(--ink-soft);
+    }
+
+    .cta-box {
+      background: var(--forest-soft);
+      border: 1px solid #B7D6C3;
+      border-radius: 12px;
+      padding: 24px 26px;
+      margin: 36px 0 12px;
+    }
+
+    .cta-box h3 {
+      margin-top: 0;
+      color: var(--forest);
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1.5px solid transparent;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary { background: var(--forest); color: #FFFFFF; }
+    .btn-primary:hover { background: #163625; }
+    .btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--rule); }
+    .btn-secondary:hover { border-color: var(--ink-soft); }
+
+    .chapter-nav {
+      margin-top: 56px;
+      padding-top: 28px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .nav-dir {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--ink-soft);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .chapter-nav a {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--forest);
+      text-decoration: none;
+    }
+
+    .chapter-nav a:hover { text-decoration: underline; }
+
+    footer {
+      max-width: var(--measure);
+      margin: 0 auto;
+      padding: 24px 24px 48px;
+      border-top: 1px solid var(--rule);
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    footer a { color: var(--ink-soft); }
+
+    @media (max-width: 640px) {
+      .nav-inner { padding: 12px 18px; }
+      main { padding: 36px 18px 56px; }
+      .metrics { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav">
+    <nav class="nav-inner" aria-label="Primary">
+      <a class="brand" href="./index.html">Spellweaver</a>
+      <div class="nav-links">
+        <a href="./index.html">Overview</a>
+        <a class="active" href="./executives.html" aria-current="page">Executives</a>
+        <a href="./hr-training.html">HR &amp; Training</a>
+        <a href="./teachers.html">Teachers</a>
+        <a href="./setup-guide.html">IT Setup</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <p class="kicker">Chapter II &middot; For C-Level Executives</p>
+    <h1>Buying AI licenses is easy. Building AI judgment is the hard part.</h1>
+    <p class="lead">
+      Companies spend thousands on AI seats every month, yet most employees still write vague prompts or copy unverified output straight into client work. Spellweaver fixes that gap in 20 minutes.
+    </p>
+
+    <div class="metrics">
+      <div class="metric">
+        <div class="metric-val">15&ndash;20 min</div>
+        <div class="metric-label">Average completion time per employee—fits inside one team meeting.</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val">~$0.15</div>
+        <div class="metric-label">Typical Gemini API cost per employee (about $15 for 100 staff), or $0 in Offline Simulator Mode.</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val">Zero Lock-In</div>
+        <div class="metric-label">Habits transfer directly to Gemini, Copilot, ChatGPT, or Claude.</div>
+      </div>
+    </div>
+
+    <h2>The real cost of untrained AI use</h2>
+    <p>
+      When teams adopt AI without basic habits, two expensive things happen. First, cautious employees avoid the tools because their early attempts produce generic fluff. Your license spend sits idle.
+    </p>
+    <p>
+      Second, enthusiastic employees trust the first answer they get. They forget to set guardrails, skip verification, and paste confident hallucinations into emails, contracts, or reports.
+    </p>
+    <p>
+      You do not need every employee to become a prompt engineer. You need every employee to share four instincts before they hit send.
+    </p>
+
+    <h2>How the game reduces risk before anyone touches company data</h2>
+    <p>
+      In Spellweaver, every mistake is visible, harmless, and memorable. Employees experience why guardrails and verification matter in a safe sandbox first.
+    </p>
+
+    <ul class="risk-list">
+      <li>
+        <strong>They see vague prompts waste time.</strong>
+        <p>Typing a lazy request misfires immediately. Adding a clear goal and specific context lands a clean result on the first try.</p>
+      </li>
+      <li>
+        <strong>They feel what happens when guardrails are missing.</strong>
+        <p>A protective spell without explicit boundaries traps the caster. Adding limits turns it into a shield. Employees remember to define scope, tone, and "do not invent" rules at work.</p>
+      </li>
+      <li>
+        <strong>They practice catching hallucinations.</strong>
+        <p>Fake mirage decoys look real at first glance, and some twins look exactly the same—only asking for a check tells them apart. Players build the reflex to verify sources before acting.</p>
+      </li>
+      <li>
+        <strong>They learn multi-agent delegation.</strong>
+        <p>Modern enterprise AI is moving from single chatbots to specialized agents. In Stage 2, staff teach a Scout, a Ward, and a Critic their jobs once (like custom instructions for an AI agent) plus one shared team rule, then lean on that team in Stages 3 and 4—learning how to split complex work into verifiable steps.</p>
+      </li>
+    </ul>
+
+    <figure class="shot">
+      <img src="./screenshots/battle-hydra-boss.png" alt="Stage 4 Highland Temple boss arena where the wizard and three specialized Familiars face the Hallucination Hydra" loading="lazy" />
+      <figcaption>
+        <strong>Stage 4 — The Hallucination Hydra:</strong> The Hydra's fog confuses the three specialized AI agents (Scout, Critic, Ward), so they only act when called by name—employees practise directing the right agent and checking which head is real before striking. Visual cause-and-effect builds judgment faster than any policy memo.
+      </figcaption>
+    </figure>
+
+    <h2>Why ROI is unusually clear</h2>
+    <p>
+      Traditional workshops pull people away from work for half a day, cost thousands in facilitator fees, and fade within weeks. Spellweaver is open-source, self-contained, and takes twenty minutes.
+    </p>
+    <p>
+      Every game asset—painted backgrounds, characters, wizard narration, and music—is already bundled in the repository. There are no recurring content generation fees and no per-seat SaaS subscriptions.
+    </p>
+
+    <div class="note">
+      <p>
+        <strong>Zero-data-leak option for regulated teams:</strong> In <strong>Simulator Mode</strong>, the entire game runs locally with zero external API calls and zero company data leaving your network. IT can also connect Google's Gemini Flash API for live custom coaching at fractions of a cent per employee, or run on-device local models on modern laptop NPUs.
+      </p>
+    </div>
+
+    <h2>A rollout that finishes in one week</h2>
+    <p>
+      You do not need a six-month change-management committee. Most organizations run a clean pilot in three steps:
+    </p>
+    <p>
+      <strong>Day 1:</strong> Hand this link to HR and IT. IT chooses either the zero-cost offline mode or a Gemini API key with a budget alert on scale-to-zero Cloud Run (about $4 of API use for a 25-person pilot).<br />
+      <strong>Day 3:</strong> Pilot with 25 people across sales, operations, finance, and leadership during a 30-minute lunch-and-learn.<br />
+      <strong>Day 5:</strong> Share the link company-wide. Employees finish in 20 minutes and download their 4-Habit Mastery Badge.
+    </p>
+
+    <div class="cta-box">
+      <h3>Ready to hand this to HR &amp; L&amp;D?</h3>
+      <p style="margin-bottom: 0;">
+        The next chapter includes a team-size cost estimator (25 / 100 / 500 employees) and a 1-click email HR can send straight to IT.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="./hr-training.html">Open HR &amp; Cost Estimator</a>
+        <a class="btn btn-secondary" href="./setup-guide.html">Run It Yourself</a>
+      </div>
+    </div>
+
+    <div class="chapter-nav">
+      <div>
+        <span class="nav-dir">Previous</span>
+        <a href="./index.html">&larr; Chapter I: Overview</a>
+      </div>
+      <div style="text-align: right;">
+        <span class="nav-dir">Read next</span>
+        <a href="./hr-training.html">Chapter III: For HR &amp; L&amp;D Managers &rarr;</a>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span>Spellweaver &middot; Open-Source AI Literacy RPG</span>
+    <span>
+      <a href="./setup-guide.html">Run It Yourself</a>
+      &middot;
+      <a href="https://github.com/vokativ/spellweaver" target="_blank" rel="noopener">GitHub Repository</a>
+    </span>
+  </footer>
+</body>
+</html>

@@ -14,6 +14,97 @@ import type {
 
 export type ZoneId = 1 | 2 | 3 | 4;
 
+export type GameMode =
+  | 'exploration'
+  | 'battle_transition_in'
+  | 'battle'
+  | 'battle_transition_out';
+
+export type BattlePhase =
+  | 'INTRO'
+  | 'SWARM_PREP'
+  | 'PLAYER_COMMAND'
+  | 'PLAYER_CAST'
+  | 'ENEMY_TURN'
+  | 'VICTORY'
+  | 'REWIND';
+
+export type BattleSlotId = 'top' | 'middle' | 'bottom' | 'front' | 'back';
+
+export type BattleEncounterKind =
+  | 'z1_tutorial'
+  | 'z2_dojo_scout'
+  | 'z2_dojo_ward'
+  | 'z2_dojo_critic'
+  | 'z3_ring_trial'
+  | 'z3_swarm_trial'
+  | 'z4_hydra_boss';
+
+export interface EnemyIntent {
+  kind: 'attack' | 'volley' | 'breath' | 'shuffle' | 'taunt' | 'idle';
+  damage: number;
+  label: string;
+  targetSlot?: string;
+}
+
+export interface BattleTarget {
+  id: string;
+  slot: BattleSlotId;
+  x: number;
+  y: number;
+  name: string;
+  kind: 'dummy' | 'imp' | 'decoy' | 'hydra_head' | 'lantern' | 'launcher';
+  hp: number;
+  maxHp: number;
+  isReal: boolean;
+  isFragile?: boolean;
+  hasShadow: boolean;
+  weakness?: string;
+  markedByScout?: boolean;
+  verifiedByCritic?: boolean;
+  intent?: EnemyIntent;
+  defeated: boolean;
+  flashTimer: number;
+}
+
+export interface BattleHudState {
+  active: boolean;
+  encounterKind: BattleEncounterKind;
+  title: string;
+  subtitle: string;
+  phase: BattlePhase;
+  round: number;
+  selectedSlot: BattleSlotId | null;
+  targets: Array<{
+    id: string;
+    slot: BattleSlotId;
+    name: string;
+    kind: string;
+    hp: number;
+    maxHp: number;
+    defeated: boolean;
+    isFragile?: boolean;
+    intentLabel?: string;
+    marked?: boolean;
+    verified?: boolean;
+  }>;
+  ringActive: boolean;
+  ringSafe: boolean;
+  ringTurns: number;
+  swarmStepIndex: number;
+  resonanceReady: boolean;
+  starterChips: string[];
+  lastFeedbackLine?: string;
+  showDontTellHint?: string;
+  /** Zone 1 Training Ground progress (absent in other encounters) */
+  training?: {
+    stage: number;
+    total: number;
+    title: string;
+    help: 'full' | 'partial' | 'hint' | 'none';
+  };
+}
+
 export type PlayerElement = 'fire' | 'thunder' | 'water' | 'rock';
 
 export type SpiritAnimal = 'owl' | 'fox' | 'wolf' | 'dragon' | 'cat';
@@ -60,27 +151,9 @@ export interface BossHudState {
   activeWeakness: 'Frost' | 'Spark' | 'Sun' | null;
 }
 
-export interface TutorialHint {
-  active: boolean;
-  step: number; // 0: Hook Ring, 1: Strike Spark, 2: Goal+Context, 3: Vague Miscast, 4: Guardrail Fix, 5: Shadow Check, 6: Done
-  title: string;
-  instruction: string;
-  suggestedPrompt?: string;
-  highlightHabits: HabitKey[];
-}
-
-export interface DojoStatus {
-  active: boolean;
-  trained: Record<FamiliarId, boolean>;
-  allTrained: boolean;
-  activeStage: 0 | 1 | 2 | 3;
-  activeFamiliarId: FamiliarId | null;
-  stagePrompt: string;
-}
-
 export interface InteractPrompt {
   label: string;
-  kind: 'shrine' | 'pedestal' | 'archway_next' | 'archway_prev' | 'archmage' | 'spark';
+  kind: 'archway_next' | 'archway_prev' | 'archmage' | 'battle';
 }
 
 export interface HabitMasteryEntry {
@@ -101,6 +174,7 @@ export interface ProtectionRing {
   life: number;
   maxLife: number;
   singeCooldown: number;
+  turnsRemaining?: number;
 }
 
 export interface CastHistoryEntry {
@@ -144,20 +218,17 @@ export interface HudSnapshot {
   zoneId: ZoneId;
   zoneName: string;
   zoneSubtitle: string;
-  waveIndex: number;
-  waveTotal: number;
   arcaneFocusActive: boolean;
   focusBudgetPct: number;
   comboStreak: number;
   storyIntroSeen: boolean;
-  dojoTrained: Record<FamiliarId, boolean>;
-  dojo: DojoStatus;
   familiars: FamiliarHudState[];
   swarmResonanceReady: boolean;
   boss: BossHudState;
   caption: CaptionMessage | null;
   interactPrompt: InteractPrompt | null;
-  tutorial: TutorialHint;
+  /** Zone 1 four-habit narration currently playing (null when not narrating) */
+  narration: { habit: HabitKey | null; text: string } | null;
   encounter: EncounterContext;
   shrineOpen: boolean;
   victoryOpen: boolean;
@@ -165,6 +236,8 @@ export interface HudSnapshot {
   sandboxMode: boolean;
   lastCastOutcome: SpellOutcome | null;
   lastMissingHabits: HabitKey[];
+  mode?: GameMode;
+  battle?: BattleHudState | null;
 }
 
 export interface GameEngineCallbacks {
@@ -199,7 +272,8 @@ export interface EnemyEntity {
   callout?: string;
   calloutTimer: number;
   fromMiscast?: boolean;
-  isDojoProp?: boolean;
+  /** Zone 3 roaming pack member: its angle around the pack's centre (radians) */
+  packSlot?: number;
 }
 
 export interface HazardProjectile {
@@ -210,7 +284,7 @@ export interface HazardProjectile {
   vy: number;
   r: number;
   color: string;
-  kind: 'mud_bubble' | 'speech_ring' | 'confetti_puff' | 'dojo_bubble';
+  kind: 'mud_bubble' | 'speech_ring' | 'confetti_puff';
   life: number;
   bounced?: boolean;
   harmless?: boolean;
@@ -235,15 +309,14 @@ export interface IGameEngine {
   setArcaneFocus(active: boolean, activeHabits?: HabitKey[]): void;
   notifyFocusActivity(): void;
   completeStoryIntro(): void;
-  triggerHookSparkStrike(): void;
   playMicReadyCue(): void;
   cancelVoiceCoach(): void;
   speakArchmageLine(text: string): void;
   applyCastResult(result: CastResponse, transcript: string): void;
-  applyDojoRecommended(familiarId?: FamiliarId): void;
   updateFamiliarConfig(config: FamiliarSwarmConfig, evalResponse?: FamiliarEvalResponse | null): void;
   getFamiliarConfig(): FamiliarSwarmConfig;
   jumpToZone(zoneId: ZoneId): void;
+  jumpToZoneFromMenu(zoneId: ZoneId): void;
   setClassroomSettings(settings: Partial<ClassroomSettings>): void;
   setShrineOpen(open: boolean): void;
   setPaused(paused: boolean): void;

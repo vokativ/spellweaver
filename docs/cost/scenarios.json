@@ -1,0 +1,52 @@
+{
+  "note": "How many API calls one student's full play-through makes. Edit to match your classroom; scripts/estimate-cost.mjs recomputes the cost.",
+  "teachableSteps": {
+    "zone1": 5,
+    "zone2": 7,
+    "zone3": 2,
+    "zone4": 2
+  },
+  "stepNotes": {
+    "zone1": "five training dummies, one habit each",
+    "zone2": "Scout teach + fight, Ward teach + fight, Critic teach, team rule, team fight",
+    "zone3": "Protection Ring trial, Swarm trial",
+    "zone4": "Hydra boss (find the real head, then the finisher)"
+  },
+  "extraPassCasts": 4,
+  "extraPassCastsNote": "battles that need more than one good hit (Swarm trial, Hydra)",
+  "tipCallsPerCast": 4,
+  "tipCallsNote": "each scored cast writes one short coaching tip per habit in parallel and keeps the one that matches (faster feedback); turn AI tips off in Settings to drop these",
+  "tts": {
+    "perPassCast": 0.5,
+    "perMissCast": 1,
+    "perStuckHint": 1,
+    "perZoneReview": 1,
+    "note": "Fixed wizard lines are pre-recorded MP3s and cost nothing. Generated lines (AI tips, stuck hints, some battle lines) are synthesized once each; the server caches repeats."
+  },
+  "zoneReviews": 4,
+  "zoneReviewsNote": "optional after-zone coaching review (one stronger-model call per zone, if the player opens it)",
+  "scenarios": [
+    {
+      "id": "perfect",
+      "label": "Perfect student (every step right first time)",
+      "attemptsPerStep": 1,
+      "avatar": false
+    },
+    {
+      "id": "typical",
+      "label": "Typical student (2 tries per step)",
+      "attemptsPerStep": 2,
+      "avatar": true
+    },
+    {
+      "id": "struggling",
+      "label": "Struggling student (5 tries per step)",
+      "attemptsPerStep": 5,
+      "avatar": true
+    }
+  ],
+  "priceAs": {
+    "tts": "gemini-3.8-flash-tts"
+  },
+  "priceAsNote": "The default voice model is the premium gemini-3.8-flash-tts (the lite model sounded robotic in play-tests); if it is rate-limited the server falls back to gemini-3.8-flash-lite-tts (a third cheaper per second of audio). Audio is 25 tokens per second on both, so measured tokens apply to either. On the free and Tier 1 plans each TTS model allows only 100 requests a day; after that the game uses the browser voice."
+}

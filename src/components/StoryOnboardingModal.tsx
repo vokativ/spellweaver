@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { CHAPTER_NARRATION_LINES } from "../../shared/narration.js";
 import {
   Mic,
   Keyboard,
@@ -38,41 +39,38 @@ export interface StoryOnboardingModalProps {
   onComplete: () => void;
 }
 
-export const CHAPTER_NARRATIONS: Record<1 | 2, string> = {
-  1: "Hear the summons, Apprentice. You have been called to the Astral Observatory to become a true Spellweaver — to master the ancient craft of guiding AI with clarity, and one day command a council of arcane helpers. Speak or inscribe your intent using the Four Runes: Goal, Context, Guardrails, and Verification.",
-  2: "Well done, Apprentice. A true Spellweaver does not cast alone. Here in the Familiar Dojo await your three arcane helpers: Scout Sprite for Context, Ward Golem for Guardrails, and Critic Wisp for Verification. They are unruly for now — coach them by voice, text, or at the Summoning Shrine.",
-};
+export const CHAPTER_NARRATIONS = CHAPTER_NARRATION_LINES as Record<1 | 2, string>;
 
 const FOUR_RUNES_RUBRIC = [
   {
     key: "goal",
     shape: "◆",
-    name: "Goal",
-    gloss: "Clear intent",
+    name: "What",
+    gloss: "Say what to do",
     color: "#B45309",
     icon: <Target size={14} aria-hidden="true" />,
   },
   {
     key: "context",
     shape: "●",
-    name: "Context",
-    gloss: "Point to target",
+    name: "Which",
+    gloss: "Say which one",
     color: "#0369A1",
     icon: <Compass size={14} aria-hidden="true" />,
   },
   {
     key: "guardrails",
     shape: "⬡",
-    name: "Guardrails",
-    gloss: "Safe limits",
+    name: "Avoid",
+    gloss: "Say what to keep safe",
     color: "#9D174D",
     icon: <Shield size={14} aria-hidden="true" />,
   },
   {
     key: "verification",
     shape: "▲",
-    name: "Verification",
-    gloss: "Check the result",
+    name: "Check",
+    gloss: "Check it's the real one",
     color: "#047857",
     icon: <CheckCircle2 size={14} aria-hidden="true" />,
   },
@@ -82,25 +80,25 @@ const COUNCIL_HELPERS = [
   {
     id: "scout_sprite",
     name: "Scout Sprite",
-    rune: "● Context",
+    rune: "● Which",
     color: "#0369A1",
-    desc: "Pinpoints weak spots & arena lore. Currently wandering until you give clear targets.",
+    desc: "Finds the right target (which one). Tell it how to spot the real one.",
     icon: <Compass size={18} aria-hidden="true" />,
   },
   {
     id: "ward_golem",
     name: "Ward Golem",
-    rune: "⬡ Guardrails",
+    rune: "⬡ Avoid",
     color: "#9D174D",
-    desc: "Protects lanterns & enforces safety rules. Currently reckless until you set boundaries.",
+    desc: "Protects what matters (what to avoid). Tell it what to keep safe.",
     icon: <Shield size={18} aria-hidden="true" />,
   },
   {
     id: "critic_wisp",
     name: "Critic Wisp",
-    rune: "▲ Verification",
+    rune: "▲ Check",
     color: "#047857",
-    desc: "Checks every cast for illusions & flaws. Currently quiet until you ask it to verify.",
+    desc: "Checks which one is real before you strike. Ask it to check.",
     icon: <CheckCircle2 size={18} aria-hidden="true" />,
   },
 ];
@@ -229,13 +227,13 @@ export function StoryOnboardingModal({
               <span className="gg-chronicle-eyebrow">
                 <ScrollText size={13} aria-hidden="true" />
                 {isChapter1
-                  ? "CHRONICLE I · GENIE GRIMOIRE"
-                  : "CHRONICLE II · FAMILIAR DOJO"}
+                  ? "CHRONICLE I · SPELLWEAVER"
+                  : "CHRONICLE II · SUMMONING CIRCLE"}
               </span>
               <h2 id="gg-story-title" className="gg-chronicle-title">
                 {isChapter1
                   ? "The Summons of the Astral Observatory"
-                  : "The Council of Helpers — Familiar Dojo"}
+                  : "The Council of Helpers — Summoning Circle"}
               </h2>
             </div>
 
@@ -304,8 +302,8 @@ export function StoryOnboardingModal({
                 <strong>Spellweaver</strong> — to master the ancient craft of
                 guiding AI with clarity, and one day command a council of arcane
                 helpers. Speak or inscribe your intent using the{" "}
-                <strong>Four Runes</strong>: Goal, Context, Guardrails, and
-                Verification.
+                <strong>four habits</strong>: say what to do, say which one,
+                say what to avoid, and ask it to check.
               </p>
 
               {/* Illuminated Four Runes Rubric */}
@@ -428,8 +426,8 @@ export function StoryOnboardingModal({
                     <Keyboard size={15} aria-hidden="true" />
                     <span>
                       {classroomSilentMode
-                        ? "Silent Tome Active (Keyboard)"
-                        : "Silent Tome (Keyboard)"}
+                        ? "Typing only (mic off) ✓"
+                        : "Type instead (no mic)"}
                     </span>
                   </button>
 
@@ -515,10 +513,10 @@ export function StoryOnboardingModal({
                   W
                 </span>
                 ell done, Apprentice. A true <strong>Spellweaver</strong> does
-                not cast alone. Here in the <strong>Familiar Dojo</strong> await
-                your three arcane helpers — each bound to a Rune of Clarity.
-                Unruly for now, they will learn discipline when you coach them
-                by voice, by text, or at the <strong>Summoning Shrine</strong>.
+                not cast alone. Here in the <strong>Summoning Circle</strong> await
+                three helpers, and you will meet them one at a time. Teach each
+                one its job <strong>once</strong>, and it remembers, then teach
+                them to work as a <strong>team</strong>.
               </p>
 
               {/* Council of Helpers Manuscript Roster */}
@@ -561,9 +559,9 @@ export function StoryOnboardingModal({
               </div>
 
               <div className="gg-dojo-scroll-note">
-                Speak or type coaching commands in the Dojo, or press{" "}
-                <kbd className="gg-parchment-kbd">E</kbd> at the Summoning
-                Shrine to tune all three helpers at once.
+                Teach a helper by telling it its job, like:{" "}
+                <em>&ldquo;Find the solid purple imp.&rdquo;</em> In fights it
+                does that job by itself.
               </div>
             </>
           )}
@@ -571,9 +569,14 @@ export function StoryOnboardingModal({
           {/* Wax-Seal CTA Footer */}
           <footer className="gg-chronicle-footer">
             <span className="gg-chronicle-controls">
-              <kbd className="gg-parchment-kbd">WASD</kbd> Move &bull;{" "}
+              {isChapter1 && (
+                <>
+                  <kbd className="gg-parchment-kbd">WASD</kbd> Move &bull;{" "}
+                  <kbd className="gg-parchment-kbd">E</kbd> Start / talk &bull;{" "}
+                </>
+              )}
               <kbd className="gg-parchment-kbd">SPACE</kbd> Speak &bull;{" "}
-              <kbd className="gg-parchment-kbd">ENTER</kbd> Inscribe
+              <kbd className="gg-parchment-kbd">ENTER</kbd> Type a spell
             </span>
 
             <button

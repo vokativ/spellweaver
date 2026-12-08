@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Genie Grimoire — Self-Hosting, Prerequisites &amp; AI Tool Setup Guide</title>
+  <title>Spellweaver — Self-Hosting, Prerequisites &amp; AI Tool Setup Guide</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -369,7 +369,7 @@
     <!-- Hero -->
     <header class="hero">
       <div class="hero-badge">Self-Hosting &bull; AI Coding Tools &bull; Cloud Run</div>
-      <h1>Genie Grimoire &mdash; Setup &amp; Self-Hosting Guide</h1>
+      <h1>Spellweaver &mdash; Setup &amp; Self-Hosting Guide</h1>
       <p class="lead">
         Copied or forked this repository and opened it in <strong>Antigravity, Cursor, Claude Code, Gemini CLI</strong>, or another AI coding tool?
         Use this 60-second preflight guide to verify your environment, get a free-to-start Gemini API key, and run locally or on Google Cloud Run.
@@ -396,13 +396,54 @@
           <span>AI Coding Tool Preflight Prompt</span>
           <button class="copy-btn" type="button" data-copy-target="preflight-prompt">Copy Prompt</button>
         </div>
-        <pre id="preflight-prompt">Please run a quick preflight check for Genie Grimoire in this repository:
-1. Check `node -v` (needs Node.js &gt;= 20) and `npm -v`.
-2. Check if `node_modules/` is installed; if not, tell me to run `npm install`.
-3. Check whether `.env` exists and whether `GEMINI_API_KEY` is set (NEVER print or echo the key value — only report "configured" or "missing"). Confirm `.env` is ignored by `.gitignore`.
-4. Check if `gcloud --version` is installed and authenticated (optional — only needed for Cloud Run deployment).
-5. Remind me that Chromium-based browsers (Chrome/Edge) support Web Speech voice casting, while all browsers work in Silent Keyboard Mode.
-Summarize what is ready and any exact next command I should run.</pre>
+        <pre id="preflight-prompt">Please run a quick preflight check for Spellweaver in this repository:
+1. If `node_modules/` is missing, run `npm install` first.
+2. Run `npm run doctor` (cross-platform: checks Node version, dependencies, .env / key status, free ports and optional tools).
+3. Summarize what is ready, what is missing, and the exact next command I should run.
+NEVER print or echo the value of GEMINI_API_KEY — only report "configured" or "missing".</pre>
+      </div>
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        Prefer to do it by hand? Run <code>npm install</code> then <code>npm run doctor</code> in a terminal. The doctor never prints your key.
+      </p>
+    </section>
+
+    <!-- Platform Requirements -->
+    <section class="card">
+      <h2>Platform Requirements <span class="pill">macOS &bull; Windows &bull; Linux</span></h2>
+      <p>Every npm script is cross-platform. You need <strong>Node.js 22+</strong> (LTS; includes npm), <strong>Git</strong> (or download the repo as a ZIP), and a modern browser.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Platform</th>
+            <th>Terminal</th>
+            <th>Install Node.js &amp; Git</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>macOS</strong></td>
+            <td>Terminal / iTerm</td>
+            <td><code>brew install node</code> (or the installer from <a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>); Git ships with the Xcode Command Line Tools.</td>
+            <td>Everything works, including the Cloud Run deploy script.</td>
+          </tr>
+          <tr>
+            <td><strong>Windows 10/11</strong></td>
+            <td>PowerShell, cmd, or Git Bash</td>
+            <td><code>winget install OpenJS.NodeJS.LTS</code> and <code>winget install Git.Git</code></td>
+            <td>Keep the repo in a short path (e.g. <code>C:\dev</code>). The Cloud Run commands (<code>npm run cloud:*</code>) work in PowerShell or cmd.</td>
+          </tr>
+          <tr>
+            <td><strong>Linux</strong></td>
+            <td>Any shell</td>
+            <td>Node.js 22+ from your package manager, NodeSource, or nvm; Git from your package manager.</td>
+            <td>Everything works, including the Cloud Run deploy script.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <strong>Voice casting:</strong> needs Chrome or Edge, microphone permission, and a page served from <code>http://localhost</code> or HTTPS. Browsers block the mic on a plain-http LAN address such as <code>http://192.168.x.x</code>; keyboard casting still works there.
+        <br /><strong>Optional:</strong> the Google Cloud CLI (<code>gcloud</code>) is only needed to put the game on Cloud Run (<code>npm run cloud:start</code>, any operating system).
       </div>
     </section>
 
@@ -413,13 +454,19 @@ Summarize what is ready and any exact next command I should run.</pre>
         <li>
           <label>
             <input type="checkbox" />
-            <span><span class="tag-req">Required</span><strong>Node.js 20+ (22 recommended) &amp; npm 9+</strong> &mdash; Runs Vite frontend and Express API server. Check with <code>node -v &amp;&amp; npm -v</code>.</span>
+            <span><span class="tag-req">Required</span><strong>Node.js 22+ (LTS) &amp; npm 9+</strong> &mdash; Runs Vite frontend and Express API server. Check with <code>node -v &amp;&amp; npm -v</code>.</span>
           </label>
         </li>
         <li>
           <label>
             <input type="checkbox" />
-            <span><span class="tag-req">Required</span><strong>Modern Web Browser</strong> &mdash; Chrome or Edge recommended for live Web Speech voice casting; Firefox/Safari work cleanly in <strong>Silent Keyboard Mode</strong>.</span>
+            <span><span class="tag-req">Required</span><strong>Git</strong> &mdash; To clone <a href="https://github.com/vokativ/spellweaver" target="_blank" rel="noopener">github.com/vokativ/spellweaver</a> (or download the repo as a ZIP instead).</span>
+          </label>
+        </li>
+        <li>
+          <label>
+            <input type="checkbox" />
+            <span><span class="tag-req">Required</span><strong>Modern Web Browser</strong> &mdash; Chrome or Edge recommended for live Web Speech voice casting (needs mic permission and <code>http://localhost</code> or HTTPS); Firefox/Safari work cleanly in <strong>Silent Keyboard Mode</strong>.</span>
           </label>
         </li>
         <li>
@@ -431,7 +478,7 @@ Summarize what is ready and any exact next command I should run.</pre>
         <li>
           <label>
             <input type="checkbox" />
-            <span><span class="tag-opt">Optional</span><strong>Google Cloud CLI (<code>gcloud</code>)</strong> &mdash; Only needed if you want to deploy your own public instance to Google Cloud Run. Check with <code>gcloud --version</code>.</span>
+            <span><span class="tag-opt">Optional</span><strong>Google Cloud CLI (<code>gcloud</code>)</strong> &mdash; Only needed if you want to deploy your own public instance to Google Cloud Run (<code>npm run cloud:start</code>, any operating system). Check with <code>gcloud --version</code>.</span>
           </label>
         </li>
         <li>
@@ -450,81 +497,170 @@ Summarize what is ready and any exact next command I should run.</pre>
         <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><strong>Google AI Studio API Keys</strong></a> and sign in with your Google account.</li>
         <li>Accept the Terms of Service if prompted.</li>
         <li>Click <strong>Create API key</strong> (in a new project or an existing Google Cloud project).</li>
-        <li>Copy your generated key (<code>AIza...</code>) and keep it private &mdash; <code>.env</code> is already excluded in <code>.gitignore</code>.</li>
+        <li>Copy your key and keep it private &mdash; <code>.env</code> is already excluded in <code>.gitignore</code>. Google's guide below shows each screen, and how to limit a key to the Gemini API.</li>
       </ol>
       <div class="links-row">
         <a class="btn btn-primary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Open Google AI Studio API Keys</a>
-        <a class="btn btn-ghost" href="https://ai.google.dev/gemini-api/docs/api-key" target="_blank" rel="noopener">Official API Key Docs</a>
+        <a class="btn btn-ghost" href="https://aistudio.google.com/docs/api-key" target="_blank" rel="noopener">Google's guide: Using Gemini API keys</a>
         <a class="btn btn-ghost" href="https://www.youtube.com/watch?v=JdKcFCLotZY" target="_blank" rel="noopener">YouTube: Google Cloud Easy Tutorial</a>
+      </div>
+
+      <h3>Teaching a whole class? Use a Tier 2 key for the wizard voice</h3>
+      <p>The wizard's fixed lines are pre-recorded and never use your key. Only <em>generated</em> lines (AI tips and hints) call Gemini's voice models, and those have a <strong>daily limit</strong>: very few on a free key, <strong>100 a day per voice model on Tier 1</strong> (billing turned on), and far more on <strong>Tier 2</strong> (about 10,000 reported). When the limit is reached the game keeps working and the wizard uses the browser's own voice for tips until the next day, so on Tier 1 one class can use it up.</p>
+      <p>These steps follow Google's official <a href="https://aistudio.google.com/docs/billing" target="_blank" rel="noopener">Billing</a> guide (section &ldquo;Set up billing to access the Paid Tier&rdquo;), which has the current screens:</p>
+      <ol>
+        <li>Open the <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">API keys</a> page in AI Studio. Next to your key's project, under <strong>Billing Tier</strong>, click <strong>Set up billing</strong>.</li>
+        <li>Choose or create a billing account (a card is needed), then pick <strong>Prepay</strong> and add at least $5. That is <strong>Tier 1</strong>, usually straight away.</li>
+        <li>For <strong>Tier 2</strong>, bring the prepaid total to <strong>$100</strong>: the upgrade happens by itself, with no waiting period. (With pay-as-you-go instead of prepay, Tier 2 comes once $100 is paid <em>and</em> 3 days have passed since your first payment.)</li>
+        <li>Check it: AI Studio's rate-limit page for your project should show the voice models well above 100 requests per day. Google says upgrades usually show within 10 minutes.</li>
+      </ol>
+      <p>The credit pays for the game's normal usage (about $4.50 per class of 30 per session at today's prices); it is not an extra fee. Tier 2 also raises the monthly spend cap from $250 to $2,000. Add a <a href="https://console.cloud.google.com/billing/budgets" target="_blank" rel="noopener">budget alert</a> if you want a warning email (alerts warn; they do not stop spending).</p>
+      <div class="links-row">
+        <a class="btn btn-ghost" href="https://aistudio.google.com/docs/billing" target="_blank" rel="noopener">Google's guide: Billing &amp; tiers</a>
+        <a class="btn btn-ghost" href="https://aistudio.google.com/docs/rate-limits" target="_blank" rel="noopener">Google's guide: Rate limits</a>
+        <a class="btn btn-ghost" href="https://docs.cloud.google.com/billing/docs/how-to/budgets" target="_blank" rel="noopener">Google's guide: Budget alerts</a>
       </div>
     </section>
 
     <!-- 4. Three Ways to Run -->
-    <section class="card">
-      <h2>4. Three Ways to Run (+ Zero-Key Simulator Mode)</h2>
+    <section class="card" id="paths">
+      <h2>4. Choose How Your Class Plays</h2>
+      <p>
+        Both paths use the <strong>same Gemini API key</strong> (section 3), and both need the code on <strong>one</strong> computer once (yours or IT's).
+        Students never install anything: they open a link in Chrome, Edge or Safari. Without a key, either path still works in offline <strong>Simulator Mode</strong>.
+      </p>
+      <p>
+        <strong>New to Google Cloud?</strong> If you created your key in AI Studio, you already have a Google Cloud project: AI Studio makes one for every key,
+        and turning on billing for Tier 1 or Tier 2 is Google Cloud billing. Path B puts the game in that same project.
+      </p>
 
-      <div class="split-grid">
-        <div>
-          <h3>Option A &mdash; Instant Browser BYOK (Zero Setup)</h3>
-          <p>
-            Open the live hosted app at <a href="https://genie-grimoire-427879760293.asia-southeast1.run.app" target="_blank" rel="noopener">genie-grimoire-427879760293.asia-southeast1.run.app</a>,
-            press <code>Esc</code> (or click &#9881;&#65039; <strong>Settings</strong>), and paste your key into <strong>BYOK</strong>.
-            Your key stays in browser <code>localStorage</code> and is never written to disk on the server.
-          </p>
-
-          <h3>Option B &mdash; Local Development with <code>.env</code></h3>
-          <div class="code-box">
-            <div class="code-header">
-              <span>Local Dev Quickstart</span>
-              <button class="copy-btn" type="button" data-copy-target="local-cmd">Copy</button>
-            </div>
-            <pre id="local-cmd">cp .env.example .env
-# Edit .env and set GEMINI_API_KEY=your_key_here
-npm install
-npm run dev</pre>
-          </div>
-          <p style="font-size: 0.9rem; color: var(--ink-soft);">Production test on port 8080: <code>npm run build &amp;&amp; npm start</code>.</p>
-        </div>
-        <figure class="shot-figure">
-          <img src="screenshots/01-chapter1-scroll.png" alt="Chapter 1 Scroll with Element, Spirit Animal, and Voice Conduit" />
-          <figcaption>Opening Scroll: Element &amp; Spirit Animal pickers + Voice Conduit</figcaption>
-        </figure>
+      <table>
+        <thead>
+          <tr><th></th><th>Path A: from your laptop (same Wi-Fi)</th><th>Path B: on Google Cloud (a link that works anywhere)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>You install</strong></td><td>Node.js</td><td>Node.js and the Google Cloud CLI (<code>gcloud</code>)</td></tr>
+          <tr><td><strong>First-time setup</strong></td><td>About 5 minutes</td><td>About 15 minutes</td></tr>
+          <tr><td><strong>Each class</strong></td><td>Run one command; keep the laptop on, awake and on the school Wi-Fi</td><td>Nothing: the link keeps working (the laptop can be off)</td></tr>
+          <tr><td><strong>Students can speak spells</strong></td><td>No, they type (browsers only allow the microphone on secure https links)</td><td>Yes (https link)</td></tr>
+          <tr><td><strong>Works from home</strong></td><td>No</td><td>Yes</td></tr>
+          <tr><td><strong>Main risk</strong></td><td>Many school networks block devices from reaching each other. Test with one student device first.</td><td>One more Google tool to set up (the check command tells you exactly what is missing)</td></tr>
+          <tr><td><strong>Your key</strong></td><td>In <code>.env</code> on your laptop</td><td>Locked in Google's Secret Manager; deleted again when you stop</td></tr>
+          <tr><td><strong>Start / stop</strong></td><td><code>npm run classroom</code> / Ctrl+C</td><td><code>npm run cloud:start</code> / <code>npm run cloud:stop</code></td></tr>
+          <tr><td><strong>Extra cost</strong></td><td>None</td><td>Hosting usually stays in Cloud Run's free monthly allowance (it scales to zero)</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <strong>We recommend Path B (Cloud Run).</strong> The difference is <em>where the game runs</em>.
+        On Path A it runs on your laptop, and students reach it over the school Wi-Fi with a plain <code>http://</code> address.
+        That brings three problems: school networks often block it, browsers turn the microphone off on plain <code>http</code> (so students can only type),
+        and the class stops the moment your laptop sleeps or leaves the network.
+        On Path B Google runs it for you at a secure <code>https://</code> address: it works on any network and at home, spoken spells work,
+        your laptop can be off, and your key sits in Secret Manager instead of a file. It costs 15 minutes once, and hosting usually stays free.
+        Path A is still fine for a quick try-out, or when you can't use Google Cloud.
+      </div>
+      <div class="callout">
+        <strong>Your key stays protected on both paths.</strong> The game makes a <strong>class link</strong> for you (it ends in <code>?class=&hellip;</code>).
+        Only students who open that link use your key; anyone who finds the bare address still plays, offline. Share the class link exactly as printed, the same way you would share any link.
       </div>
 
-      <hr style="border: 0; border-top: 1px solid #e4cfa2; margin: 20px 0;" />
-
-      <div class="split-grid">
-        <div>
-          <h3>Option C &mdash; Deploy to Your Own Google Cloud Run</h3>
-          <p>
-            Includes strict <strong>scale-to-zero</strong> cost guardrails (<code>--min-instances=0</code>, <code>--max-instances=2</code>, <code>--cpu=1</code>, <code>--memory=512Mi</code>, <code>--timeout=15s</code>, <code>--cpu-throttling</code>):
-          </p>
-          <div class="code-box">
-            <div class="code-header">
-              <span>Cloud Run Deploy</span>
-              <button class="copy-btn" type="button" data-copy-target="cloudrun-cmd">Copy</button>
-            </div>
-            <pre id="cloudrun-cmd">gcloud auth login
-PROJECT_ID=your-gcp-project-id REGION=asia-southeast1 ./infra/deploy-cloud-run.sh</pre>
-          </div>
-
-          <h3>Zero-Key Offline Simulator Mode</h3>
-          <p>
-            No API key? Just run <code>npm install &amp;&amp; npm run dev</code> without setting <code>GEMINI_API_KEY</code>.
-            Every zone, Protection Ring guardrail lesson, Familiar Dojo stage, and Hydra boss phase works out of the box locally!
-          </p>
+      <h3>Path A &mdash; Run it from your laptop for students on the same Wi-Fi</h3>
+      <ol>
+        <li>Install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js</a> 22 or newer, and download this project.</li>
+        <li>In the project folder, copy <code>.env.example</code> to <code>.env</code> (macOS/Linux: <code>cp .env.example .env</code>; PowerShell: <code>Copy-Item .env.example .env</code>) and set <code>GEMINI_API_KEY=your_key_here</code>.</li>
+        <li>Run the commands below. If your computer asks whether to allow incoming connections, choose <strong>Allow</strong>.</li>
+        <li>Share the <strong>Students on the same Wi-Fi open</strong> link it prints (for example <code>http://192.168.1.20:8080/?class=k7m2p9xa</code>). Open it on one student device first to check the network allows it.</li>
+      </ol>
+      <div class="code-box">
+        <div class="code-header">
+          <span>Path A: classroom laptop</span>
+          <button class="copy-btn" type="button" data-copy-target="classroom-cmd">Copy</button>
         </div>
-        <div style="display: grid; gap: 14px;">
-          <figure class="shot-figure">
-            <img src="screenshots/07-compact-hud-arena.png" alt="Compact Default HUD in Zone 3 Ancient Garden Ruins" />
-            <figcaption>Compact Default HUD in Zone 3 (~50px bottom bar + inline Familiar chips, ~86% open playfield)</figcaption>
-          </figure>
-          <figure class="shot-figure">
-            <img src="screenshots/05-summoning-shrine.png" alt="Summoning Shrine Familiar Console" />
-            <figcaption>Summoning Shrine Console (works in both Live Gemini &amp; Zero-Key Simulator modes)</figcaption>
-          </figure>
-        </div>
+        <pre id="classroom-cmd">npm install
+npm run classroom
+# Prints the class link for students; stop with Ctrl+C after class</pre>
       </div>
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        The class code changes each time you start; to keep the same link all term, add <code>CLASS_CODE=</code> followed by a code of at least 8 random letters and digits (for example <code>CLASS_CODE=k7m2p9xa</code>) to <code>.env</code>. (Cloud Run keeps its own code between starts.)
+        The laptop's network address can still change between days, so check the printed link before class.
+      </p>
+
+      <h3>Path B &mdash; Put it on Google Cloud Run (recommended: one link for every class)</h3>
+      <p>Three commands do everything: <strong>check</strong> what is ready, <strong>start</strong> the game online, and <strong>stop</strong> it again. They work the same on Windows, macOS and Linux, and explain in plain words what to fix if something is missing.</p>
+      <ol>
+        <li>Install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js</a> 22+ and the Google Cloud CLI (<a href="https://docs.cloud.google.com/sdk/docs/install" target="_blank" rel="noopener">Google's install guide</a>), download this project, and put your key in <code>.env</code> as in Path A.</li>
+        <li>Sign in: run <code>gcloud auth login</code> and pick the Google account that owns your API key.</li>
+        <li>Find your <strong>project ID</strong>: it is the project shown next to your key on AI Studio's <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">API keys</a> page (or run <code>gcloud projects list</code>). Billing must be on for it, which it already is if you followed the Tier 1/Tier 2 steps; if not, see <a href="https://docs.cloud.google.com/billing/docs/how-to/modify-project" target="_blank" rel="noopener">Google's guide to turning on billing for a project</a>.</li>
+        <li>Run the commands below. The first start takes about 5 minutes and prints the <strong>class link</strong>. Share that link; it stays the same each time you start again.</li>
+      </ol>
+      <div class="code-box">
+        <div class="code-header">
+          <span>Path B: Cloud Run</span>
+          <button class="copy-btn" type="button" data-copy-target="cloudrun-cmd">Copy</button>
+        </div>
+        <pre id="cloudrun-cmd">npm install
+npm run cloud:check -- --project your-project-id   # changes nothing; lists what to fix
+npm run cloud:start -- --project your-project-id   # puts the game online, prints the class link
+
+npm run cloud:status    # is it online? shows the class link again
+npm run cloud:stop      # after the course: takes it offline and deletes the stored key</pre>
+      </div>
+      <ul>
+        <li>The project is remembered after the first start, so later commands need no <code>--project</code>.</li>
+        <li><strong>Your key:</strong> <code>cloud:start</code> hands it straight to Google's <a href="https://docs.cloud.google.com/secret-manager/docs/overview" target="_blank" rel="noopener">Secret Manager</a>; it never appears on screen. <code>cloud:stop</code> deletes it from Google Cloud again (the key itself keeps working in AI Studio until you delete it there).</li>
+        <li><strong>Cost:</strong> no server runs while nobody plays, and at most 2 run at once, so hosting usually stays inside Cloud Run's free monthly allowance (<a href="https://cloud.google.com/run/pricing" target="_blank" rel="noopener">Cloud Run pricing</a>). Gemini use is billed as usual; add a <a href="https://console.cloud.google.com/billing/budgets" target="_blank" rel="noopener">budget alert</a>.</li>
+        <li><strong>Link shared too widely?</strong> Run <code>npm run cloud:start -- --new-code</code>: the old link stops using your key.</li>
+        <li><strong>No key online:</strong> <code>npm run cloud:start -- --no-key</code> (players use Simulator Mode or their own key).</li>
+        <li>Want to see what Google does underneath? <a href="https://docs.cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-nodejs-service" target="_blank" rel="noopener">Google's Cloud Run quickstart</a> covers the same deploy and clean-up steps.</li>
+      </ul>
+
+      <h4>Let an AI helper do it</h4>
+      <p>If you use an AI assistant that can run commands on your computer (for example Claude Code or Gemini CLI), open it in the project folder and paste one of these:</p>
+      <div class="code-box">
+        <div class="code-header">
+          <span>AI helper: put the game online</span>
+          <button class="copy-btn" type="button" data-copy-target="ai-cloud-start">Copy</button>
+        </div>
+        <pre id="ai-cloud-start">Help me put this game online on Google Cloud Run for my class.
+Run `npm install`, then `npm run cloud:check -- --project MY_PROJECT_ID`.
+If it reports a problem, explain the fix to me in plain words and wait while I do anything
+that needs my browser (signing in, turning on billing). Never show, print or copy my API key.
+When the check passes, run `npm run cloud:start` and give me the class link it prints.</pre>
+      </div>
+      <div class="code-box">
+        <div class="code-header">
+          <span>AI helper: take it offline</span>
+          <button class="copy-btn" type="button" data-copy-target="ai-cloud-stop">Copy</button>
+        </div>
+        <pre id="ai-cloud-stop">My course is over. In this project folder, run `npm run cloud:stop` to take the game
+offline on Google Cloud Run and delete the stored key, then run `npm run cloud:status`
+and confirm to me that it is offline.</pre>
+      </div>
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        Developers can still use the Bash scripts directly: <code>DEPLOY_WITH_SERVER_KEY=1 PROJECT_ID=&hellip; ./infra/deploy-cloud-run.sh</code> and <code>./infra/teardown.sh</code>.
+      </p>
+
+      <h3>No key at all: Simulator Mode</h3>
+      <p>
+        Leave <code>GEMINI_API_KEY</code> empty on either path. Every zone, lesson and the Hydra boss work offline with no external calls; spells are scored by built-in rules and the wizard uses pre-recorded or browser voices.
+      </p>
+
+      <h3>For developers</h3>
+      <div class="code-box">
+        <div class="code-header">
+          <span>Local development</span>
+          <button class="copy-btn" type="button" data-copy-target="local-cmd">Copy</button>
+        </div>
+        <pre id="local-cmd">npm install
+npm run doctor
+npm run dev
+# Open http://localhost:5173 (only this computer can reach it)</pre>
+      </div>
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        <strong>Health check:</strong> <code>/api/health</code> returns <code>"ok":true</code>. Other scripts: <code>npm test</code>, <code>npm run typecheck</code>, <code>npm run check</code>.
+        <strong>Own key in the game (BYOK):</strong> Settings &rarr; BYOK stores a key in that browser only and sends it to the server hosting the game; use it only on a copy you or someone you trust runs.
+        <strong>Docker:</strong> <code>docker build -t spellweaver . &amp;&amp; docker run -p 8080:8080 -e GEMINI_API_KEY=... spellweaver</code>; the class link is printed in the logs.
+      </p>
     </section>
 
     <!-- 5. Gemini Models & Opt-Out -->
@@ -533,53 +669,95 @@ PROJECT_ID=your-gcp-project-id REGION=asia-southeast1 ./infra/deploy-cloud-run.s
       <table>
         <thead>
           <tr>
-            <th>Model ID</th>
+            <th>Model ID (default)</th>
+            <th>Override Env Var</th>
             <th>Endpoint</th>
-            <th>Role in Genie Grimoire</th>
+            <th>Role in Spellweaver</th>
             <th>Opt-Out / Fallback</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td><code>gemini-decision-1</code></td>
+            <td><code>GEMINI_DECISIONS_MODEL</code></td>
             <td><code>/api/cast</code>, <code>/api/familiar-eval</code></td>
             <td>Zero-output-token evaluator scoring the 4 AI Prompting Habits and Familiar Swarm rules.</td>
             <td>Toggle <strong>Force Simulator (Opt-Out)</strong> in Settings &#9881;&#65039;.</td>
           </tr>
           <tr>
             <td><code>gemini-3.5-flash-lite</code></td>
+            <td><code>GEMINI_TIP_MODEL</code></td>
             <td><code>/api/cast</code>, <code>/api/zone-coach</code></td>
             <td>Warm 1&ndash;2 sentence wizard coaching tips on miscasts/solid casts, plus zone-coach fallback.</td>
             <td>Toggle <strong>AI Coaching Tips (Gemini)</strong> off in Settings &#9881;&#65039;.</td>
           </tr>
           <tr>
-            <td><code>gemini-3.8-flash-lite-tts</code></td>
+            <td><code>gemini-3.8-flash-tts</code> (fallback <code>gemini-3.8-flash-lite-tts</code>)</td>
+            <td><code>GEMINI_TTS_MODEL</code></td>
             <td><code>/api/tts</code></td>
             <td>Expressive wise-wizard Archmage narration (<code>Algenib</code>, <code>en-GB</code>) for dynamic tips &amp; summaries.</td>
             <td>Toggle <strong>Archmage Voice Hints</strong> off in Settings &#9881;&#65039; (falls back to browser speech or silent captions).</td>
           </tr>
           <tr>
-            <td><code>gemini-4-neon</code></td>
+            <td><code>gemini-3.8-flash</code></td>
+            <td><code>GEMINI_COACH_MODEL</code></td>
             <td><code>/api/zone-coach</code></td>
-            <td>Opt-in After-Zone Plain-English Coach reviewing your zone casts with zero AI jargon.</td>
+            <td>Opt-in After-Zone Plain-English Coach reviewing your zone casts with zero AI jargon (~3s with low thinking, requested as soon as the zone ends so it is usually ready instantly; <code>gemini-3.5-flash-lite</code> fallback via <code>GEMINI_COACH_FALLBACK_MODEL</code>). In blind tests <code>gemini-4-hydrogen</code> and <code>gemini-3.1-pro-preview</code> scored the same but took 5s / 10s.</td>
             <td>100% opt-in (click <strong>Skip &rarr; Next Zone</strong> anytime).</td>
           </tr>
           <tr>
-            <td><code>gemini-2.5-flash-image</code></td>
+            <td><code>gemini-3.1-flash-image</code></td>
+            <td><code>GEMINI_AVATAR_MODEL</code></td>
             <td><code>/api/avatar</code></td>
-            <td>Opt-in Photo-to-Wizard Avatar Creator (<code>gemini-3.1-flash-image-preview</code> fallback).</td>
+            <td>Opt-in Photo-to-Wizard Avatar Creator (~8s; <code>gemini-2.5-flash-image</code> fallback).</td>
             <td>100% opt-in; user photos are never logged or saved on disk.</td>
           </tr>
         </tbody>
       </table>
+
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        Set any override in <code>.env</code> (or the server environment) to swap a model without code changes. If a live call fails, the game falls back to Simulator Mode and shows the reason (e.g. invalid key, model unavailable, quota exceeded).
+      </p>
 
       <div class="callout">
         <strong>Token-Saving Static Wizard Audio:</strong> Recurring Archmage narration &amp; tutorial lines are pre-recorded and bundled in <code>public/audio/wizard/</code> (indexed by <code>manifest.json</code>) so standard story beats play instantly with <strong>zero TTS tokens spent</strong>. Live <code>/api/tts</code> calls are only used for truly dynamic, custom-generated coaching tips and zone summaries.
       </div>
     </section>
 
+    <!-- 6. Troubleshooting -->
+    <section class="card">
+      <h2>6. Troubleshooting</h2>
+      <ul>
+        <li><strong>Port already in use:</strong> <code>npm run doctor</code> reports busy ports. Stop the other process, or set <code>PORT</code> to move the API to a free port.</li>
+        <li><strong><code>npm install</code> fails:</strong> check <code>node -v</code> is 20 or newer, delete <code>node_modules</code> and retry. On Windows, avoid very long paths &mdash; keep the repo in a short folder such as <code>C:\dev</code>.</li>
+        <li><strong>Microphone not working:</strong> use Chrome or Edge, allow microphone permission, and open the game on <code>http://localhost</code> or HTTPS (plain-http LAN addresses block the mic). Keyboard casting always works.</li>
+        <li><strong>Key is set but the game is still in Simulator Mode:</strong> open Settings &#9881;&#65039; and make sure the mode is not <strong>Force Simulator</strong>. The HUD / notice shows the fallback reason (invalid key, model unavailable, quota exceeded). Run <code>npm run doctor</code> to confirm the key is detected.</li>
+        <li><strong>Blank page after <code>npm start</code>:</strong> run <code>npm run build</code> first &mdash; <code>npm start</code> serves the built files on <code>http://localhost:8080</code>.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>What Live Mode costs <span class="pill">Measured</span></h2>
+      <p>Gemini API cost for one student's full play-through (Zones 1&ndash;4), Standard paid tier, prices checked 2026-12-07 (some double on 2027-01-01):</p>
+      <ul>
+        <li><strong>Perfect run</strong> (every step right first time, ~20 spells): about <strong>$0.04&ndash;$0.08</strong></li>
+        <li><strong>Typical run</strong> (2 tries per step, ~36 spells, with the optional portrait): about <strong>$0.15&ndash;$0.21</strong>, or roughly <strong>$4.50&ndash;$6.50 for a class of 30</strong></li>
+        <li><strong>Struggling run</strong> (5 tries per step, ~84 spells): about <strong>$0.41&ndash;$0.70</strong></li>
+      </ul>
+      <p>
+        Generated wizard voice lines and &ldquo;stuck&rdquo; hints grow with mistakes; scoring itself is about a hundredth of a cent per spell.
+        To spend less, turn off AI tips or the voice in Settings, drop <code>avatar</code> from <code>SERVER_KEY_ROUTES</code>, or use Simulator Mode ($0).
+        Always set a budget alert on the Google Cloud project that owns the key.
+      </p>
+      <p>
+        Full breakdown and how it is measured: <a href="./cost/ESTIMATE.md">docs/cost/ESTIMATE.md</a> and the
+        <a href="./architecture.html">architecture page</a>. Re-measure for your setup with
+        <code>node scripts/measure-usage.mjs</code> then <code>node scripts/estimate-cost.mjs</code>.
+      </p>
+    </section>
+
     <footer>
-      Genie Grimoire &bull; Open-Source AI Literacy RPG &bull; Self-Hosting &amp; Setup Guide
+      Spellweaver &bull; Open-Source AI Literacy RPG &bull; Self-Hosting &amp; Setup Guide
     </footer>
   </div>
 

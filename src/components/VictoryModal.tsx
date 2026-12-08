@@ -9,6 +9,8 @@ import {
   RotateCcw,
   Compass as SandboxIcon,
   Download,
+  Gamepad2,
+  Briefcase,
 } from "lucide-react";
 import type { HabitKey } from "../../shared/types";
 import type { PlayerElement, SpiritAnimal } from "../hooks/useSettings";
@@ -54,6 +56,37 @@ const ANIMAL_META: Record<SpiritAnimal, { emoji: string; label: string }> = {
   cat: { emoji: "🐱", label: "Cat" },
 };
 
+const REAL_WORLD_CHEATSHEET = [
+  {
+    stage: "Stage 1 · ◆ Goal & Context",
+    accent: "#FBBF24",
+    inGame: '"Fire bolt the real dummy, check it first."',
+    realWorld:
+      '"Summarize Q3 sales from this PDF in 3 bullets. Quote exact page numbers."',
+  },
+  {
+    stage: "Stage 2 · ● Role Delegation",
+    accent: "#38BDF8",
+    inGame: "Scout spots → Ward shields → Critic checks.",
+    realWorld:
+      '"Step 1: Extract facts. Step 2: Flag risks. Step 3: Draft the client reply."',
+  },
+  {
+    stage: "Stage 3 · ⬡ Safety Guardrails",
+    accent: "#F472B6",
+    inGame: '"Strike only top imp. Avoid the Glass Lantern."',
+    realWorld:
+      '"Edit this email for clarity. Do not change prices, dates, or policy terms."',
+  },
+  {
+    stage: "Stage 4 · ▲ Verification",
+    accent: "#34D399",
+    inGame: '"Check which head is real. Strike only that one."',
+    realWorld:
+      '"Cite the exact source for each claim. Mark any guess as [UNVERIFIED]."',
+  },
+] as const;
+
 function getRank(
   avg: number,
   criticalCasts: number
@@ -62,20 +95,20 @@ function getRank(
     return {
       title: "Grand Archmage of Clarity",
       blurb:
-        "You guided your Familiars with crisp goals, grounded clues, thoughtful guardrails, and sharp verification!",
+        "You said what to do, which one, what to avoid, and asked to check, again and again.",
     };
   }
   if (avg >= 65) {
     return {
       title: "Keeper of the Starlight Grimoire",
       blurb:
-        "Your spells and Familiar team tamed the Hallucination Hydra and brought calm to the Observatory!",
+        "You led your Familiar team, tamed the Hydra, and turned vague spells into clear instructions.",
     };
   }
   return {
     title: "Brave Apprentice Spellcrafter",
     blurb:
-      "You tamed the Hydra through curiosity and teamwork! Keep practicing all four AI Habits to unlock Critical Clarity.",
+      "You tamed the Hydra through steady practice. Keep using all four habits in every AI chat.",
   };
 }
 
@@ -107,16 +140,16 @@ function computeGrowthHighlight(
     const eRounded = Math.max(1, Math.round(earlyAvg * 10) / 10);
     const lRounded = Math.max(1, Math.round(lateAvg * 10) / 10);
     if (lateAvg > earlyAvg + 0.3) {
-      return `Growth Highlight: Your spells grew from ${eRounded}/4 clear habits early on to ${lRounded}/4 in your final battles!`;
+      return `Growth: Your prompts rose from ${eRounded}/4 clear habits early on to ${lRounded}/4 in the final battles.`;
     }
     if (lateAvg >= 3.2) {
-      return `Growth Highlight: You stayed razor-sharp, averaging ${lRounded}/4 clear habits all the way through the Hydra!`;
+      return `Growth: You stayed sharp at ${lRounded}/4 clear habits all the way through the Hydra.`;
     }
   }
   if (criticalCasts >= 3) {
-    return `Growth Highlight: You landed ${criticalCasts} Critical Clarity casts with ${avg}% overall mastery!`;
+    return `Growth: You landed ${criticalCasts} Critical Clarity casts with ${avg}% overall mastery.`;
   }
-  return `Growth Highlight: You tamed the Hydra with ${avg}% 4-Habit Mastery and led your helper council in harmony!`;
+  return `Growth: You tamed the Hydra with ${avg}% 4-Habit Mastery and synced your Familiar team.`;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -239,7 +272,7 @@ export function VictoryModal({
       // Header Eyebrow
       ctx.fillStyle = "#FDE68A";
       ctx.font = "700 14px Georgia, serif";
-      ctx.fillText("✦  GENIE GRIMOIRE  ·  SPELLWEAVER MASTERY BADGE  ✦", 52, 64);
+      ctx.fillText("✦  SPELLWEAVER  ·  AI MASTERY BADGE  ✦", 52, 64);
 
       // Circular Wizard Avatar or Spirit Animal Crest (left column)
       const cx = 165;
@@ -313,10 +346,10 @@ export function VictoryModal({
       );
 
       const bars = [
-        { label: "◆ GOAL — Clear Intent", pct: Math.round(habits.clear_goal), color: "#FBBF24" },
-        { label: "● CONTEXT — Grounded Clues", pct: Math.round(habits.context_pointing), color: "#38BDF8" },
-        { label: "⬡ RULES — Guardrails", pct: Math.round(habits.constraints_guardrails), color: "#F472B6" },
-        { label: "▲ CHECK — Verification", pct: Math.round(habits.verification), color: "#34D399" },
+        { label: "◆ WHAT — say what to do", pct: Math.round(habits.clear_goal), color: "#FBBF24" },
+        { label: "● WHICH — say which one", pct: Math.round(habits.context_pointing), color: "#38BDF8" },
+        { label: "⬡ AVOID — say what to keep safe", pct: Math.round(habits.constraints_guardrails), color: "#F472B6" },
+        { label: "▲ CHECK — check it's real", pct: Math.round(habits.verification), color: "#34D399" },
       ];
 
       let barY = 192;
@@ -361,7 +394,7 @@ export function VictoryModal({
       });
 
       const link = document.createElement("a");
-      link.download = "genie-grimoire-badge.png";
+      link.download = "spellweaver-badge.png";
       link.href = canvas.toDataURL("image/png");
       link.click();
     } finally {
@@ -386,28 +419,28 @@ export function VictoryModal({
   const habitRows = [
     {
       key: "clear_goal",
-      label: "◆ GOAL — Clear Action & Intent",
+      label: "◆ WHAT — say what to do",
       pct: Math.round(habits.clear_goal),
       color: "#FBBF24",
       icon: <Target size={16} color="#FBBF24" />,
     },
     {
       key: "context_pointing",
-      label: "● CONTEXT — Grounded Scene Clues",
+      label: "● WHICH — say which one",
       pct: Math.round(habits.context_pointing),
       color: "#38BDF8",
       icon: <Compass size={16} color="#38BDF8" />,
     },
     {
       key: "constraints_guardrails",
-      label: "⬡ RULES — Constraints & Guardrails",
+      label: "⬡ AVOID — say what to keep safe",
       pct: Math.round(habits.constraints_guardrails),
       color: "#F472B6",
       icon: <Shield size={16} color="#F472B6" />,
     },
     {
       key: "verification",
-      label: "▲ CHECK — Verification & Fact-Checking",
+      label: "▲ CHECK — check it's real",
       pct: Math.round(habits.verification),
       color: "#34D399",
       icon: <CheckCircle2 size={16} color="#34D399" />,
@@ -421,7 +454,10 @@ export function VictoryModal({
       aria-modal="true"
       aria-labelledby="gg-victory-title"
     >
-      <div className="gg-modal">
+      <div
+        className="gg-modal gg-modal-wide"
+        style={{ maxHeight: "92vh", overflowY: "auto" }}
+      >
         <div
           style={{
             textAlign: "center",
@@ -601,7 +637,7 @@ export function VictoryModal({
         >
           <h3 className="gg-section-title">
             <Sparkles size={17} color="#FBBF24" />
-            Classroom 4-Habit Mastery Summary
+            4-Habit Mastery Summary
           </h3>
           {habitRows.map((row) => (
             <div key={row.key} className="gg-habit-meter">
@@ -629,6 +665,121 @@ export function VictoryModal({
               </div>
             </div>
           ))}
+        </section>
+
+        {/* Real-World Transfer Cheatsheet (In the Game vs At Work / School) */}
+        <section
+          className="gg-section-card"
+          aria-label="In the Game versus At Work or School AI Cheatsheet"
+          style={{ gap: 10 }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
+            <h3 className="gg-section-title" style={{ margin: 0 }}>
+              <Briefcase size={16} color="#34D399" aria-hidden="true" />
+              Take It With You: In the Game &rarr; At Work / School
+            </h3>
+            <span
+              style={{
+                fontSize: 11.5,
+                fontWeight: 700,
+                color: "var(--text-muted)",
+                letterSpacing: "0.03em",
+              }}
+            >
+              Gemini &middot; Copilot &middot; ChatGPT &middot; Claude
+            </span>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.35fr)",
+              gap: 8,
+              fontSize: 11.5,
+              fontWeight: 800,
+              textTransform: "uppercase",
+              letterSpacing: "0.04em",
+              color: "var(--text-muted)",
+              padding: "0 10px",
+            }}
+          >
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Gamepad2 size={13} color="#FBBF24" aria-hidden="true" />
+              In the Game
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Briefcase size={13} color="#34D399" aria-hidden="true" />
+              At Work / School
+            </span>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {REAL_WORLD_CHEATSHEET.map((row) => (
+              <div
+                key={row.stage}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  padding: "9px 11px",
+                  borderRadius: 8,
+                  background: "rgba(15, 23, 42, 0.58)",
+                  border: "1px solid rgba(255, 255, 255, 0.1)",
+                  borderLeft: `3.5px solid ${row.accent}`,
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    color: row.accent,
+                    letterSpacing: "0.03em",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  {row.stage}
+                </span>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.35fr)",
+                    gap: 10,
+                    alignItems: "start",
+                  }}
+                >
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 12.5,
+                      lineHeight: 1.4,
+                      color: "#CBD5E1",
+                    }}
+                  >
+                    {row.inGame}
+                  </p>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 12.5,
+                      lineHeight: 1.4,
+                      fontWeight: 600,
+                      color: "#F8FAFC",
+                    }}
+                  >
+                    {row.realWorld}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
 
         <div

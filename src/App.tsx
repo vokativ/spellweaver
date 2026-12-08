@@ -3,17 +3,13 @@ import {
   Compass,
   Shield,
   CheckCircle2,
-  Sparkles,
-  BookOpen,
-  Zap,
-  Check,
-  Sliders,
 } from "lucide-react";
 import { DEFAULT_ENCOUNTER, PRESET_FAMILIAR_CONFIGS } from "../shared/constants.js";
 import type {
   CastEngine,
   CastResponse,
   EncounterContext,
+  FallbackReason,
   FamiliarEvalResponse,
   FamiliarId,
   FamiliarSwarmConfig,
@@ -21,13 +17,21 @@ import type {
   HealthResponse,
 } from "../shared/types";
 import { GameEngine } from "./game/engine";
-import type { HudSnapshot, VictorySummary, ZoneId } from "./game/types";
+import type {
+  BattleSlotId,
+  HudSnapshot,
+  VictorySummary,
+  ZoneId,
+} from "./game/types";
 import { useSettings } from "./hooks/useSettings";
+import { describeFallback, isErrorFallback } from "./game/fallbackMessages";
 import { useVoiceCaster } from "./hooks/useVoiceCaster";
 import { HudTopBar } from "./components/HudTopBar";
 import { SpellCastBar } from "./components/SpellCastBar";
 import { CaptionToast, type CaptionTone } from "./components/CaptionToast";
 import { ShrineModal } from "./components/ShrineModal";
+import { PlaytestBadge } from "./components/PlaytestPanel";
+import { playtest } from "./game/playtest";
 import { SettingsModal } from "./components/SettingsModal";
 import { VictoryModal } from "./components/VictoryModal";
 import {
@@ -40,6 +44,9 @@ import {
   type ZoneReviewCastEntry,
 } from "./components/ZoneReviewModal";
 import { AvatarCreatorModal } from "./components/AvatarCreatorModal";
+
+// Webcam avatar creator is parked: the camera stream closed immediately in play-testing (2026-12-07).
+const AVATAR_CREATOR_ENABLED = false;
 
 const AVATAR_STORAGE_KEY = "gg_wizard_avatar_v1";
 
@@ -79,34 +86,6 @@ const FAMILIAR_META_UI: Record<
   },
 };
 
-const DOJO_HELPERS: FamiliarId[] = ["scout_sprite", "ward_golem", "critic_wisp"];
-
-const DOJO_STAGE_META: Record<
-  0 | 1 | 2 | 3,
-  { title: string; fallbackPrompt: string; activeHelper: FamiliarId | null }
-> = {
-  0: {
-    title: "Stage 1/3: Train Scout",
-    fallbackPrompt: "Give Scout a clear target & weak spot (Context).",
-    activeHelper: "scout_sprite",
-  },
-  1: {
-    title: "Stage 2/3: Train Ward",
-    fallbackPrompt: "Set Ward's safety rules to protect lanterns (Guardrails).",
-    activeHelper: "ward_golem",
-  },
-  2: {
-    title: "Stage 3/3: Train Critic",
-    fallbackPrompt: "Ask Critic to verify illusions before casting (Verification).",
-    activeHelper: "critic_wisp",
-  },
-  3: {
-    title: "Dojo Complete: Swarm Ready!",
-    fallbackPrompt: "All 3 helpers trained — advance to Zone 3 or tune at the Shrine.",
-    activeHelper: null,
-  },
-};
-
 function mapCaptionTone(
   tone?: "info" | "crit" | "solid" | "miscast" | "swarm"
 ): CaptionTone {
@@ -116,9 +95,48 @@ function mapCaptionTone(
   return "neutral";
 }
 
+/** Below this width the 1280×720 scene (and the text drawn in it) gets hard to read. */
+const SMALL_WINDOW_PX = 1000;
+const WINDOW_HINT_KEY = "gg_window_hint_dismissed";
+
+function windowShape(): "small" | "tall" | null {
+  if (typeof window === "undefined") return null;
+  const { innerWidth: w, innerHeight: h } = window;
+  if (w < h) return "tall";
+  if (w < SMALL_WINDOW_PX) return "small";
+  return null;
+}
+
+/** Suggest a bigger window while it's small or tall; dismissible for this session. */
+function useWindowHint(): ["small" | "tall" | null, () => void] {
+  const [shape, setShape] = useState(windowShape);
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem(WINDOW_HINT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const onResize = () => setShape(windowShape());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const dismiss = useCallback(() => {
+    setDismissed(true);
+    try {
+      sessionStorage.setItem(WINDOW_HINT_KEY, "1");
+    } catch {
+      // private mode: the tip just comes back next visit
+    }
+  }, []);
+  return [dismissed ? null : shape, dismiss];
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
+  const [windowHint, dismissWindowHint] = useWindowHint();
 
   const {
     settings,
@@ -151,12 +169,14 @@ export default function App() {
 
   const [serverKeyConfigured, setServerKeyConfigured] = useState(false);
   const [lastEngineUsed, setLastEngineUsed] = useState<CastEngine>("simulator");
+  const [lastFallbackReason, setLastFallbackReason] = useState<FallbackReason>(null);
   const [toastOverride, setToastOverride] = useState<{
     speaker: string;
     text: string;
     tone: CaptionTone;
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const prevBattleActiveRef = useRef(false);
 
   const showTransientToast = useCallback(
     (speaker: string, text: string, tone: CaptionTone = "neutral") => {
@@ -168,6 +188,20 @@ export default function App() {
     },
     []
   );
+
+  // Play-test recorder: note the settings that change what the game does
+  useEffect(() => {
+    playtest.log("settings", {
+      castMode: settings.castMode,
+      aiTips: settings.enableAiTips,
+      voice: settings.voiceCoachEnabled,
+      silentClassroom: settings.classroomSilentMode,
+      muted: settings.muteSfx,
+      element: settings.playerElement,
+      ownKey: Boolean(byokApiKey),
+      serverKey: serverKeyConfigured,
+    });
+  }, [settings, byokApiKey, serverKeyConfigured]);
 
   // Discover backend health & server API key availability
   useEffect(() => {
@@ -215,6 +249,8 @@ export default function App() {
     } as ConstructorParameters<typeof GameEngine>[1]);
 
     engineRef.current = engine;
+    // Dev-only handle for play-testing from the browser console (stripped from production builds)
+    if (import.meta.env.DEV) (window as unknown as { __spellweaver?: GameEngine }).__spellweaver = engine;
     engine.setClassroomSettings({
       classroomSilentMode: settings.classroomSilentMode,
       reducedMotion: settings.reducedMotion,
@@ -287,6 +323,10 @@ export default function App() {
 
   const activeEncounter: EncounterContext =
     hud?.encounter ?? (DEFAULT_ENCOUNTER as EncounterContext);
+  const battleState = hud?.battle ?? null;
+  const battleActive = Boolean(battleState?.active);
+  const battleInputLocked =
+    battleActive && battleState?.phase !== "PLAYER_COMMAND";
   const anyModalOpen =
     storyIntroOpen ||
     shrineOpen ||
@@ -297,6 +337,7 @@ export default function App() {
   const handleCastResult = useCallback(
     (response: CastResponse, transcript: string) => {
       setLastEngineUsed(response.engine);
+      setLastFallbackReason(response.fallbackReason ?? null);
       engineRef.current?.applyCastResult(response, transcript);
     },
     []
@@ -321,19 +362,32 @@ export default function App() {
     [showTransientToast]
   );
 
+  const handleBeforeCast = useCallback(
+    (text: string) => engineRef.current?.tryConfirmEncounter(text) ?? false,
+    []
+  );
+
   const voice = useVoiceCaster({
     encounter: activeEncounter,
     byokApiKey,
     castMode: settings.castMode,
     enableAiTips: settings.enableAiTips,
     classroomSilentMode: settings.classroomSilentMode,
-    disabled: anyModalOpen,
+    disabled: anyModalOpen || battleInputLocked,
     onFocusChange: handleFocusChange,
     onFocusActivity: handleFocusActivity,
     onMicHot: handleMicHot,
     onCastResult: handleCastResult,
     onFallbackNotice: handleFallbackNotice,
+    onBeforeCast: handleBeforeCast,
   });
+
+  // Live splash-circle preview in the Training Ground follows what the player is typing
+  // (debounced: scoring every keystroke made fast typing drop letters)
+  useEffect(() => {
+    const id = window.setTimeout(() => engineRef.current?.setDraftPrompt(voice.transcript), 180);
+    return () => window.clearTimeout(id);
+  }, [voice.transcript]);
 
   // Cancel any Archmage TTS voice coach immediately when player opens mic
   useEffect(() => {
@@ -341,6 +395,14 @@ export default function App() {
       engineRef.current?.cancelVoiceCoach();
     }
   }, [voice.isListening]);
+
+  // Clear stale exploration transcript whenever entering a tactical battle
+  useEffect(() => {
+    if (!prevBattleActiveRef.current && battleActive) {
+      voice.setTranscript("");
+    }
+    prevBattleActiveRef.current = battleActive;
+  }, [battleActive, voice]);
 
   // Pass currently lit runes into engine wand-tip glow while focusing
   const litHabits = useMemo(() => {
@@ -357,6 +419,8 @@ export default function App() {
 
   const effectiveEngineMode: "live" | "simulator" = useMemo(() => {
     if (settings.castMode === "simulator") return "simulator";
+    // A key is configured but the last live call failed: be honest in the HUD
+    if (isErrorFallback(lastFallbackReason)) return "simulator";
     if (settings.castMode === "live") {
       return byokApiKey || serverKeyConfigured ? "live" : "simulator";
     }
@@ -364,10 +428,20 @@ export default function App() {
       return "live";
     }
     return "simulator";
-  }, [settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed]);
+  }, [settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed, lastFallbackReason]);
 
   const handleJumpZone = useCallback((zoneId: ZoneId) => {
-    engineRef.current?.jumpToZone(zoneId);
+    // The end-of-game victory screen must not stay open over the zone you jump to
+    setVictorySummary(null);
+    engineRef.current?.jumpToZoneFromMenu(zoneId);
+  }, []);
+
+  const handleSelectBattleSlot = useCallback((slot: BattleSlotId | null) => {
+    (
+      engineRef.current as
+        | (GameEngine & { selectBattleSlot?: (s: BattleSlotId | null) => void })
+        | null
+    )?.selectBattleSlot?.(slot);
   }, []);
 
   const handleOpenShrine = useCallback(() => {
@@ -409,13 +483,18 @@ export default function App() {
     voice.stopLevelMeter();
   }, [toggleSetting, voice]);
 
-  const handleSpeakStoryNarration = useCallback((narrationText: string) => {
-    (
-      engineRef.current as unknown as {
-        speakArchmageLine?: (text: string) => void;
-      } | null
-    )?.speakArchmageLine?.(narrationText);
-  }, []);
+  const handleSpeakStoryNarration = useCallback(
+    (narrationText: string) => {
+      const speak = () => engineRef.current?.speakArchmageLine(narrationText);
+      // "Replay voice" is an explicit ask: turn the voice back on if it was off
+      if (settings.muteSfx || !settings.voiceCoachEnabled) {
+        updateSetting("muteSfx", false);
+        updateSetting("voiceCoachEnabled", true);
+        window.setTimeout(speak, 80); // after the engine picks up the new settings
+      } else speak();
+    },
+    [settings.muteSfx, settings.voiceCoachEnabled, updateSetting]
+  );
 
   const handleToggleVoiceCoachFromScroll = useCallback(() => {
     if (settings.voiceCoachEnabled) {
@@ -457,7 +536,7 @@ export default function App() {
 
   const zoneId: ZoneId = hud?.zoneId ?? 1;
 
-  // Open Chapter 2 Chronicle automatically the first time the player enters Zone 2 (Familiar Dojo)
+  // Open Chapter 2 Chronicle automatically the first time the player enters Zone 2 (Summoning Circle)
   useEffect(() => {
     if (zoneId === 2 && !dojoIntroSeen) {
       setDojoIntroSeen(true);
@@ -485,57 +564,39 @@ export default function App() {
           tone: "neutral" as CaptionTone,
         };
 
-  const dojoTrained = hud?.dojo?.trained ?? hud?.dojoTrained;
-  const rawDojo = hud?.dojo as
-    | { activeStage?: 0 | 1 | 2 | 3; stagePrompt?: string; active?: boolean }
-    | undefined;
-  const dojoActiveStage: 0 | 1 | 2 | 3 =
-    rawDojo?.activeStage !== undefined
-      ? rawDojo.activeStage
-      : !dojoTrained?.scout_sprite
-        ? 0
-        : !dojoTrained?.ward_golem
-          ? 1
-          : !dojoTrained?.critic_wisp
-            ? 2
-            : 3;
-  const dojoStageInfo = DOJO_STAGE_META[dojoActiveStage];
-  const dojoStageInstruction =
-    rawDojo?.stagePrompt || dojoStageInfo.fallbackPrompt;
-
-  const showDojoCard =
-    !anyModalOpen &&
-    !hud?.tutorial?.active &&
-    (Boolean(hud?.dojo?.active) || zoneId === 2);
-
-  const handleApplyDojoRecommended = useCallback(() => {
-    (
-      engineRef.current as unknown as {
-        applyDojoRecommended?: (familiarId?: FamiliarId) => void;
-      } | null
-    )?.applyDojoRecommended?.();
-  }, []);
-
   return (
     <div className="gg-app">
       {/* Full-bleed 60fps HTML5 2D Canvas */}
       <canvas
         ref={canvasRef}
         className="gg-canvas"
-        aria-label="Genie Grimoire magical arena canvas"
+        aria-label="Spellweaver magical arena canvas"
       />
+      {windowHint && (
+        <div className="gg-window-hint" role="status">
+          <span>
+            {windowHint === "tall"
+              ? "This window is taller than it is wide, so the game looks small. Turn your screen sideways or make the window wider."
+              : "This window is a bit small. For the best view, maximize the window or make it wider."}
+          </span>
+          <button type="button" aria-label="Dismiss tip" onClick={dismissWindowHint}>
+            ×
+          </button>
+        </div>
+      )}
 
-      {/* Arcane Focus Edge Vignette */}
+      {/* Arcane Focus Edge Vignette (exploration only — no bullet-time in tactical battle) */}
       <div
         className={`gg-focus-vignette ${
-          hud?.arcaneFocusActive || voice.isListening || voice.isTypingFocused
+          !battleActive &&
+          (hud?.arcaneFocusActive || voice.isListening || voice.isTypingFocused)
             ? "is-active"
             : ""
         }`}
         aria-hidden="true"
       />
 
-      {/* Single-Row 40px Top HUD Bar */}
+      {/* Single-Row 40px Top HUD Bar + Tactical Battle Header */}
       <HudTopBar
         resolve={hud?.resolve ?? 5}
         maxResolve={hud?.maxResolve ?? 5}
@@ -558,15 +619,30 @@ export default function App() {
               }
             : null
         }
+        battle={battleState}
         engineMode={effectiveEngineMode}
+        engineNote={isErrorFallback(lastFallbackReason) ? describeFallback(lastFallbackReason) : undefined}
         muted={settings.muteSfx}
         musicEnabled={settings.musicEnabled}
+        voiceEnabled={settings.voiceCoachEnabled}
         avatarDataUrl={avatarDataUrl}
         spiritAnimal={settings.spiritAnimal}
-        onOpenAvatarCreator={() => setAvatarCreatorOpen(true)}
+        onOpenAvatarCreator={AVATAR_CREATOR_ENABLED ? () => setAvatarCreatorOpen(true) : undefined}
+        onOpenShrine={handleOpenShrine}
         onJumpZone={handleJumpZone}
-        onToggleMusic={() => toggleSetting("musicEnabled")}
-        onToggleMute={() => toggleSetting("muteSfx")}
+        onToggleMusic={() => {
+          // a muted game shows music as off, so clicking turns it on
+          if (settings.muteSfx) {
+            updateSetting("muteSfx", false);
+            updateSetting("musicEnabled", true);
+          } else toggleSetting("musicEnabled");
+        }}
+        onToggleVoice={() => {
+          if (settings.muteSfx) {
+            updateSetting("muteSfx", false);
+            updateSetting("voiceCoachEnabled", true);
+          } else toggleSetting("voiceCoachEnabled");
+        }}
         onOpenStoryGuide={() => {
           setStoryChapter(zoneId === 2 ? 2 : 1);
           setStoryIntroOpen(true);
@@ -574,114 +650,21 @@ export default function App() {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      {/* Compact Z1 Training Objective Card (top: 62px; left: 14px) */}
-      {hud?.tutorial?.active && !anyModalOpen && (
-        <aside className="gg-panel gg-objective-card" aria-label="Trial Objective">
-          <div className="gg-objective-head">
-            <BookOpen size={14} aria-hidden="true" />
-            <span>{hud.tutorial.title}</span>
-          </div>
-          <p className="gg-objective-text">{hud.tutorial.instruction}</p>
-          <div className="gg-objective-actions">
-            {zoneId === 1 && hud.tutorial.step === 1 && (
-              <button
-                type="button"
-                className="gg-quick-chip chip-goal"
-                onClick={() => engineRef.current?.triggerHookSparkStrike()}
-              >
-                <Zap size={13} aria-hidden="true" />
-                <span>Strike Spark</span>
-              </button>
-            )}
-            {hud.tutorial.suggestedPrompt && (
-              <button
-                type="button"
-                className="gg-quick-chip chip-context"
-                onClick={() => {
-                  voice.setTranscript(hud.tutorial.suggestedPrompt || "");
-                  voice.focusTextInput();
-                }}
-              >
-                <Sparkles size={12} aria-hidden="true" />
-                <span>&ldquo;{hud.tutorial.suggestedPrompt}&rdquo;</span>
-              </button>
-            )}
-          </div>
-        </aside>
-      )}
-
-      {/* Focused Z2 Dojo Objective Card (top: 62px; left: 14px) */}
-      {showDojoCard && (
-        <aside className="gg-panel gg-objective-card is-dojo" aria-label="Dojo Training">
-          <div className="gg-objective-head">
-            <Sparkles size={14} aria-hidden="true" />
-            <span>{dojoStageInfo.title}</span>
-          </div>
-          <p className="gg-objective-text">{dojoStageInstruction}</p>
-          <div className="gg-dojo-checks">
-            {DOJO_HELPERS.map((fid) => {
-              const meta = FAMILIAR_META_UI[fid];
-              const trained = Boolean(dojoTrained?.[fid]);
-              const isFocused = dojoStageInfo.activeHelper === fid;
-              return (
-                <span
-                  key={fid}
-                  className={`gg-dojo-check ${trained ? "is-done" : ""} ${
-                    isFocused ? "is-focused" : ""
-                  }`}
-                  style={{
-                    borderColor: trained
-                      ? "#34D399"
-                      : isFocused
-                        ? "#FBBF24"
-                        : `${meta.color}66`,
-                  }}
-                >
-                  <span style={{ color: meta.color }}>{meta.shape}</span>
-                  <span>{meta.short}</span>
-                  {trained && <Check size={12} color="#34D399" aria-hidden="true" />}
-                </span>
-              );
-            })}
-          </div>
-          <div className="gg-objective-actions">
-            {dojoActiveStage < 3 && (
-              <button
-                type="button"
-                className="gg-quick-chip gg-dojo-recommend-btn"
-                onClick={handleApplyDojoRecommended}
-              >
-                <Sparkles size={13} aria-hidden="true" />
-                <span>Recommended &amp; Explain</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="gg-quick-chip chip-verification"
-              onClick={handleOpenShrine}
-            >
-              <Sliders size={12} aria-hidden="true" />
-              <span>Open Shrine</span>
-            </button>
-          </div>
-        </aside>
-      )}
-
-      {/* Interact Prompt Pill — dynamically offset below Boss bar */}
-      {hud?.interactPrompt && !anyModalOpen && (
+      {/* Interact prompts are drawn on the canvas above the player's wizard; this keeps them
+          available to screen readers and keyboard users (E key / Enter on the focused button). */}
+      {!battleActive && hud?.interactPrompt && !anyModalOpen && (
         <button
           type="button"
-          className="gg-interact-prompt"
-          style={{ top: hud?.boss?.active ? 116 : 62 }}
+          className="gg-sr-only"
+          aria-live="polite"
           onClick={() => engineRef.current?.triggerInteract()}
         >
-          <kbd className="gg-kbd">E</kbd>
-          <span>{hud.interactPrompt.label}</span>
+          {hud.interactPrompt.label} Press E.
         </button>
       )}
 
-      {/* Bottom-Left Familiar Dock: hidden when compact so the arena stays wide open */}
-      {hud && hud.familiars.length > 0 && isCastExpanded && zoneId <= 2 && (
+      {/* Bottom-Left Familiar Dock: exploration only, hidden when compact or in battle */}
+      {!battleActive && hud && hud.familiars.length > 0 && isCastExpanded && zoneId <= 2 && (
         <div className="gg-familiar-dock" aria-label="Familiar Squad Status">
           {hud.familiars.map((fam) => {
             const meta = FAMILIAR_META_UI[fam.id];
@@ -708,14 +691,25 @@ export default function App() {
         </div>
       )}
 
-      {/* Bottom Stack: Caption Toast + Adaptive Spell Cast Bar */}
-      <div className={`gg-bottom-stack ${isCastExpanded ? "" : "is-compact"}`}>
-        <CaptionToast
-          visible={settings.captionsAlwaysOn}
-          speaker={activeCaption.speaker}
-          text={activeCaption.text}
-          tone={activeCaption.tone}
-        />
+      {/* Bottom Stack: Caption Toast (exploration) + Adaptive Spell Cast Bar */}
+      <div
+        className={`gg-bottom-stack ${
+          battleActive || isCastExpanded ? "" : "is-compact"
+        }`}
+        style={
+          battleActive
+            ? { width: "min(860px, calc(100vw - 28px))" }
+            : undefined
+        }
+      >
+        {!battleActive && !hud?.narration && (
+          <CaptionToast
+            visible={settings.captionsAlwaysOn}
+            speaker={activeCaption.speaker}
+            text={activeCaption.text}
+            tone={activeCaption.tone}
+          />
+        )}
 
         <SpellCastBar
           inputRef={voice.inputRef}
@@ -735,11 +729,13 @@ export default function App() {
           shakingHabits={voice.shakingHabits}
           encounter={activeEncounter}
           familiars={hud?.familiars ?? []}
+          battle={battleState}
           showQuickCastChips={settings.showQuickCastChips}
           classroomSilentMode={settings.classroomSilentMode}
           onToggleMic={voice.toggleMicButton}
           onFocusType={voice.focusTextInput}
           onOpenShrine={handleOpenShrine}
+          onSelectBattleSlot={handleSelectBattleSlot}
           onAppendChip={voice.appendChip}
           onSubmit={() => {
             void voice.submitCast(voice.transcript, "text");
@@ -748,14 +744,15 @@ export default function App() {
         />
       </div>
 
-      {/* Opt-In After-Zone Plain-English Coaching Prompt & Scroll */}
+      {/* Opt-In After-Zone Plain-English Coaching Prompt & Scroll (hidden during active tactical battle) */}
       <ZoneReviewModal
-        payload={zoneReviewPayload}
+        payload={battleActive ? null : zoneReviewPayload}
         byokApiKey={byokApiKey}
         voiceCoachEnabled={settings.voiceCoachEnabled}
         onSpeakSummary={handleSpeakStoryNarration}
         onCancelVoice={() => engineRef.current?.cancelVoiceCoach()}
         onDismiss={() => setZoneReviewPayload(null)}
+        currentZoneId={hud?.zoneId}
       />
 
       {/* Medieval Illuminated-Manuscript Chronicle Scroll (Chapter 1 & Chapter 2) */}
@@ -772,7 +769,7 @@ export default function App() {
         avatarDataUrl={avatarDataUrl}
         onSelectElement={(el) => updateSetting("playerElement", el)}
         onSelectAnimal={(animal) => updateSetting("spiritAnimal", animal)}
-        onOpenAvatarCreator={() => setAvatarCreatorOpen(true)}
+        onOpenAvatarCreator={AVATAR_CREATOR_ENABLED ? () => setAvatarCreatorOpen(true) : undefined}
         onEnableMic={handleEnableMicFromIntro}
         onPlaySilent={handlePlaySilentFromIntro}
         onSpeakNarration={handleSpeakStoryNarration}
@@ -803,6 +800,7 @@ export default function App() {
       />
 
       {/* Settings & BYOK Modal */}
+      <PlaytestBadge />
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

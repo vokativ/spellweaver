@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>For Teachers &amp; Educators — Spellweaver</title>
+  <meta name="description" content="Why Spellweaver works in real classrooms: calm turn-based play, visual cause-and-effect, silent mode, and zero student logins." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #FAF8F5;
+      --paper-tint: #F3EFE8;
+      --surface: #FFFFFF;
+      --ink: #1C1917;
+      --ink-soft: #57534E;
+      --rule: #E5DEC9;
+      --forest: #1E4631;
+      --forest-soft: #E8F3EC;
+      --amber: #B47B2B;
+      --measure: 720px;
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 1.0625rem;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .site-nav {
+      border-bottom: 1px solid var(--rule);
+      background: rgba(250, 248, 245, 0.94);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .nav-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 24px;
+    }
+
+    .brand {
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 700;
+      font-size: 1.18rem;
+      color: var(--ink);
+      text-decoration: none;
+      letter-spacing: -0.01em;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      align-items: center;
+      font-size: 0.92rem;
+    }
+
+    .nav-links a {
+      color: var(--ink-soft);
+      text-decoration: none;
+      padding: 4px 0;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-links a:hover { color: var(--ink); }
+
+    .nav-links a.active {
+      color: var(--forest);
+      font-weight: 600;
+      border-bottom-color: var(--forest);
+    }
+
+    main {
+      max-width: var(--measure);
+      margin: 0 auto;
+      padding: 52px 24px 72px;
+    }
+
+    .kicker {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--forest);
+      margin: 0 0 14px;
+    }
+
+    h1, h2, h3 {
+      font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+      line-height: 1.22;
+      margin-top: 0;
+    }
+
+    h1 {
+      font-size: clamp(2.05rem, 4.4vw, 2.85rem);
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      font-size: clamp(1.48rem, 2.8vw, 1.85rem);
+      font-weight: 600;
+      margin-top: 52px;
+      margin-bottom: 16px;
+      padding-top: 28px;
+      border-top: 1px solid var(--rule);
+    }
+
+    h3 {
+      font-size: 1.18rem;
+      font-weight: 600;
+      margin-top: 26px;
+      margin-bottom: 8px;
+    }
+
+    p { margin: 0 0 1.25em; }
+
+    .lead {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: clamp(1.22rem, 2.2vw, 1.38rem);
+      line-height: 1.55;
+      color: var(--ink-soft);
+      margin-bottom: 28px;
+    }
+
+    .feature-list {
+      list-style: none;
+      padding: 0;
+      margin: 24px 0 32px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .feature-list li {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+
+    .feature-list strong {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.14rem;
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .feature-list p {
+      margin: 0;
+      font-size: 0.96rem;
+      color: var(--ink-soft);
+    }
+
+    .example-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin: 24px 0 30px;
+    }
+
+    .example-card {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+
+    .example-card.good {
+      background: var(--forest-soft);
+      border-color: #B7D6C3;
+    }
+
+    .example-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-soft);
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .example-card.good .example-label { color: var(--forest); }
+
+    .example-quote {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.12rem;
+      font-style: italic;
+      margin: 0 0 10px;
+      color: var(--ink);
+    }
+
+    .example-result {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--ink-soft);
+    }
+
+    .example-card.good .example-result { color: var(--ink); }
+
+    .note {
+      background: var(--paper-tint);
+      border-left: 3px solid var(--forest);
+      padding: 18px 22px;
+      margin: 26px 0;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .note p:last-child { margin-bottom: 0; }
+
+    .shot {
+      margin: 28px 0 34px;
+    }
+
+    .shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--rule);
+      box-shadow: 0 12px 30px rgba(28, 25, 23, 0.11);
+    }
+
+    .shot figcaption {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--ink-soft);
+    }
+
+    .shot figcaption strong { color: var(--ink); }
+
+    .cta-box {
+      background: var(--forest-soft);
+      border: 1px solid #B7D6C3;
+      border-radius: 12px;
+      padding: 24px 26px;
+      margin: 36px 0 12px;
+    }
+
+    .cta-box h3 {
+      margin-top: 0;
+      color: var(--forest);
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1.5px solid transparent;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary { background: var(--forest); color: #FFFFFF; }
+    .btn-primary:hover { background: #163625; }
+    .btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--rule); }
+    .btn-secondary:hover { border-color: var(--ink-soft); }
+
+    .chapter-nav {
+      margin-top: 56px;
+      padding-top: 28px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .nav-dir {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--ink-soft);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .chapter-nav a {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--forest);
+      text-decoration: none;
+    }
+
+    .chapter-nav a:hover { text-decoration: underline; }
+
+    footer {
+      max-width: var(--measure);
+      margin: 0 auto;
+      padding: 24px 24px 48px;
+      border-top: 1px solid var(--rule);
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    footer a { color: var(--ink-soft); }
+
+    @media (max-width: 640px) {
+      .nav-inner { padding: 12px 18px; }
+      main { padding: 36px 18px 56px; }
+      .example-pair { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav">
+    <nav class="nav-inner" aria-label="Primary">
+      <a class="brand" href="./index.html">Spellweaver</a>
+      <div class="nav-links">
+        <a href="./index.html">Overview</a>
+        <a href="./executives.html">Executives</a>
+        <a href="./hr-training.html">HR &amp; Training</a>
+        <a class="active" href="./teachers.html" aria-current="page">Teachers</a>
+        <a href="./setup-guide.html">IT Setup</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <p class="kicker">Chapter IV &middot; For Teachers &amp; Educators</p>
+    <h1>Let students see how AI thinks—without lectures or quizzes.</h1>
+    <p class="lead">
+      Students already use AI. What they rarely learn is how to question it, set limits on it, and spot when it is making things up. Spellweaver turns those habits into a sunlit 20-minute adventure.
+    </p>
+
+    <h2>Why students stay engaged (and calm)</h2>
+    <p>
+      Many educational games move too fast or rely on stressful timers. Spellweaver is built around a calm, turn-based tactical arena. Nothing punishes a slow reader or a thoughtful pause.
+    </p>
+    <p>
+      As students type or speak a spell, four color-coded runes light up in real time—showing them which habit they just used before they even press cast.
+    </p>
+
+    <figure class="shot">
+      <img src="./screenshots/overworld-meadow.png" alt="Sunlit Observatory Meadow overworld with the wizard, a Training Dummy, and a simple top-down path" loading="lazy" />
+      <figcaption>
+        <strong>Welcoming, not intimidating:</strong> Students begin in a bright meadow where a friendly Archmage narrates the four habits, then walk to a training dummy—zero scary monsters and zero walls of instructions.
+      </figcaption>
+    </figure>
+
+    <div class="example-pair">
+      <div class="example-card">
+        <span class="example-label">Missing Guardrail</span>
+        <p class="example-quote">"Cast a protection ring."</p>
+        <p class="example-result">In the Garden Ruins, the ring stays behind when the wizard jumps aside and burns him too. Students instantly see why limits matter.</p>
+      </div>
+      <div class="example-card good">
+        <span class="example-label">Clear Guardrail</span>
+        <p class="example-quote">"Cast a protection ring that moves with me and doesn't hurt me."</p>
+        <p class="example-result">The ring glows safely, moves with the wizard, and bounces the imps' volley right back. The habit sticks without a single lecture.</p>
+      </div>
+    </div>
+
+    <figure class="shot">
+      <img src="./screenshots/battle-tutorial.png" alt="Stage 1 Training Ground battle showing a solid real dummy, a see-through Mirage Dummy, and a short tip right next to the hero" loading="lazy" />
+      <figcaption>
+        <strong>Visual learning that sticks:</strong> The real dummy is solid; the Mirage Dummy is see-through and flickers. Coaching tips pop up right beside the wizard so students see the lesson where their eyes already are.
+      </figcaption>
+    </figure>
+
+    <h2>Built for real classrooms</h2>
+    <ul class="feature-list">
+      <li>
+        <strong>Visual cause-and-effect for hallucinations.</strong>
+        <p>Real targets look solid. Fake mirages are see-through, and some twins look exactly the same, so only asking for a check tells them apart. Students learn to check evidence before trusting an answer.</p>
+      </li>
+      <li>
+        <strong>Classroom Silent Mode &amp; Reduced Motion.</strong>
+        <p>Thirty kids talking into microphones is chaos. One toggle switches to silent keyboard typing with quick-start chips and full on-screen captions. Calm Reduced-Motion is on by default.</p>
+      </li>
+      <li>
+        <strong>Zero student logins and strict privacy.</strong>
+        <p>Open your self-hosted link in Chrome, Edge, Safari, or Firefox—no accounts, no emails, no tracking. The optional photo avatar feature is 100% opt-in and never saved on any server.</p>
+      </li>
+      <li>
+        <strong>Works completely offline at zero cost.</strong>
+        <p>In Simulator Mode, the full game runs locally with no API key and no outside internet calls—ideal for locked-down school Chromebooks or lab computers.</p>
+      </li>
+    </ul>
+
+    <div class="note">
+      <p>
+        <strong>Teacher controls built in:</strong> Use the top-bar <strong>Zone Jump</strong> tabs to project any lesson beat on the front board—from the Observatory Meadow Training Ground to the Summoning Circle helper lessons, the Garden Ruins trials, or the Hallucination Hydra finale.
+      </p>
+    </div>
+
+    <div class="cta-box">
+      <h3>Ready to run a 20&ndash;30 minute class?</h3>
+      <p style="margin-bottom: 0;">
+        Our printable Teacher Classroom Guide includes a 2-minute prep checklist, copy-ready prompts for the board, screenshots of every stage, and five wrap-up discussion questions.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="./teacher-guide.html">Open Full Lesson Plan &amp; Script</a>
+        <a class="btn btn-secondary" href="./setup-guide.html">Run It Yourself</a>
+      </div>
+    </div>
+
+    <div class="chapter-nav">
+      <div>
+        <span class="nav-dir">Previous</span>
+        <a href="./hr-training.html">&larr; Chapter III: For HR &amp; L&amp;D Managers</a>
+      </div>
+      <div style="text-align: right;">
+        <span class="nav-dir">Technical Appendix</span>
+        <a href="./setup-guide.html">IT Setup &amp; Self-Hosting Guide &rarr;</a>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span>Spellweaver &middot; Open-Source AI Literacy RPG</span>
+    <span>
+      <a href="./teacher-guide.html">Printable Lesson Script</a>
+      &middot;
+      <a href="./setup-guide.html">IT Setup Guide</a>
+      &middot;
+      <a href="https://github.com/vokativ/spellweaver" target="_blank" rel="noopener">GitHub</a>
+    </span>
+  </footer>
+</body>
+</html>

@@ -1,5 +1,5 @@
 // Zone 3 Boss: The Hallucination Hydra
-// 300 Resolve (3 crowns), 3 plush heads (1 Real Core + 2 Mirages shuffling every 10s),
+// 240 Resolve (same as the battle), 3 plush heads (1 Real Core + 2 Mirages shuffling every 10s),
 // and the 4-Beat Swarm Resonance Loop (Scout -> Critic -> Ward -> Player Finisher).
 
 import type { EffectsManager } from './effects.ts';
@@ -13,7 +13,7 @@ const ELEMENTS: Array<'Frost' | 'Spark' | 'Sun'> = ['Frost', 'Spark', 'Sun'];
 const MIRAGE_BOASTS = [
   "I'm definitely real!",
   'Pick me! Trust me!',
-  'No shadow needed!',
+  'Nobody can tell!',
 ];
 
 export interface HydraUpdateContext {
@@ -36,8 +36,8 @@ export interface HydraUpdateContext {
 export class HallucinationHydra {
   x = 890;
   y = 355;
-  hp = 300;
-  maxHp = 300;
+  hp = 240;
+  maxHp = 240;
   crownsRemaining = 3;
   tamed = false;
   tameAnimProgress = 0;
@@ -58,8 +58,8 @@ export class HallucinationHydra {
   }
 
   reset(): void {
-    this.hp = 300;
-    this.maxHp = 300;
+    this.hp = 240;
+    this.maxHp = 240;
     this.crownsRemaining = 3;
     this.tamed = false;
     this.tameAnimProgress = 0;
@@ -147,7 +147,7 @@ export class HallucinationHydra {
       ctx.familiars.blackboard.resonanceActive = false;
       ctx.effects.spawnRipple(this.x - 40, this.y, 120, PALETTE.meterXp, 0.5, 2.5);
       ctx.effects.spawnCallout(this.x - 40, this.y - 90, 'Heads Shuffled!', PALETTE.runeGoalGlow, 0.95);
-      ctx.sfx.speakHint('Heads shuffled! Check for a shadow.');
+      ctx.sfx.speakHint('Heads shuffled! Find the real head again.');
     }
 
     // 4-Beat Swarm Resonance Relay Loop
@@ -167,12 +167,12 @@ export class HallucinationHydra {
       if (scoutReady) {
         ctx.familiars.blackboard.hydraRealHeadId = realHead.id;
         ctx.familiars.blackboard.hydraWeakness = realHead.weaknessElement;
-        scoutRt.callout = `Real shadow! Weak to ${realHead.weaknessElement}!`;
+        scoutRt.callout = `Solid! Weak to ${realHead.weaknessElement}!`;
         scoutRt.calloutTimer = 2.4;
         ctx.effects.spawnBeam(scoutRt.x, scoutRt.y, realHead.x, realHead.y, PALETTE.runeContext, 'tether', 0.9, 3.5);
         ctx.onCoachCaption(
           'Scout',
-          `Found the Real Core! It casts a shadow and is weak to ${realHead.weaknessElement}!`,
+          `Found the real head! It's solid, not see-through, and weak to ${realHead.weaknessElement}!`,
           'swarm'
         );
         this.cycleStep = 'scout_marked';
@@ -379,4 +379,42 @@ export class HallucinationHydra {
       activeWeakness: realHead?.verified || this.cycleStep !== 'idle' ? realHead.weaknessElement : null,
     };
   }
+}
+
+export interface BattleHydraHeadSpec {
+  id: 'tall_tale' | 'mirage' | 'ramble';
+  slot: 'top' | 'middle' | 'bottom';
+  name: string;
+  isReal: boolean;
+  weakness: 'Frost' | 'Spark' | 'Sun';
+  boast?: string;
+}
+
+/**
+ * Turn-based battle helper: generates the 3 Hydra head slots (1 real with shadow + 2 mirages)
+ * and rotates the real head cleanly during ENEMY_TURN shuffles.
+ */
+export function buildBattleHydraHeads(
+  realIndex: number,
+  weakness?: 'Frost' | 'Spark' | 'Sun'
+): BattleHydraHeadSpec[] {
+  const safeReal = ((realIndex % 3) + 3) % 3;
+  const activeWeakness = weakness ?? ELEMENTS[Math.floor(Math.random() * ELEMENTS.length)];
+  const slots: Array<'top' | 'middle' | 'bottom'> = ['top', 'middle', 'bottom'];
+  const ids: Array<'tall_tale' | 'mirage' | 'ramble'> = ['tall_tale', 'mirage', 'ramble'];
+  const names = ['Crown Head (Top)', 'Visor Head (Middle)', 'Collar Head (Bottom)'];
+
+  return slots.map((slot, idx) => ({
+    id: ids[idx],
+    slot,
+    name: names[idx],
+    isReal: idx === safeReal,
+    weakness: activeWeakness,
+    boast: idx === safeReal ? undefined : MIRAGE_BOASTS[idx % MIRAGE_BOASTS.length],
+  }));
+}
+
+export function pickNextHydraRealIndex(prevRealIndex: number): number {
+  const candidates = [0, 1, 2].filter((i) => i !== prevRealIndex);
+  return candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
 }

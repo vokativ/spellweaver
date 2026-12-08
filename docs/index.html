@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spellweaver — AI Literacy Through Calm Tactical Play</title>
+  <meta name="description" content="How Spellweaver teaches universal AI habits and multi-agent teamwork in 20 minutes — for executives, HR teams, and teachers." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #FAF8F5;
+      --paper-tint: #F3EFE8;
+      --surface: #FFFFFF;
+      --ink: #1C1917;
+      --ink-soft: #57534E;
+      --rule: #E5DEC9;
+      --forest: #1E4631;
+      --forest-soft: #E8F3EC;
+      --amber: #B47B2B;
+      --amber-soft: #FDF6E7;
+      --measure: 720px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      font-size: 16px;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 1.0625rem;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Editorial Navigation */
+    .site-nav {
+      border-bottom: 1px solid var(--rule);
+      background: rgba(250, 248, 245, 0.94);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .nav-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 24px;
+    }
+
+    .brand {
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 700;
+      font-size: 1.18rem;
+      color: var(--ink);
+      text-decoration: none;
+      letter-spacing: -0.01em;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      align-items: center;
+      font-size: 0.92rem;
+    }
+
+    .nav-links a {
+      color: var(--ink-soft);
+      text-decoration: none;
+      padding: 4px 0;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+    }
+
+    .nav-links a.active {
+      color: var(--forest);
+      font-weight: 600;
+      border-bottom-color: var(--forest);
+    }
+
+    /* Main Reading Column */
+    main {
+      max-width: var(--measure);
+      margin: 0 auto;
+      padding: 52px 24px 72px;
+    }
+
+    .kicker {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--forest);
+      margin: 0 0 14px;
+    }
+
+    h1, h2, h3 {
+      font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+      line-height: 1.22;
+      margin-top: 0;
+    }
+
+    h1 {
+      font-size: clamp(2.1rem, 4.5vw, 2.95rem);
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      font-size: clamp(1.48rem, 2.8vw, 1.85rem);
+      font-weight: 600;
+      margin-top: 52px;
+      margin-bottom: 16px;
+      padding-top: 28px;
+      border-top: 1px solid var(--rule);
+    }
+
+    h3 {
+      font-size: 1.2rem;
+      font-weight: 600;
+      margin-top: 28px;
+      margin-bottom: 8px;
+    }
+
+    p {
+      margin: 0 0 1.25em;
+    }
+
+    .lead {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: clamp(1.22rem, 2.2vw, 1.4rem);
+      line-height: 1.55;
+      color: var(--ink-soft);
+      margin-bottom: 28px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 28px 0 40px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1.5px solid transparent;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+
+    .btn-primary {
+      background: var(--forest);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover { background: #163625; }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--rule);
+    }
+
+    .btn-secondary:hover { border-color: var(--ink-soft); }
+
+    /* Editorial Pull Quote / Note */
+    .note {
+      background: var(--paper-tint);
+      border-left: 3px solid var(--forest);
+      padding: 18px 22px;
+      margin: 28px 0;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .note p:last-child { margin-bottom: 0; }
+
+    /* Editorial Screenshots */
+    .shot {
+      margin: 28px 0 34px;
+    }
+
+    .shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--rule);
+      box-shadow: 0 12px 30px rgba(28, 25, 23, 0.11);
+    }
+
+    .shot figcaption {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--ink-soft);
+    }
+
+    .shot figcaption strong {
+      color: var(--ink);
+    }
+
+    /* Code Architecture List */
+    .code-map {
+      list-style: none;
+      padding: 0;
+      margin: 22px 0 30px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .code-map li {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 15px 18px;
+    }
+
+    .code-path {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--forest);
+      background: var(--forest-soft);
+      padding: 2px 7px;
+      border-radius: 5px;
+      display: inline-block;
+      margin-bottom: 6px;
+    }
+
+    .code-map p {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--ink-soft);
+    }
+
+    /* 4 Habits List */
+    .habits {
+      list-style: none;
+      padding: 0;
+      margin: 24px 0 32px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .habits li {
+      padding: 16px 20px;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+    }
+
+    .habit-num {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--amber);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .habits strong {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.15rem;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .habits p {
+      margin: 0;
+      font-size: 0.96rem;
+      color: var(--ink-soft);
+    }
+
+    /* Comparison Block */
+    .compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin: 26px 0 32px;
+    }
+
+    .compare-col {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .compare-col.highlight {
+      background: var(--forest-soft);
+      border-color: #B7D6C3;
+    }
+
+    .compare-col h3 {
+      margin-top: 0;
+      font-size: 1.08rem;
+      margin-bottom: 12px;
+    }
+
+    .compare-col ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.94rem;
+      color: var(--ink-soft);
+    }
+
+    .compare-col.highlight ul { color: var(--ink); }
+    .compare-col li { margin-bottom: 8px; }
+    .compare-col li:last-child { margin-bottom: 0; }
+
+    /* Chapter Directory */
+    .chapters {
+      display: grid;
+      gap: 14px;
+      margin: 24px 0 12px;
+    }
+
+    .chapter-link {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 20px 22px;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .chapter-link:hover {
+      border-color: var(--forest);
+      transform: translateY(-1px);
+    }
+
+    .chapter-meta {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--forest);
+      margin-bottom: 4px;
+    }
+
+    .chapter-title {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin: 0 0 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .chapter-desc {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--ink-soft);
+    }
+
+    /* Next Chapter Footer */
+    .next-chapter {
+      margin-top: 56px;
+      padding-top: 28px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .next-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--ink-soft);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .next-link {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 1.28rem;
+      font-weight: 600;
+      color: var(--forest);
+      text-decoration: none;
+    }
+
+    .next-link:hover { text-decoration: underline; }
+
+    footer {
+      max-width: var(--measure);
+      margin: 0 auto;
+      padding: 24px 24px 48px;
+      border-top: 1px solid var(--rule);
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    footer a { color: var(--ink-soft); }
+
+    @media (max-width: 640px) {
+      .nav-inner { padding: 12px 18px; }
+      main { padding: 36px 18px 56px; }
+      .compare { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav">
+    <nav class="nav-inner" aria-label="Primary">
+      <a class="brand" href="./index.html">Spellweaver</a>
+      <div class="nav-links">
+        <a class="active" href="./index.html" aria-current="page">Overview</a>
+        <a href="./executives.html">Executives</a>
+        <a href="./hr-training.html">HR &amp; Training</a>
+        <a href="./teachers.html">Teachers</a>
+        <a href="./setup-guide.html">IT Setup</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <p class="kicker">Chapter I &middot; Overview</p>
+    <h1>Teach AI principles that last, not buttons that expire.</h1>
+    <p class="lead">
+      Spellweaver is a calm, 20-minute browser game. Players speak or type plain-English instructions to solve tactical battles—and build four AI habits that transfer to every tool they use.
+    </p>
+
+    <div class="cta-row">
+      <a class="btn btn-primary" href="./setup-guide.html">Run It Yourself</a>
+      <a class="btn btn-secondary" href="./hr-training.html">Pilot with Your Team</a>
+    </div>
+
+    <p>
+      Most AI training fails for one simple reason. It teaches people where to click in today's software. Six months later, the menu moves, the model updates, and the slide deck is obsolete.
+    </p>
+    <p>
+      Good AI work is not about memorizing secret tricks. It is about clear communication, safe boundaries, and healthy skepticism. Those habits work in Gemini, ChatGPT, Copilot, Claude, and whatever your team adopts next year.
+    </p>
+
+    <h2>The four habits every player practices</h2>
+    <p>
+      In Spellweaver, every spell is an instruction. When a player gives a vague command like <em>"Do magic!"</em>, the spell fizzles and a mischievous Imp hops across the meadow. When the instruction is clear, the spell lands cleanly.
+    </p>
+
+    <ol class="habits">
+      <li>
+        <span class="habit-num">Habit 1</span>
+        <strong>Clear Goal</strong>
+        <p>State the exact outcome you want instead of leaving the AI to guess.</p>
+      </li>
+      <li>
+        <span class="habit-num">Habit 2</span>
+        <strong>Context Pointing</strong>
+        <p>Ground your request in what is actually in front of you—the right target, the right document, the right constraint.</p>
+      </li>
+      <li>
+        <span class="habit-num">Habit 3</span>
+        <strong>Constraints &amp; Guardrails</strong>
+        <p>Set clear limits so the result helps instead of backfiring. Cast a fire ring without guardrails and it traps you; add <em>"moves with me and doesn't hurt me"</em> and it becomes a safe shield.</p>
+      </li>
+      <li>
+        <span class="habit-num">Habit 4</span>
+        <strong>Verification</strong>
+        <p>Check the evidence before you act. Real creatures cast a dark ground shadow; fake mirages float with none. Players learn to spot hallucinations before spending their energy.</p>
+      </li>
+    </ol>
+
+    <figure class="shot">
+      <img src="./screenshots/battle-tutorial.png" alt="Stage 1 Observatory Meadow tactical battle showing a real Straw Dummy, a shadowless Mirage Dummy, a near-hero tip bubble, and the 2-row command dock" loading="lazy" />
+      <figcaption>
+        <strong>What the learner sees in Stage 1:</strong> A real Straw Dummy stands on solid ground while a translucent Mirage Dummy floats with no shadow. A short tip appears right beside the wizard, and four small gems in the bottom bar light up live as the player types.
+      </figcaption>
+    </figure>
+
+    <div class="note">
+      <p>
+        <strong>Plus multi-agent teamwork:</strong> In later stages, players stop asking one AI to do everything. They coordinate three specialized helpers—<strong>Scout</strong> (gathers context), <strong>Ward</strong> (enforces guardrails), and <strong>Critic</strong> (checks for fakes)—to protect allies and defeat the Hallucination Hydra.
+      </p>
+    </div>
+
+    <figure class="shot">
+      <img src="./screenshots/battle-swarm-lab.png" alt="Stage 3 Ancient Ruins Swarm Lab showing Scout, Critic, and Ward protecting an allied Crystal Lantern while targeting a Real Imp" loading="lazy" />
+      <figcaption>
+        <strong>Multi-agent teamwork in action:</strong> Scout spots the real target, Critic verifies it, and Ward shields the front line. Players must write guardrails to hit the Real Imp without shattering the allied Crystal Lantern.
+      </figcaption>
+    </figure>
+
+    <h2>Why visual, spatial cues beat slide decks</h2>
+    <p>
+      Reading a rule on a slide does not build a habit. Seeing the consequence on screen does.
+    </p>
+    <p>
+      Human memory locks onto space and cause-and-effect faster than bullet points. When a player sees a shadowless Mirage vanish, watches a coaching bubble pop up right next to their character, and sees four colored gems light up as they type, their brain connects the words to the outcome in seconds.
+    </p>
+    <p>
+      Spellweaver uses a calm, turn-based battle arena inspired by classic strategy games like <em>Final Fantasy</em>, <em>Heroes of Might and Magic</em>, and <em>Slay the Spire</em>. There is no twitchy reflex pressure. Players take their time, test a phrasing, and refine it immediately.
+    </p>
+
+    <div class="compare">
+      <div class="compare-col">
+        <h3>Traditional AI Slide Decks</h3>
+        <ul>
+          <li>Passive listening with low retention after a week.</li>
+          <li>Tied to screenshots of one specific AI tool.</li>
+          <li>Mistakes happen later—on real company data.</li>
+          <li>Often takes half a day to schedule and deliver.</li>
+        </ul>
+      </div>
+      <div class="compare-col highlight">
+        <h3>Spellweaver (20 Minutes)</h3>
+        <ul>
+          <li>Active practice with instant visual feedback.</li>
+          <li>Teaches tool-agnostic habits that transfer anywhere.</li>
+          <li>Safe failure in a sandbox before touching real work.</li>
+          <li>Runs in any browser with zero logins or installs.</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>Under the hood: elements of the game code</h2>
+    <p>
+      Spellweaver is a lightweight TypeScript, React, and Express web app. Every piece has one clear job, so IT teams and builders can inspect, self-host, or customize it in minutes.
+    </p>
+
+    <ul class="code-map">
+      <li>
+        <span class="code-path">src/game/battleArena.ts</span>
+        <p>Runs the calm turn-based battle arena, paints the 4 zone backdrops, draws the articulated Hydra boss, and renders near-character coaching bubbles and intent icons.</p>
+      </li>
+      <li>
+        <span class="code-path">src/game/sprites.ts &amp; src/game/world.ts</span>
+        <p>Draws the sunlit top-down meadow, stone paths, wizard hero, training dummy, and animated Familiars on a fast 2D HTML5 Canvas—zero heavy 3D engine required.</p>
+      </li>
+      <li>
+        <span class="code-path">shared/promptEvaluator.js</span>
+        <p>Scores every instruction against the 4 universal AI habits in under 2 milliseconds right in the browser. Powers live rune highlighting and 100% offline Simulator Mode.</p>
+      </li>
+      <li>
+        <span class="code-path">src/components/</span>
+        <p>Clean, minimal UI overlays: the slim top bar (<code>HudTopBar.tsx</code>), the 2-row command dock (<code>SpellCastBar.tsx</code>), Familiar setup (<code>ShrineModal.tsx</code>), and Mastery Badge export (<code>VictoryModal.tsx</code>).</p>
+      </li>
+      <li>
+        <span class="code-path">src/game/sfx.ts &amp; public/audio/</span>
+        <p>Crossfades 4 bundled orchestral RPG music tracks and plays pre-recorded wizard narration clips with zero recurring audio token cost.</p>
+      </li>
+      <li>
+        <span class="code-path">server/services/</span>
+        <p>Optional Express API adapters for live Gemini Flash coaching (<code>decisionsService.js</code>, <code>coachService.js</code>), dynamic voice (<code>ttsService.js</code>), and opt-in avatar portraits (<code>avatarService.js</code>).</p>
+      </li>
+    </ul>
+
+    <h2>Read the guide for your role</h2>
+    <p>
+      Pick the chapter written for you. Each one takes three minutes to read.
+    </p>
+
+    <div class="chapters">
+      <a class="chapter-link" href="./executives.html">
+        <div class="chapter-meta">Chapter II &middot; Leadership</div>
+        <div class="chapter-title">
+          <span>For C-Level Executives</span>
+          <span aria-hidden="true">&rarr;</span>
+        </div>
+        <p class="chapter-desc">Why universal AI habits reduce operational risk, speed up real adoption, and pay back a 20-minute rollout.</p>
+      </a>
+
+      <a class="chapter-link" href="./hr-training.html">
+        <div class="chapter-meta">Chapter III &middot; People &amp; L&amp;D</div>
+        <div class="chapter-title">
+          <span>For HR &amp; L&amp;D Managers</span>
+          <span aria-hidden="true">&rarr;</span>
+        </div>
+        <p class="chapter-desc">How to pilot across 25 to 500 employees, estimate costs (starting at $0), and send a ready-made email to IT.</p>
+      </a>
+
+      <a class="chapter-link" href="./teachers.html">
+        <div class="chapter-meta">Chapter IV &middot; Education</div>
+        <div class="chapter-title">
+          <span>For Teachers &amp; Educators</span>
+          <span aria-hidden="true">&rarr;</span>
+        </div>
+        <p class="chapter-desc">Why calm, turn-based play works for mixed-age classrooms, silent rooms, and zero-login student privacy.</p>
+      </a>
+
+      <a class="chapter-link" href="./setup-guide.html">
+        <div class="chapter-meta">Technical Appendix</div>
+        <div class="chapter-title">
+          <span>IT Setup &amp; Self-Hosting Guide</span>
+          <span aria-hidden="true">&rarr;</span>
+        </div>
+        <p class="chapter-desc">Run locally in 2 minutes, deploy scale-to-zero on Cloud Run, or run offline with zero API keys.</p>
+      </a>
+
+      <a class="chapter-link" href="./architecture.html">
+        <div class="chapter-meta">Technical Appendix</div>
+        <div class="chapter-title">
+          <span>Architecture &amp; Cost per Student</span>
+          <span aria-hidden="true">&rarr;</span>
+        </div>
+        <p class="chapter-desc">How a spell travels from the browser to Gemini and back, which model does what, and what each student costs to run.</p>
+      </a>
+    </div>
+
+    <div class="next-chapter">
+      <div>
+        <span class="next-label">Read next</span>
+        <a class="next-link" href="./executives.html">Chapter II: For C-Level Executives &rarr;</a>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <span>Spellweaver &middot; Open-Source AI Literacy RPG</span>
+    <span>
+      <a href="./setup-guide.html">Run It Yourself</a>
+      &middot;
+      <a href="https://github.com/vokativ/spellweaver" target="_blank" rel="noopener">GitHub Repository</a>
+    </span>
+  </footer>
+</body>
+</html>
