@@ -389,7 +389,7 @@
         <li>
           <label>
             <input type="checkbox" />
-            <span><strong>Open Your Self-Hosted Link:</strong> Open the URL your IT team (or you) self-hosted in Chrome or Edge &mdash; e.g. <code>http://localhost:5173</code> when running on your own machine (<a href="setup-guide.html">setup guide</a>). To share with student devices on the classroom network, IT runs the production build with <code>npm start</code> (port 8080); the dev server only listens on the teacher's machine. Voice casting needs <code>localhost</code> or HTTPS &mdash; on a plain-http network address students can still type spells. No student logins or downloads needed.</span>
+            <span><strong>Share the Class Link:</strong> Give students the <strong>class link</strong> (it ends in <code>?class=&hellip;</code>), not the bare address: only that link lets them use your Gemini key. Running it from your laptop (<code>npm run classroom</code>) prints the link; students on the same Wi-Fi open it and type their spells. A Google Cloud Run link works on any network and lets students speak spells too. Not sure which to use? See <a href="setup-guide.html#paths">Choose How Your Class Plays</a>. No student logins or downloads needed.</span>
           </label>
         </li>
         <li>

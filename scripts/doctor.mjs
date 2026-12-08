@@ -295,6 +295,7 @@ async function main() {
     console.log(paint("32", `Ready${warnings ? ` (with ${warnings} warning(s))` : ""}. Next steps:`));
     console.log("   npm run dev        → open http://localhost:" + webPort);
     console.log("   npm run build && npm start   → open http://localhost:" + (Number(env.PORT) || 8080));
+    console.log("   npm run classroom            → same, and prints the class link for students on your Wi-Fi");
   }
 }
 

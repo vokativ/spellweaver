@@ -519,104 +519,107 @@ NEVER print or echo the value of GEMINI_API_KEY — only report "configured" or 
     </section>
 
     <!-- 4. Three Ways to Run -->
-    <section class="card">
-      <h2>4. Three Ways to Run (+ Zero-Key Simulator Mode)</h2>
-      <p>Works on macOS, Linux and Windows 10/11 (PowerShell, cmd or Git Bash). Without any key the game runs fully offline in <strong>Simulator Mode</strong>.</p>
+    <section class="card" id="paths">
+      <h2>4. Choose How Your Class Plays</h2>
+      <p>
+        Both paths use the <strong>same Gemini API key</strong> (section 3), and both need the code on <strong>one</strong> computer once (yours or IT's).
+        Students never install anything: they open a link in Chrome, Edge or Safari. Without a key, either path still works in offline <strong>Simulator Mode</strong>.
+      </p>
+      <p>
+        <strong>New to Google Cloud?</strong> If you created your key in AI Studio, you already have a Google Cloud project: AI Studio makes one for every key,
+        and turning on billing for Tier 1 or Tier 2 is Google Cloud billing. Path B puts the game in that same project.
+      </p>
 
-      <div class="split-grid">
-        <div>
-          <h3>Option A &mdash; Paste a Key In-Game (BYOK)</h3>
-          <p>
-            Start your own copy of the game (Option B below), or open an instance run by someone you trust.
-            Press <code>Esc</code> (or click &#9881;&#65039; <strong>Settings</strong>) and paste your key into <strong>BYOK</strong>. No <code>.env</code> file needed.
-          </p>
-          <div class="callout">
-            <strong>Where your key goes:</strong> it is stored in your browser's <code>localStorage</code> and sent with each request to the server hosting the game, which forwards it to Google.
-            Spellweaver's server never logs it or writes it to disk, but the server operator could see it in transit. Only paste your key into an instance you or someone you trust runs &mdash; self-hosting on your own machine is the safest option.
-          </div>
+      <table>
+        <thead>
+          <tr><th></th><th>Path A: from your laptop (same Wi-Fi)</th><th>Path B: on Google Cloud (a link that works anywhere)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>You install</strong></td><td>Node.js</td><td>Node.js and the Google Cloud CLI (<code>gcloud</code>)</td></tr>
+          <tr><td><strong>First-time setup</strong></td><td>About 5 minutes</td><td>About 15 minutes</td></tr>
+          <tr><td><strong>Each class</strong></td><td>Run one command; keep the laptop on, awake and on the school Wi-Fi</td><td>Nothing: the link keeps working (the laptop can be off)</td></tr>
+          <tr><td><strong>Students can speak spells</strong></td><td>No, they type (browsers only allow the microphone on secure https links)</td><td>Yes (https link)</td></tr>
+          <tr><td><strong>Works from home</strong></td><td>No</td><td>Yes</td></tr>
+          <tr><td><strong>Main risk</strong></td><td>Many school networks block devices from reaching each other. Test with one student device first.</td><td>One more Google tool to set up</td></tr>
+          <tr><td><strong>Extra cost</strong></td><td>None</td><td>Hosting usually stays in Cloud Run's free monthly allowance (it scales to zero)</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <strong>Which one?</strong> Path A is quicker to set up, so try it first if your school network lets devices see each other.
+        For regular classes, Path B is the reliable choice: one link, any network, and students can speak their spells.
+      </div>
+      <div class="callout">
+        <strong>Your key stays protected on both paths.</strong> The game makes a <strong>class link</strong> for you (it ends in <code>?class=&hellip;</code>).
+        Only students who open that link use your key; anyone who finds the bare address still plays, offline. Share the class link exactly as printed, the same way you would share any link.
+      </div>
 
-          <h3>Option B &mdash; Run Locally (optional <code>.env</code> key)</h3>
-          <div class="code-box">
-            <div class="code-header">
-              <span>Local Dev Quickstart</span>
-              <button class="copy-btn" type="button" data-copy-target="local-cmd">Copy</button>
-            </div>
-            <pre id="local-cmd">npm install
+      <h3>Path A &mdash; Run it from your laptop for students on the same Wi-Fi</h3>
+      <ol>
+        <li>Install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js</a> 22 or newer, and download this project.</li>
+        <li>In the project folder, copy <code>.env.example</code> to <code>.env</code> (macOS/Linux: <code>cp .env.example .env</code>; PowerShell: <code>Copy-Item .env.example .env</code>) and set <code>GEMINI_API_KEY=your_key_here</code>.</li>
+        <li>Run the commands below. If your computer asks whether to allow incoming connections, choose <strong>Allow</strong>.</li>
+        <li>Share the <strong>Students on the same Wi-Fi open</strong> link it prints (for example <code>http://192.168.1.20:8080/?class=k7m2p9xa</code>). Open it on one student device first to check the network allows it.</li>
+      </ol>
+      <div class="code-box">
+        <div class="code-header">
+          <span>Path A: classroom laptop</span>
+          <button class="copy-btn" type="button" data-copy-target="classroom-cmd">Copy</button>
+        </div>
+        <pre id="classroom-cmd">npm install
+npm run classroom
+# Prints the class link for students; stop with Ctrl+C after class</pre>
+      </div>
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        The class code changes each time you start; to keep the same link all term, add <code>CLASS_CODE=pick-a-word</code> to <code>.env</code>.
+        The laptop's network address can still change between days, so check the printed link before class.
+      </p>
+
+      <h3>Path B &mdash; Put it on Google Cloud Run (one link for every class)</h3>
+      <ol>
+        <li>Install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js</a> 22+ and the <a href="https://cloud.google.com/sdk/docs/install" target="_blank" rel="noopener">Google Cloud CLI</a>, download this project, and put your key in <code>.env</code> as in Path A.</li>
+        <li>Find your <strong>project ID</strong>: in AI Studio's <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">API keys</a> page it is shown next to your key (or run <code>gcloud projects list</code>).</li>
+        <li>Run the commands below (on Windows, in Git Bash or WSL). Answer <strong>y</strong> if asked to enable a Google service.</li>
+        <li>Share the <strong>class link</strong> printed at the end. It stays the same when you redeploy.</li>
+      </ol>
+      <div class="code-box">
+        <div class="code-header">
+          <span>Path B: Cloud Run</span>
+          <button class="copy-btn" type="button" data-copy-target="cloudrun-cmd">Copy</button>
+        </div>
+        <pre id="cloudrun-cmd">gcloud auth login
+DEPLOY_WITH_SERVER_KEY=1 PROJECT_ID=your-project-id ./infra/deploy-cloud-run.sh
+
+# When the course is over (removes the game and its stored key):
+PROJECT_ID=your-project-id ./infra/teardown.sh</pre>
+      </div>
+      <ul>
+        <li>The script stores your key in Google's <strong>Secret Manager</strong> (not in plain settings), makes the class code, and lets class players use the wizard voice. Photo avatars never use your key.</li>
+        <li>It keeps hosting cost near zero: no server runs when nobody plays, and at most 2 run at once. That limits servers, not Gemini spend, so add a <a href="https://console.cloud.google.com/billing/budgets" target="_blank" rel="noopener">budget alert</a> too.</li>
+        <li>Link shared too widely? Redeploy with <code>CLASS_CODE=new-word</code> in front of the command; the old link stops using your key.</li>
+        <li>Without <code>DEPLOY_WITH_SERVER_KEY=1</code> the game is deployed with no key at all (players use Simulator Mode or paste their own key).</li>
+      </ul>
+
+      <h3>No key at all: Simulator Mode</h3>
+      <p>
+        Leave <code>GEMINI_API_KEY</code> empty on either path. Every zone, lesson and the Hydra boss work offline with no external calls; spells are scored by built-in rules and the wizard uses pre-recorded or browser voices.
+      </p>
+
+      <h3>For developers</h3>
+      <div class="code-box">
+        <div class="code-header">
+          <span>Local development</span>
+          <button class="copy-btn" type="button" data-copy-target="local-cmd">Copy</button>
+        </div>
+        <pre id="local-cmd">npm install
 npm run doctor
 npm run dev
-# Open http://localhost:5173</pre>
-          </div>
-          <p style="font-size: 0.9rem; color: var(--ink-soft);">
-            The Vite UI runs on <code>http://localhost:5173</code>; the API runs on <code>http://127.0.0.1:3001</code> and is proxied automatically.
-            <strong>Optional live key:</strong> copy <code>.env.example</code> to <code>.env</code> (macOS/Linux: <code>cp .env.example .env</code>; PowerShell: <code>Copy-Item .env.example .env</code>; cmd: <code>copy .env.example .env</code>) and set <code>GEMINI_API_KEY=your_key_here</code>.
-          </p>
-          <div class="code-box">
-            <div class="code-header">
-              <span>Production-Style Build</span>
-              <button class="copy-btn" type="button" data-copy-target="prod-cmd">Copy</button>
-            </div>
-            <pre id="prod-cmd">npm run build
-npm start
-# Open http://localhost:8080</pre>
-          </div>
-          <p style="font-size: 0.9rem; color: var(--ink-soft);">
-            <strong>Health check:</strong> open or <code>curl</code> <code>http://localhost:8080/api/health</code> (production) or <code>http://127.0.0.1:3001/api/health</code> (dev). Expect <code>"ok":true</code> and <code>"defaultMode":"simulator"</code> (no key) or <code>"live"</code>.
-            Other scripts: <code>npm test</code>, <code>npm run typecheck</code>, <code>npm run check</code> (typecheck + tests + build).
-          </p>
-          <p style="font-size: 0.9rem; color: var(--ink-soft);">
-            <strong>Classroom / LAN sharing:</strong> <code>npm run dev</code> binds to <code>127.0.0.1</code>, so other machines cannot reach it (and cannot use a key in your <code>.env</code>). To share on a LAN, run the production build with <code>npm start</code> (binds <code>0.0.0.0</code>) or set <code>HOST=0.0.0.0</code>. Remember that voice casting is blocked on plain-http LAN addresses; keyboard casting works.
-          </p>
-        </div>
-        <figure class="shot-figure">
-          <img src="screenshots/01-chapter1-scroll.png" alt="Chapter 1 Scroll with Element, Spirit Animal, and Voice Conduit" />
-          <figcaption>Opening Scroll: Element &amp; Spirit Animal pickers + Voice Conduit</figcaption>
-        </figure>
+# Open http://localhost:5173 (only this computer can reach it)</pre>
       </div>
-
-      <hr style="border: 0; border-top: 1px solid #e4cfa2; margin: 20px 0;" />
-
-      <div class="split-grid">
-        <div>
-          <h3>Option C &mdash; Deploy to Your Own Google Cloud Run</h3>
-          <p>
-            Includes strict <strong>scale-to-zero</strong> cost guardrails (<code>--min-instances=0</code>, <code>--max-instances=2</code>, <code>--cpu=1</code>, <code>--memory=512Mi</code>, <code>--timeout=30s</code>, <code>--cpu-throttling</code>):
-          </p>
-          <div class="code-box">
-            <div class="code-header">
-              <span>Cloud Run Deploy</span>
-              <button class="copy-btn" type="button" data-copy-target="cloudrun-cmd">Copy</button>
-            </div>
-            <pre id="cloudrun-cmd">gcloud auth login
-PROJECT_ID=your-project REGION=europe-west1 ./infra/deploy-cloud-run.sh
-
-# Teardown when you are done:
-PROJECT_ID=your-project ./infra/teardown.sh</pre>
-          </div>
-          <ul>
-            <li><code>PROJECT_ID</code> is <strong>required</strong> (there is no default project). The service name defaults to <code>spellweaver</code>.</li>
-            <li>By default the script deploys in <strong>BYOK / Simulator mode with no server key</strong> &mdash; recommended for public instances, because otherwise anyone on the internet spends your quota.</li>
-            <li>To bake a server key in, set <code>DEPLOY_WITH_SERVER_KEY=1</code> explicitly. The script then restricts the server key to cheap text routes (no avatar/TTS) and enables per-IP rate limiting.</li>
-            <li><code>--max-instances</code> limits servers, not API spend. Set a budget alert on your Google Cloud project if you use a server key.</li>
-            <li>The deploy script needs a bash shell (macOS/Linux, or Git Bash/WSL on Windows).</li>
-          </ul>
-
-          <h3>Zero-Key Offline Simulator Mode</h3>
-          <p>
-            No API key? Just run <code>npm install &amp;&amp; npm run dev</code> without setting <code>GEMINI_API_KEY</code>, then open <code>http://localhost:5173</code>.
-            Every zone, Protection Ring guardrail lesson, Summoning Circle stage, and Hydra boss phase works out of the box locally, with no external calls.
-          </p>
-        </div>
-        <div style="display: grid; gap: 14px;">
-          <figure class="shot-figure">
-            <img src="screenshots/07-compact-hud-arena.png" alt="Compact Default HUD on the Zone 3 Garden Ruins map" />
-            <figcaption>Compact Default HUD on the Zone 3 Garden Ruins map (~50px bottom bar + inline helper chips, ~86% open playfield)</figcaption>
-          </figure>
-          <figure class="shot-figure">
-            <img src="screenshots/05-summoning-shrine.png" alt="Summoning Shrine helper console" />
-            <figcaption>Summoning Shrine Console, opened from the <strong>Swarm</strong> button in the battle bar during Zone 2 lessons and the Swarm Trial (works in both Live Gemini &amp; Zero-Key Simulator modes)</figcaption>
-          </figure>
-        </div>
-      </div>
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        <strong>Health check:</strong> <code>/api/health</code> returns <code>"ok":true</code>. Other scripts: <code>npm test</code>, <code>npm run typecheck</code>, <code>npm run check</code>.
+        <strong>Own key in the game (BYOK):</strong> Settings &rarr; BYOK stores a key in that browser only and sends it to the server hosting the game; use it only on a copy you or someone you trust runs.
+        <strong>Docker:</strong> <code>docker build -t spellweaver . &amp;&amp; docker run -p 8080:8080 -e GEMINI_API_KEY=... spellweaver</code>; the class link is printed in the logs.
+      </p>
     </section>
 
     <!-- 5. Gemini Models & Opt-Out -->

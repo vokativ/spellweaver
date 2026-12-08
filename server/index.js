@@ -135,7 +135,11 @@ function start() {
       })
     );
     const reachable = config.host === "0.0.0.0" || config.host === "::";
-    if (servingDist && reachable && !process.env.K_SERVICE) {
+    const inContainer = fs.existsSync("/.dockerenv") || Boolean(process.env.K_SERVICE);
+    if (servingDist && inContainer && classCode) {
+      // The container can't see the host's address: print the link shape and the code
+      console.info(`\n  Class link: http://<this-host>:<port>/?class=${classCode}\n`);
+    } else if (servingDist && reachable && !inContainer) {
       // A classroom computer: print the link students open on the same network
       const links = lanAddresses().map((ip) => classLink(`http://${ip}:${config.port}`, classCode));
       console.info(`\n  Spellweaver is running → http://localhost:${config.port}`);

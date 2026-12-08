@@ -131,14 +131,21 @@ The game runs fully offline in **Simulator Mode** by default: $0 cost and no dat
 
 Alternatively, paste a key in-game under **Settings → BYOK** (see [Security & privacy](#security--privacy)).
 
-### Production-style run
+### 4. Play with a class: two paths
 
-```bash
-npm run build
-npm start          # → http://localhost:8080
-```
+Both paths use the same key from step 3, and students only open a link (no installs, no logins). Full step-by-step for teachers: [setup guide, section 4](docs/setup-guide.html#paths).
 
-`npm start` binds to `0.0.0.0`, so other devices on your network (e.g. a classroom) can open `http://<your-computer's-IP>:8080`. Keyboard casting works there. Voice casting only works on `localhost` or HTTPS, because browsers block the microphone on plain-HTTP network addresses.
+| | **A. From your laptop (same Wi-Fi)** | **B. On Google Cloud Run (link works anywhere)** |
+| :--- | :--- | :--- |
+| Command | `npm run classroom` | `DEPLOY_WITH_SERVER_KEY=1 PROJECT_ID=... ./infra/deploy-cloud-run.sh` |
+| You install | Node.js | Node.js + Google Cloud CLI |
+| Each class | Laptop on, awake, on the school Wi-Fi | Nothing |
+| Students speak spells | No, they type (the mic needs https) | Yes |
+| Main risk | School networks often block devices from reaching each other | One more tool to set up |
+
+Either way the server prints a **class link** (`.../?class=CODE`). Only players who opened it use your key; anyone else who finds the address plays offline. On Cloud Run the key and the code live in Secret Manager. A key from AI Studio already sits in a Google Cloud project, so Path B uses that project. Try Path A first if your network allows it; for regular classes, Path B is the reliable one.
+
+`npm run classroom` builds the game and runs `npm start`, which binds `0.0.0.0` on port 8080. `CLASS_CODE` in `.env` keeps the same link across restarts (`CLASS_CODE=off` only on a trusted network).
 
 ### All scripts
 
@@ -147,6 +154,7 @@ npm start          # → http://localhost:8080
 | `npm run dev` | Dev servers: UI on :5173, API on 127.0.0.1:3001 (runs a quick preflight first) |
 | `npm run build` | Production bundle into `dist/` |
 | `npm start` | Serve `dist/` + API on :8080 |
+| `npm run classroom` | Build, then serve to the school network and print the class link |
 | `npm run doctor` | Full environment check (add `-- --check-key` to verify your Gemini key online) |
 | `npm test` | Unit + API tests (offline, never uses your key) |
 | `npm run typecheck` | TypeScript check |
@@ -155,6 +163,7 @@ npm start          # → http://localhost:8080
 | `node scripts/estimate-cost.mjs` | Recompute the per-student cost estimate (no API calls) |
 | `node scripts/playtest-report.mjs` | Turn a play-test recording into a readable report: spells, what was recognised, what the game did, likely misfires, cost (see [Play-test recorder](#play-test-recorder)) |
 | `node scripts/generate-wizard-voices.mjs` | Pre-record fixed wizard lines (only new or changed lines; `--dry-run` to preview) |
+| `node scripts/capture-screenshots.mjs` | Retake the docs screenshots (1280×720) from the running game (`npm run dev` first); headless Chrome with a throwaway profile |
 
 ### Play-test recorder
 
@@ -214,7 +223,7 @@ Everything is optional. All settings are listed with explanations in [`.env.exam
 ## Security & privacy
 
 - **Simulator Mode makes no external calls.** Scoring runs locally in `shared/promptEvaluator.js`.
-- **`npm run dev` only listens on `127.0.0.1`**, so a key in your `.env` can't be used by other machines on your network. `npm start` listens on all interfaces on purpose (classrooms). If you put a server key there, everyone who can reach it can spend it. Use `SERVER_KEY_ROUTES` and the rate limits to contain that.
+- **`npm run dev` only listens on `127.0.0.1`**, so a key in your `.env` can't be used by other machines on your network. `npm start` / `npm run classroom` listen on all interfaces on purpose (classrooms). With a server key, only players who opened the **class link** (`/?class=CODE`, printed at start) can spend it; others play offline. `SERVER_KEY_ROUTES` and the rate limits (per player for class-link players) contain it further.
 - **BYOK (paste-a-key in Settings):** the key is stored in that browser's `localStorage` and sent with each request to *the server hosting the game*, which forwards it to Google. Spellweaver never logs it or writes it to disk, but whoever runs the server could, in principle, see it in transit. **Only paste your key into an instance you or someone you trust runs.** Self-hosting is the safest option.
 - Webcam avatar photos are sent to Gemini only when you opt in. They are never logged or saved on the server.
 
@@ -291,9 +300,9 @@ gcloud auth login
 PROJECT_ID=your-gcp-project-id REGION=europe-west1 ./infra/deploy-cloud-run.sh
 ```
 
-- **The default deploy has no server key.** Visitors play in Simulator Mode or paste their own key. This is the safe choice for a public URL.
-- `DEPLOY_WITH_SERVER_KEY=1` bakes in the key from `.env`. The script then limits the key to cheap text routes (no avatar images or TTS) and turns on per-IP rate limiting, because anyone with the URL can spend your quota.
-- Tear down: `PROJECT_ID=your-gcp-project-id ./infra/teardown.sh`
+- **The default deploy has no server key.** Visitors play in Simulator Mode or paste their own key.
+- `DEPLOY_WITH_SERVER_KEY=1` stores the key from `.env` in **Secret Manager**, makes a class code (kept across redeploys; change it with `CLASS_CODE=...`), and prints the class link. Only class-link players use the key, never for avatar images, rate-limited per player.
+- Tear down: `PROJECT_ID=your-gcp-project-id ./infra/teardown.sh` (also deletes the stored key and class code)
 
 **Docker** (any host): `docker build -t spellweaver . && docker run -p 8080:8080 spellweaver` → http://localhost:8080 (add `-e GEMINI_API_KEY=...` for live mode).
 
