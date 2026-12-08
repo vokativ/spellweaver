@@ -173,6 +173,8 @@ export class GameEngine implements IGameEngine {
   private zone2ArchUnlocked = false;
   private zone3Wave = 0; // 0 = not started, 1 = Wave 1, 2 = Wave 2, 3 = Cleared
   // Zone 3 imps roam the ruins as one pack; bumping into it starts the next trial
+  // The last battle cast as counted in the stats, until its lesson verdict (if any) arrives
+  private statsCast: { outcome: 'critical' | 'solid' | 'miscast'; historyIndex: number } | null = null;
   private zone3Pack: { x: number; y: number; patrol: number; spin: number } | null = null;
   private zone3ArchUnlocked = false;
   private dummyHitWobble = 0;
@@ -276,12 +278,14 @@ export class GameEngine implements IGameEngine {
         this.pushCaption(mappedSpeaker, text, mappedTone);
         // Coaching in fights is spoken too (the player's eyes are on the board, not the caption)
         if (mappedSpeaker === 'Archmage' || mappedSpeaker === 'Critic') {
-          this.sfx.speakHint(text, true);
+          // Instructions, hints and helper intros finish before the next line starts
+          this.sfx.speakHint(text, true, mappedTone === 'info' || mappedTone === 'swarm');
         }
         this.emitHudSnapshot();
       },
       onAudioEvent: (kind) => this.handleBattleAudioEvent(kind),
       onVictory: (kind) => this.handleBattleVictory(kind),
+      onAttemptVerdict: (outcome) => this.correctCastStats(outcome),
       onStuck: (payload) => {
         void fetchStuckCoaching(payload, this.zoneId).then((line) => {
           // Let the wizard finish the current sentence first (up to ~6s), then give the deeper hint
@@ -633,6 +637,29 @@ export class GameEngine implements IGameEngine {
         this.triggerVictory();
       });
     }
+  }
+
+  /**
+   * Lessons judge a spell by the lesson's goal, not the general four-habit score: "hit it with
+   * fire" is exactly right once the helpers know their jobs. Re-count the last cast to match.
+   */
+  private correctCastStats(verdict: 'pass' | 'lucky' | 'miss'): void {
+    const cast = this.statsCast;
+    if (!cast) return;
+    this.statsCast = null;
+    const should: 'critical' | 'solid' | 'miscast' =
+      verdict === 'pass' ? (cast.outcome === 'critical' ? 'critical' : 'solid') : 'miscast';
+    if (should === cast.outcome) return;
+    const bump = (o: 'critical' | 'solid' | 'miscast', by: number) => {
+      if (o === 'critical') this.criticalCasts += by;
+      else if (o === 'solid') this.solidCasts += by;
+      else this.miscasts += by;
+    };
+    bump(cast.outcome, -1);
+    bump(should, 1);
+    const entry = this.castHistory[cast.historyIndex];
+    if (entry) entry.outcome = should;
+    this.emitHudSnapshot();
   }
 
   private handleBattleRewind(_kind: BattleEncounterKind): void {
@@ -1541,6 +1568,7 @@ export class GameEngine implements IGameEngine {
         this.miscasts += 1;
         this.comboStreak = 0;
       }
+      this.statsCast = { outcome: result.outcome, historyIndex: this.castHistory.length - 1 };
       this.xp += result.xpReward;
       this.battleArena.applyCastResult(transcript, result, this.familiars.config);
       this.emitHudSnapshot();
@@ -2241,6 +2269,7 @@ export class GameEngine implements IGameEngine {
   private update(realDt: number): void {
     // Always advance screen iris transition on top of everything
     this.transition.update(realDt);
+    this.sfx.pumpVoiceQueue();
 
     if (this.narrationIndex >= 0 && !this.paused) {
       // Move on only once the wizard has finished the line (plus a short beat), so speech is

@@ -110,6 +110,9 @@ function summariseResponse(path: string, data: any): unknown {
   return text.length > 3000 ? `${text.slice(0, 3000)}…` : data;
 }
 
+/** After this long without events, a page load starts a new recording file. */
+const NEW_SESSION_GAP_MS = 10 * 60 * 1000;
+
 class PlaytestRecorder {
   enabled = false;
   sessionId = '';
@@ -136,7 +139,15 @@ class PlaytestRecorder {
       this.events = [];
     }
     this.seq = this.events.length ? this.events[this.events.length - 1].seq : 0;
-    if (safeGet(ENABLED_KEY) === '1') this.start(false);
+    if (safeGet(ENABLED_KEY) === '1') {
+      // A page loaded long after the last event is a new play-test, not more of the old one
+      const last = this.events[this.events.length - 1];
+      if (last && Date.now() - last.t > NEW_SESSION_GAP_MS) {
+        this.newSession();
+      } else {
+        this.start(false);
+      }
+    }
     window.addEventListener('pagehide', () => this.flush(true));
     (window as any).__playtest = this;
   }

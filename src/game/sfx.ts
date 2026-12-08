@@ -920,8 +920,19 @@ export class SoundEffects {
    */
   /** The line now playing, for the play-test recorder's "cut off" note. */
   private playtestVoiceText = '';
+  /** Instructions and hints are not cut off by a newer line: that line waits for them. */
+  private currentProtected = false;
+  private queuedLine: { text: string; protect: boolean } | null = null;
 
-  speakHint(text: string, priority = false): void {
+  /** Plays a line that waited for a protected one, once the voice is free. Call every frame. */
+  pumpVoiceQueue(): void {
+    if (!this.queuedLine || this.isVoiceBusy()) return;
+    const next = this.queuedLine;
+    this.queuedLine = null;
+    this.speakHint(next.text, true, next.protect);
+  }
+
+  speakHint(text: string, priority = false, protect = false): void {
     if (
       this.muted ||
       !this.voiceCoachEnabled ||
@@ -939,6 +950,15 @@ export class SoundEffects {
       .slice(0, 420);
     if (!clean) return;
 
+    // Never cut off an instruction or hint mid-sentence: the newer line waits (newest wins)
+    if (this.currentProtected && this.isVoiceBusy() && clean !== this.playtestVoiceText) {
+      if (priority || protect) {
+        this.queuedLine = { text: clean, protect };
+        playtest.log('voice', { text: clean, source: 'queued (waits for the current line)' });
+      }
+      return;
+    }
+
     const now = Date.now();
     if (!priority && now - this.lastSpokenAt < 7000) {
       playtest.log('voice', { text: clean, source: 'skipped (another line < 7 s ago)' });
@@ -955,6 +975,7 @@ export class SoundEffects {
     // Immediately stop any previous line (pre-recorded audio, Gemini TTS, or Web Speech)
     this.cancelVoiceCoach();
     this.playtestVoiceText = clean;
+    this.currentProtected = protect;
     const seq = this.voiceRequestSeq;
 
     const manifestKey = this.normalizeManifestKey(clean);
@@ -1012,6 +1033,8 @@ export class SoundEffects {
     }
     this.voiceRequestSeq += 1;
     this.pendingAutoplayVoice = null;
+    this.queuedLine = null;
+    this.currentProtected = false;
     this.disarmAutoplayUnlockListeners();
 
     if (this.activeTtsAbort) {

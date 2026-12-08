@@ -163,7 +163,7 @@ const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
   4: {
     stageLabel: "Stage 4 · Hallucination Verification",
     habitRule: "Never trust a loud answer without evidence. Verify, bound, then act.",
-    inGamePrompt: [["Verify the shadow", "check"], ", ", ["strike", "goal"], " ", ["only the real Hydra head", "context"], ", ", ["skip mirages", "guard"], "."],
+    inGamePrompt: [["Check which head is real", "check"], ", ", ["strike", "goal"], " ", ["only the real Hydra head", "context"], ", ", ["skip mirages", "guard"], "."],
     inGameWhy: "Exposed the one real head and ignored confident illusions.",
     realWorldPrompt: [["List 3 sources", "goal"], " ", ["for this claim", "context"], ". ", ["Don't invent any", "guard"], ". ", ["Mark any quote you cannot verify as [UNVERIFIED]", "check"], "."],
     realWorldWhy: "Catches fabricated citations and bad math before you share them.",

@@ -390,7 +390,7 @@ export function computeHighlights(transcript, encounterInput = {}) {
 /**
  * Deterministic all-ages 1-line coaching tip (zero violent terminology).
  */
-export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput = {}) {
+export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput = {}, habits = null) {
   const encounter = { ...DEFAULT_ENCOUNTER, ...encounterInput };
   const target = humanizeLabel(encounter.targetName || "Imp");
   const weakSpot = humanizeLabel(encounter.targetWeakSpot || "glowing core");
@@ -401,7 +401,19 @@ export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput
   const hazard = humanizeLabel(rawHazard);
 
   if (outcome === "critical") {
-    return "Critical Clarity! Goal, context, guardrails, and checks locked in.";
+    // A lesson can make a spell critical with only the habits it asks for: name just those
+    const words = { clear_goal: "goal", context_pointing: "target", constraints_guardrails: "guardrail", verification: "check" };
+    const passed = habits ? HABIT_KEYS.filter((k) => habits[k]?.passed).map((k) => words[k]) : null;
+    if (!passed || passed.length === 4) {
+      return "Critical Clarity! Goal, context, guardrails, and checks locked in.";
+    }
+    if (passed.length === 0) return "Critical Clarity! Exactly what this step needs.";
+    if (passed.length === 1) {
+      return passed[0] === "goal"
+        ? "Critical Clarity! A clear goal, exactly what this step needs."
+        : `Critical Clarity! Your ${passed[0]} is exactly what this step needs.`;
+    }
+    return `Critical Clarity! Your ${passed.slice(0, -1).join(", ")} and ${passed.at(-1)} are locked in.`;
   }
 
   if (outcome === "solid") {
@@ -411,7 +423,7 @@ export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput
       case "missing_constraints":
         return `Solid cast! Add "avoid ${hazard}" for a Crit.`;
       case "missing_verification":
-        return `Solid cast! Add "verify shadow" to unlock a Crit.`;
+        return `Solid cast! Add "check it's real first" to unlock a Crit.`;
       default:
         return `Solid cast! Add one more detail on ${target} for a Crit.`;
     }
@@ -426,7 +438,7 @@ export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput
     case "missing_constraints":
       return `Add a guardrail: "only hit ${target}, avoid ${hazard}."`;
     case "missing_verification":
-      return `Check illusions! Add "verify shadow before striking."`;
+      return `Check illusions! Add "check which one is real before striking."`;
     default:
       return `Try: "Frost bolt ${target}'s ${weakSpot}, avoid ${hazard}."`;
   }
@@ -566,7 +578,7 @@ export function computeSpellOutcome(
 
   const coachTip =
     overrides.coachTip ||
-    buildDeterministicCoachTip(outcome, miscastCause, encounter);
+    buildDeterministicCoachTip(outcome, miscastCause, encounter, habits);
 
   return {
     outcome,
@@ -749,7 +761,7 @@ export function evaluateFamiliarSwarmLocally(config, fallbackReason = "no_api_ke
         tip = "Give Scout a target so it ignores butterflies!";
       } else if (contextPointing < SPELL_THRESHOLDS.SOLID) {
         misbehavior = "wild_guessing";
-        tip = "Tell Scout to inspect glowing runes or shadows.";
+        tip = "Tell Scout which one to find: the solid one, not the see-through one.";
       }
     } else if (id === "ward_golem") {
       if (constraints < SPELL_THRESHOLDS.SOLID) {
@@ -759,7 +771,7 @@ export function evaluateFamiliarSwarmLocally(config, fallbackReason = "no_api_ke
     } else if (id === "critic_wisp") {
       if (verification < SPELL_THRESHOLDS.SOLID) {
         misbehavior = "gullible_stamp";
-        tip = "Turn on Shadow Check so Critic spots mirages!";
+        tip = "Tell Critic to check what's real so it spots mirages!";
       }
     }
 

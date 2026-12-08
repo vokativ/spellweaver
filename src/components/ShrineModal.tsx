@@ -376,7 +376,7 @@ export function ShrineModal({
                             contextRule: e.target.value,
                           }))
                         }
-                        placeholder="Rune or shadow clue..."
+                        placeholder="Clue, like: solid, not see-through..."
                       />
                     </label>
 

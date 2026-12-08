@@ -58,6 +58,8 @@ export interface BattleCallbacks {
   onVictory: (kind: BattleEncounterKind) => void;
   /** Several misses / lucky guesses in a row: ask a stronger model what keeps going wrong. */
   onStuck?: (payload: StuckPayload) => void;
+  /** A lesson judged the last spell (may come after the strike animation). */
+  onAttemptVerdict?: (outcome: AttemptOutcome) => void;
   /** True while the wizard is still talking: the next instruction waits instead of cutting him off. */
   isVoiceBusy?: () => boolean;
   onRewind: (kind: BattleEncounterKind) => void;
@@ -2318,6 +2320,7 @@ export class BattleArena {
       missStreakBefore: this.missStreak,
     });
     this.attemptLog.push({ spell: this.lastSpell, outcome, what });
+    this.callbacks.onAttemptVerdict?.(outcome);
     if (this.attemptLog.length > 5) this.attemptLog.shift();
     if (outcome === 'pass') {
       this.missStreak = 0;

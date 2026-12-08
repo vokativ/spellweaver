@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   evaluatePromptLocally,
   evaluateFamiliarSwarmLocally,
+  buildDeterministicCoachTip,
 } from "../shared/promptEvaluator.js";
 
 const HABITS = ["clear_goal", "context_pointing", "constraints_guardrails", "verification"];
@@ -62,4 +63,14 @@ test("familiar swarm evaluation works offline", () => {
   assert.equal(r.engine, "simulator");
   assert.ok("swarmScore" in r);
   assert.ok("familiars" in r);
+});
+
+test("a critical tip only claims the habits the spell actually had", () => {
+  const goalOnly = evaluatePromptLocally("hit the dummy with fire", { requiredHabits: ["clear_goal"] });
+  assert.equal(goalOnly.outcome, "critical");
+  assert.doesNotMatch(goalOnly.coachTip, /guardrails|checks/i);
+  assert.equal(
+    buildDeterministicCoachTip("critical", "none", {}),
+    "Critical Clarity! Goal, context, guardrails, and checks locked in."
+  );
 });

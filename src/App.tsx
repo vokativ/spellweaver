@@ -464,6 +464,8 @@ export default function App() {
   }, [settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed, lastFallbackReason]);
 
   const handleJumpZone = useCallback((zoneId: ZoneId) => {
+    // The end-of-game victory screen must not stay open over the zone you jump to
+    setVictorySummary(null);
     engineRef.current?.jumpToZoneFromMenu(zoneId);
   }, []);
 
