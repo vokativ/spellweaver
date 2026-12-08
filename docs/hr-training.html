@@ -540,7 +540,7 @@ Two easy ways to host it:
    - Step 1: Open Google AI Studio at https://aistudio.google.com/apikey and sign in.
    - Step 2: Click "Create API key" in a test or training Google Cloud project.
    - Step 3: Copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and run `npm run classroom`. It prints a class link (`...?class=CODE`): only people who open that link use our key; anyone else on the network plays offline.
-   - Optional Cloud Run: `PROJECT_ID=our-project REGION=europe-west1 ./infra/deploy-cloud-run.sh` (scales to zero when idle). By default it deploys without a server key (learners can paste their own key in Settings). With DEPLOY_WITH_SERVER_KEY=1 it stores our key in Secret Manager and prints a class link; only people who open that link use the key, rate-limited per person.
+   - Recommended for a whole group: Cloud Run. `npm run cloud:start -- --project our-project` stores our key in Secret Manager, puts the game at a secure https link that works on any network (learners can speak their spells), and prints the class link. It scales to zero when idle; `npm run cloud:stop` takes it down and deletes the stored key.
 
 Could we spin up a quick pilot link for our first group this week? Happy to hop on a 5-minute call if you need anything from HR/L&amp;D.
 

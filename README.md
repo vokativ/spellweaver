@@ -137,13 +137,15 @@ Both paths use the same key from step 3, and students only open a link (no insta
 
 | | **A. From your laptop (same Wi-Fi)** | **B. On Google Cloud Run (link works anywhere)** |
 | :--- | :--- | :--- |
-| Command | `npm run classroom` | `DEPLOY_WITH_SERVER_KEY=1 PROJECT_ID=... ./infra/deploy-cloud-run.sh` |
+| Start / stop | `npm run classroom` / Ctrl+C | `npm run cloud:start` / `npm run cloud:stop` |
 | You install | Node.js | Node.js + Google Cloud CLI |
 | Each class | Laptop on, awake, on the school Wi-Fi | Nothing |
 | Students speak spells | No, they type (the mic needs https) | Yes |
-| Main risk | School networks often block devices from reaching each other | One more tool to set up |
+| Laptop must stay on | Yes | No |
+| Your key | In `.env` on the laptop | In Secret Manager (deleted by `cloud:stop`) |
+| Main risk | School networks often block devices from reaching each other | One more tool to set up (`npm run cloud:check` says what's missing) |
 
-Either way the server prints a **class link** (`.../?class=CODE`). Only players who opened it use your key; anyone else who finds the address plays offline. On Cloud Run the key and the code live in Secret Manager. A key from AI Studio already sits in a Google Cloud project, so Path B uses that project. Try Path A first if your network allows it; for regular classes, Path B is the reliable one.
+Either way the server prints a **class link** (`.../?class=CODE`). Only players who opened it use your key; anyone else who finds the address plays offline. On Cloud Run the key and the code live in Secret Manager. A key from AI Studio already sits in a Google Cloud project, so Path B uses that project. **We recommend Path B.** On Path A the game runs on your laptop at a plain `http://` address: school networks often block it, browsers disable the microphone on `http`, and the class ends when the laptop sleeps. Cloud Run serves it at `https://` from Google, on any network, with the laptop off, and hosting usually stays within the free allowance. Path A is fine for a quick try-out.
 
 `npm run classroom` builds the game and runs `npm start`, which binds `0.0.0.0` on port 8080. `CLASS_CODE` in `.env` keeps the same link across restarts (`CLASS_CODE=off` only on a trusted network).
 
@@ -155,6 +157,10 @@ Either way the server prints a **class link** (`.../?class=CODE`). Only players 
 | `npm run build` | Production bundle into `dist/` |
 | `npm start` | Serve `dist/` + API on :8080 |
 | `npm run classroom` | Build, then serve to the school network and print the class link |
+| `npm run cloud:check` | Is gcloud installed, signed in, project and billing ready, key in `.env`? Changes nothing |
+| `npm run cloud:start` | Put the game on Cloud Run with your key in Secret Manager; prints the class link (`-- --project ID`, `--no-key`, `--new-code`) |
+| `npm run cloud:status` | Is it online? Prints the class link again |
+| `npm run cloud:stop` | Take it offline and delete the stored key and class code |
 | `npm run doctor` | Full environment check (add `-- --check-key` to verify your Gemini key online) |
 | `npm test` | Unit + API tests (offline, never uses your key) |
 | `npm run typecheck` | TypeScript check |
@@ -272,13 +278,14 @@ The wizard's **fixed lines are pre-recorded** and never use your quota. Only *ge
 
 When both voice models hit their daily limit, the game keeps working: the wizard switches to the **browser's own voice** for generated lines until the next day (Pacific time). On Tier 1 that can happen within one class period, so **for a class, use a Tier 2 key** or accept the browser voice for tips.
 
-**How to get Tier 2** (in [Google AI Studio](https://aistudio.google.com/), signed in as the key's owner):
+**How to get Tier 2**, following Google's official [Billing guide](https://aistudio.google.com/docs/billing) ("Set up billing to access the Paid Tier", with screens):
 
-1. Open **Settings → Billing** (or the **Usage & billing** page) for the project your key belongs to, and turn on billing if it isn't on yet. That makes it Tier 1.
-2. Reach **$100 of total spend** on that billing account. Either **prepay $100 of credit** (Tier 2 right away), or pay as you go: Tier 2 then needs $100 paid *and* 3 days since your first payment.
-3. The upgrade shows up within a few minutes. Check **Rate limits** in AI Studio for your project: the voice models' "requests per day" should now be far above 100.
+1. On AI Studio's [API keys](https://aistudio.google.com/apikey) page, next to your key's project under **Billing Tier**, click **Set up billing**.
+2. Choose or create a billing account, pick **Prepay** and add at least $5: that is Tier 1.
+3. Bring the prepaid total to **$100**: Tier 2 follows automatically, no waiting period. (Pay-as-you-go instead: $100 paid *and* 3 days since your first payment.)
+4. Check your project's limits (see Google's [Rate limits](https://aistudio.google.com/docs/rate-limits) page); Google says upgrades usually show within 10 minutes.
 
-The prepaid credit is not an extra fee: the game's normal usage is drawn from it (a class of 30 costs about $4.50 a session at today's prices, see the table above). Tier 2 also raises the monthly spend cap from $250 to $2,000. Set a **budget alert** in Google Cloud Billing if you want an email before spending passes a figure you choose.
+The prepaid credit is not an extra fee: the game's normal usage is drawn from it (a class of 30 costs about $4.50 a session at today's prices, see the table above). Tier 2 also raises the monthly spend cap from $250 to $2,000. Set a [budget alert](https://docs.cloud.google.com/billing/docs/how-to/budgets) in Google Cloud Billing if you want an email before spending passes a figure you choose.
 
 Already have a Tier 2 key in a different project? Put it in `.env` as `GEMINI_API_KEY`. To re-record the pre-recorded lines with it without swapping keys: `node scripts/generate-wizard-voices.mjs --key-env BACKUP_GEMINI_API_KEY` (any variable name from `.env` works).
 
@@ -293,14 +300,22 @@ While `npm run dev` is running, `GET http://localhost:3001/api/usage` shows the 
 
 ### Deploy to Google Cloud Run (Scale-to-Zero)
 
-Requires the [gcloud CLI](https://cloud.google.com/sdk/docs/install) and a bash shell (macOS/Linux, or Git Bash/WSL on Windows):
+Requires the [gcloud CLI](https://docs.cloud.google.com/sdk/docs/install). For teachers (any OS, key included, plain-word errors):
 
 ```bash
 gcloud auth login
+npm run cloud:check -- --project your-gcp-project-id
+npm run cloud:start            # prints the class link; the project is remembered
+npm run cloud:stop             # after the course
+```
+
+The setup guide has copy-paste prompts for doing this with an AI helper. The Bash scripts below do the same for developers (macOS/Linux, or Git Bash/WSL):
+
+```bash
 PROJECT_ID=your-gcp-project-id REGION=europe-west1 ./infra/deploy-cloud-run.sh
 ```
 
-- **The default deploy has no server key.** Visitors play in Simulator Mode or paste their own key.
+- **The Bash script's default deploy has no server key** (`npm run cloud:start` includes it unless `--no-key`). Visitors play in Simulator Mode or paste their own key.
 - `DEPLOY_WITH_SERVER_KEY=1` stores the key from `.env` in **Secret Manager**, makes a class code (kept across redeploys; change it with `CLASS_CODE=...`), and prints the class link. Only class-link players use the key, never for avatar images, rate-limited per player.
 - Tear down: `PROJECT_ID=your-gcp-project-id ./infra/teardown.sh` (also deletes the stored key and class code)
 

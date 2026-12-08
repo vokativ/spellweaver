@@ -20,7 +20,11 @@
     "doctor": "node scripts/doctor.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "cloud:check": "node scripts/cloud.mjs check",
+    "cloud:start": "node scripts/cloud.mjs start",
+    "cloud:status": "node scripts/cloud.mjs status",
+    "cloud:stop": "node scripts/cloud.mjs stop"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

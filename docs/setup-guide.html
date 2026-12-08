@@ -497,24 +497,28 @@ NEVER print or echo the value of GEMINI_API_KEY — only report "configured" or 
         <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><strong>Google AI Studio API Keys</strong></a> and sign in with your Google account.</li>
         <li>Accept the Terms of Service if prompted.</li>
         <li>Click <strong>Create API key</strong> (in a new project or an existing Google Cloud project).</li>
-        <li>Copy your generated key (<code>AIza...</code>) and keep it private &mdash; <code>.env</code> is already excluded in <code>.gitignore</code>.</li>
+        <li>Copy your key and keep it private &mdash; <code>.env</code> is already excluded in <code>.gitignore</code>. Google's guide below shows each screen, and how to limit a key to the Gemini API.</li>
       </ol>
       <div class="links-row">
         <a class="btn btn-primary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Open Google AI Studio API Keys</a>
-        <a class="btn btn-ghost" href="https://ai.google.dev/gemini-api/docs/api-key" target="_blank" rel="noopener">Official API Key Docs</a>
+        <a class="btn btn-ghost" href="https://aistudio.google.com/docs/api-key" target="_blank" rel="noopener">Google's guide: Using Gemini API keys</a>
         <a class="btn btn-ghost" href="https://www.youtube.com/watch?v=JdKcFCLotZY" target="_blank" rel="noopener">YouTube: Google Cloud Easy Tutorial</a>
       </div>
 
       <h3>Teaching a whole class? Use a Tier 2 key for the wizard voice</h3>
       <p>The wizard's fixed lines are pre-recorded and never use your key. Only <em>generated</em> lines (AI tips and hints) call Gemini's voice models, and those have a <strong>daily limit</strong>: very few on a free key, <strong>100 a day per voice model on Tier 1</strong> (billing turned on), and far more on <strong>Tier 2</strong> (about 10,000 reported). When the limit is reached the game keeps working and the wizard uses the browser's own voice for tips until the next day, so on Tier 1 one class can use it up.</p>
+      <p>These steps follow Google's official <a href="https://aistudio.google.com/docs/billing" target="_blank" rel="noopener">Billing</a> guide (section &ldquo;Set up billing to access the Paid Tier&rdquo;), which has the current screens:</p>
       <ol>
-        <li>In <a href="https://aistudio.google.com/" target="_blank" rel="noopener">Google AI Studio</a>, open billing for your key's project and turn billing on (that is Tier 1).</li>
-        <li>Reach <strong>$100 total spend</strong> on that billing account: <strong>prepay $100 of credit</strong> for Tier 2 right away, or pay as you go and wait until $100 is paid <em>and</em> 3 days have passed since your first payment.</li>
-        <li>Within a few minutes, AI Studio's <strong>Rate limits</strong> page for your project should show the voice models' requests per day well above 100.</li>
+        <li>Open the <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">API keys</a> page in AI Studio. Next to your key's project, under <strong>Billing Tier</strong>, click <strong>Set up billing</strong>.</li>
+        <li>Choose or create a billing account (a card is needed), then pick <strong>Prepay</strong> and add at least $5. That is <strong>Tier 1</strong>, usually straight away.</li>
+        <li>For <strong>Tier 2</strong>, bring the prepaid total to <strong>$100</strong>: the upgrade happens by itself, with no waiting period. (With pay-as-you-go instead of prepay, Tier 2 comes once $100 is paid <em>and</em> 3 days have passed since your first payment.)</li>
+        <li>Check it: AI Studio's rate-limit page for your project should show the voice models well above 100 requests per day. Google says upgrades usually show within 10 minutes.</li>
       </ol>
-      <p>The credit pays for the game's normal usage (about $4.50 per class of 30 per session at today's prices); it is not an extra fee. Tier 2 also raises the monthly spend cap from $250 to $2,000. Add a budget alert in Google Cloud Billing if you want a warning email.</p>
+      <p>The credit pays for the game's normal usage (about $4.50 per class of 30 per session at today's prices); it is not an extra fee. Tier 2 also raises the monthly spend cap from $250 to $2,000. Add a <a href="https://console.cloud.google.com/billing/budgets" target="_blank" rel="noopener">budget alert</a> if you want a warning email (alerts warn; they do not stop spending).</p>
       <div class="links-row">
-        <a class="btn btn-ghost" href="https://ai.google.dev/gemini-api/docs/rate-limits" target="_blank" rel="noopener">Official rate limits &amp; tiers</a>
+        <a class="btn btn-ghost" href="https://aistudio.google.com/docs/billing" target="_blank" rel="noopener">Google's guide: Billing &amp; tiers</a>
+        <a class="btn btn-ghost" href="https://aistudio.google.com/docs/rate-limits" target="_blank" rel="noopener">Google's guide: Rate limits</a>
+        <a class="btn btn-ghost" href="https://docs.cloud.google.com/billing/docs/how-to/budgets" target="_blank" rel="noopener">Google's guide: Budget alerts</a>
       </div>
     </section>
 
@@ -540,13 +544,20 @@ NEVER print or echo the value of GEMINI_API_KEY — only report "configured" or 
           <tr><td><strong>Each class</strong></td><td>Run one command; keep the laptop on, awake and on the school Wi-Fi</td><td>Nothing: the link keeps working (the laptop can be off)</td></tr>
           <tr><td><strong>Students can speak spells</strong></td><td>No, they type (browsers only allow the microphone on secure https links)</td><td>Yes (https link)</td></tr>
           <tr><td><strong>Works from home</strong></td><td>No</td><td>Yes</td></tr>
-          <tr><td><strong>Main risk</strong></td><td>Many school networks block devices from reaching each other. Test with one student device first.</td><td>One more Google tool to set up</td></tr>
+          <tr><td><strong>Main risk</strong></td><td>Many school networks block devices from reaching each other. Test with one student device first.</td><td>One more Google tool to set up (the check command tells you exactly what is missing)</td></tr>
+          <tr><td><strong>Your key</strong></td><td>In <code>.env</code> on your laptop</td><td>Locked in Google's Secret Manager; deleted again when you stop</td></tr>
+          <tr><td><strong>Start / stop</strong></td><td><code>npm run classroom</code> / Ctrl+C</td><td><code>npm run cloud:start</code> / <code>npm run cloud:stop</code></td></tr>
           <tr><td><strong>Extra cost</strong></td><td>None</td><td>Hosting usually stays in Cloud Run's free monthly allowance (it scales to zero)</td></tr>
         </tbody>
       </table>
       <div class="callout">
-        <strong>Which one?</strong> Path A is quicker to set up, so try it first if your school network lets devices see each other.
-        For regular classes, Path B is the reliable choice: one link, any network, and students can speak their spells.
+        <strong>We recommend Path B (Cloud Run).</strong> The difference is <em>where the game runs</em>.
+        On Path A it runs on your laptop, and students reach it over the school Wi-Fi with a plain <code>http://</code> address.
+        That brings three problems: school networks often block it, browsers turn the microphone off on plain <code>http</code> (so students can only type),
+        and the class stops the moment your laptop sleeps or leaves the network.
+        On Path B Google runs it for you at a secure <code>https://</code> address: it works on any network and at home, spoken spells work,
+        your laptop can be off, and your key sits in Secret Manager instead of a file. It costs 15 minutes once, and hosting usually stays free.
+        Path A is still fine for a quick try-out, or when you can't use Google Cloud.
       </div>
       <div class="callout">
         <strong>Your key stays protected on both paths.</strong> The game makes a <strong>class link</strong> for you (it ends in <code>?class=&hellip;</code>).
@@ -574,30 +585,60 @@ npm run classroom
         The laptop's network address can still change between days, so check the printed link before class.
       </p>
 
-      <h3>Path B &mdash; Put it on Google Cloud Run (one link for every class)</h3>
+      <h3>Path B &mdash; Put it on Google Cloud Run (recommended: one link for every class)</h3>
+      <p>Three commands do everything: <strong>check</strong> what is ready, <strong>start</strong> the game online, and <strong>stop</strong> it again. They work the same on Windows, macOS and Linux, and explain in plain words what to fix if something is missing.</p>
       <ol>
-        <li>Install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js</a> 22+ and the <a href="https://cloud.google.com/sdk/docs/install" target="_blank" rel="noopener">Google Cloud CLI</a>, download this project, and put your key in <code>.env</code> as in Path A.</li>
-        <li>Find your <strong>project ID</strong>: in AI Studio's <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">API keys</a> page it is shown next to your key (or run <code>gcloud projects list</code>).</li>
-        <li>Run the commands below (on Windows, in Git Bash or WSL). Answer <strong>y</strong> if asked to enable a Google service.</li>
-        <li>Share the <strong>class link</strong> printed at the end. It stays the same when you redeploy.</li>
+        <li>Install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js</a> 22+ and the Google Cloud CLI (<a href="https://docs.cloud.google.com/sdk/docs/install" target="_blank" rel="noopener">Google's install guide</a>), download this project, and put your key in <code>.env</code> as in Path A.</li>
+        <li>Sign in: run <code>gcloud auth login</code> and pick the Google account that owns your API key.</li>
+        <li>Find your <strong>project ID</strong>: it is the project shown next to your key on AI Studio's <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">API keys</a> page (or run <code>gcloud projects list</code>). Billing must be on for it, which it already is if you followed the Tier 1/Tier 2 steps; if not, see <a href="https://docs.cloud.google.com/billing/docs/how-to/modify-project" target="_blank" rel="noopener">Google's guide to turning on billing for a project</a>.</li>
+        <li>Run the commands below. The first start takes about 5 minutes and prints the <strong>class link</strong>. Share that link; it stays the same each time you start again.</li>
       </ol>
       <div class="code-box">
         <div class="code-header">
           <span>Path B: Cloud Run</span>
           <button class="copy-btn" type="button" data-copy-target="cloudrun-cmd">Copy</button>
         </div>
-        <pre id="cloudrun-cmd">gcloud auth login
-DEPLOY_WITH_SERVER_KEY=1 PROJECT_ID=your-project-id ./infra/deploy-cloud-run.sh
+        <pre id="cloudrun-cmd">npm install
+npm run cloud:check -- --project your-project-id   # changes nothing; lists what to fix
+npm run cloud:start -- --project your-project-id   # puts the game online, prints the class link
 
-# When the course is over (removes the game and its stored key):
-PROJECT_ID=your-project-id ./infra/teardown.sh</pre>
+npm run cloud:status    # is it online? shows the class link again
+npm run cloud:stop      # after the course: takes it offline and deletes the stored key</pre>
       </div>
       <ul>
-        <li>The script stores your key in Google's <strong>Secret Manager</strong> (not in plain settings), makes the class code, and lets class players use the wizard voice. Photo avatars never use your key.</li>
-        <li>It keeps hosting cost near zero: no server runs when nobody plays, and at most 2 run at once. That limits servers, not Gemini spend, so add a <a href="https://console.cloud.google.com/billing/budgets" target="_blank" rel="noopener">budget alert</a> too.</li>
-        <li>Link shared too widely? Redeploy with <code>CLASS_CODE=new-word</code> in front of the command; the old link stops using your key.</li>
-        <li>Without <code>DEPLOY_WITH_SERVER_KEY=1</code> the game is deployed with no key at all (players use Simulator Mode or paste their own key).</li>
+        <li>The project is remembered after the first start, so later commands need no <code>--project</code>.</li>
+        <li><strong>Your key:</strong> <code>cloud:start</code> hands it straight to Google's <a href="https://docs.cloud.google.com/secret-manager/docs/overview" target="_blank" rel="noopener">Secret Manager</a>; it never appears on screen. <code>cloud:stop</code> deletes it from Google Cloud again (the key itself keeps working in AI Studio until you delete it there).</li>
+        <li><strong>Cost:</strong> no server runs while nobody plays, and at most 2 run at once, so hosting usually stays inside Cloud Run's free monthly allowance (<a href="https://cloud.google.com/run/pricing" target="_blank" rel="noopener">Cloud Run pricing</a>). Gemini use is billed as usual; add a <a href="https://console.cloud.google.com/billing/budgets" target="_blank" rel="noopener">budget alert</a>.</li>
+        <li><strong>Link shared too widely?</strong> Run <code>npm run cloud:start -- --new-code</code>: the old link stops using your key.</li>
+        <li><strong>No key online:</strong> <code>npm run cloud:start -- --no-key</code> (players use Simulator Mode or their own key).</li>
+        <li>Want to see what Google does underneath? <a href="https://docs.cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-nodejs-service" target="_blank" rel="noopener">Google's Cloud Run quickstart</a> covers the same deploy and clean-up steps.</li>
       </ul>
+
+      <h4>Let an AI helper do it</h4>
+      <p>If you use an AI assistant that can run commands on your computer (for example Claude Code or Gemini CLI), open it in the project folder and paste one of these:</p>
+      <div class="code-box">
+        <div class="code-header">
+          <span>AI helper: put the game online</span>
+          <button class="copy-btn" type="button" data-copy-target="ai-cloud-start">Copy</button>
+        </div>
+        <pre id="ai-cloud-start">Help me put this game online on Google Cloud Run for my class.
+Run `npm install`, then `npm run cloud:check -- --project MY_PROJECT_ID`.
+If it reports a problem, explain the fix to me in plain words and wait while I do anything
+that needs my browser (signing in, turning on billing). Never show, print or copy my API key.
+When the check passes, run `npm run cloud:start` and give me the class link it prints.</pre>
+      </div>
+      <div class="code-box">
+        <div class="code-header">
+          <span>AI helper: take it offline</span>
+          <button class="copy-btn" type="button" data-copy-target="ai-cloud-stop">Copy</button>
+        </div>
+        <pre id="ai-cloud-stop">My course is over. In this project folder, run `npm run cloud:stop` to take the game
+offline on Google Cloud Run and delete the stored key, then run `npm run cloud:status`
+and confirm to me that it is offline.</pre>
+      </div>
+      <p style="font-size: 0.9rem; color: var(--ink-soft);">
+        Developers can still use the Bash scripts directly: <code>DEPLOY_WITH_SERVER_KEY=1 PROJECT_ID=&hellip; ./infra/deploy-cloud-run.sh</code> and <code>./infra/teardown.sh</code>.
+      </p>
 
       <h3>No key at all: Simulator Mode</h3>
       <p>

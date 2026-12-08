@@ -26,3 +26,6 @@ coverage/
 
 # Play-test recordings (player text)
 playtests/
+
+# Cloud Run: which project/region the teacher used (npm run cloud:*)
+.cloud-run.json
