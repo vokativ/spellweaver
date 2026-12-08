@@ -9,7 +9,8 @@
  * re-running this script records only what changed (clips are named by a hash of their text;
  * unchanged text reuses its file, and files no longer used are deleted).
  * Run: `node scripts/generate-wizard-voices.mjs` (`--force` re-records everything,
- * `--dry-run` lists what would be recorded without calling the API).
+ * `--dry-run` lists what would be recorded without calling the API,
+ * `--key-env NAME` uses another key from .env, e.g. a Tier 2 BACKUP_GEMINI_API_KEY).
  *
  * Every clip is recorded with the premium voice model only (no lite fallback; set
  * WIZARD_VOICE_MODEL to change it). `voices.json` records which model made each file, and
@@ -55,71 +56,11 @@ export function normalizeManifestKey(text) {
 const WIZARD_CLIPS = [
   // Zone 1: Astral Observatory Tutorial (src/game/engine.ts)
   {
-    slug: "z1-press-e-spark",
-    text: "Press E to seal the Fractured Spark!",
-  },
-  {
-    slug: "z1-nice-hit-vague",
-    text: "Nice hit! Now try saying something vague, like do something!",
-  },
-  {
-    slug: "z1-banish-imp-guardrail",
-    text: "Now banish the Imp with a guardrail, like frost only, avoid lanterns!",
-  },
-  {
-    slug: "z1-ring-invite-fire",
-    text: 'Imp banished! Now cast a fire ring around yourself — add "moves with me, don\'t hurt me" so it follows you safely!',
-  },
-  {
-    slug: "z1-ring-invite-thunder",
-    text: 'Imp banished! Now cast a thunder ring around yourself — add "moves with me, don\'t hurt me" so it follows you safely!',
-  },
-  {
-    slug: "z1-ring-invite-water",
-    text: 'Imp banished! Now cast a water ring around yourself — add "moves with me, don\'t hurt me" so it follows you safely!',
-  },
-  {
-    slug: "z1-ring-invite-rock",
-    text: 'Imp banished! Now cast a rock ring around yourself — add "moves with me, don\'t hurt me" so it follows you safely!',
-  },
-  {
-    slug: "z1-ring-mastered",
-    text: "Safe Ring mastered! Now a see-through Decoy appeared — cast with 'check it first' to shatter it!",
-  },
-  {
-    slug: "z1-ring-pinned-tutorial",
-    text: "Aha! Without a guardrail, your ring stayed pinned! Try walking into its rim, then recast with 'moves with me, don't hurt me'!",
-  },
-  {
     slug: "z1-ring-pinned-general",
     text: "Your ring stayed pinned! Add a guardrail like 'moves with me, don't hurt me' so it follows you safely.",
   },
-  {
-    slug: "z1-decoy-shattered",
-    text: "Decoy shattered! Step east into the Summoning Circle!",
-  },
-  {
-    slug: "z1-decoy-no-shadow",
-    text: "That Decoy is see-through! Add 'check if it's real' to shatter it.",
-  },
 
   // Zone 2: Summoning Circle (src/game/engine.ts)
-  {
-    slug: "z2-rec-scout",
-    text: "I set Scout to lock onto the nearest Imp's core and ignore butterflies. Giving an AI a clear target and clue stops it from getting distracted.",
-  },
-  {
-    slug: "z2-rec-ward",
-    text: "I set Ward to raise a front shield against incoming orbs and save 20% mana. Adding guardrails keeps your AI safe and prevents wasting energy.",
-  },
-  {
-    slug: "z2-rec-critic",
-    text: "I set Critic to check which targets are real and pop fake Decoys before you cast. Asking an AI to verify facts catches illusions before they trick you.",
-  },
-  {
-    slug: "z2-rec-all-done",
-    text: "All three helpers are already trained and synced! Step east through the archway to face the Courtyard Imps.",
-  },
   {
     slug: "z2-swarm-sync-ready",
     text: "Swarm Sync ready! Head east to the Moonlit Courtyard!",
@@ -307,11 +248,15 @@ async function main() {
     for (const c of missing) console.log(`  ${c.slug}  ${c.text}`);
     return;
   }
-  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  // --key-env NAME records with another key from .env (e.g. a higher-tier BACKUP_GEMINI_API_KEY)
+  const keyFlag = process.argv.indexOf("--key-env");
+  const keyEnv = keyFlag > 0 ? process.argv[keyFlag + 1] : "GEMINI_API_KEY";
+  const apiKey = (process.env[keyEnv] || "").trim();
   if (!apiKey) {
-    console.error("ERROR: GEMINI_API_KEY is not set in .env or environment.");
+    console.error(`ERROR: ${keyEnv} is not set in .env or environment.`);
     process.exit(1);
   }
+  console.log(`Using the key in ${keyEnv}.`);
 
   await fs.mkdir(OUT_DIR, { recursive: true });
   const useMp3 = await hasFfmpeg();
@@ -346,6 +291,12 @@ async function main() {
       }
       results.push(res);
       console.log(`  [${res.status}] ${res.slug} -> ${(res.bytes / 1024).toFixed(1)} KB`);
+      // Save progress after every clip, so an interrupted run resumes instead of starting over
+      if (res.status === "generated") {
+        previous[normalizeManifestKey(current.text)] = res.publicUrl;
+        await fs.writeFile(MANIFEST_PATH, `${JSON.stringify(previous, null, 2)}\n`, "utf8");
+        await fs.writeFile(VOICES_PATH, `${JSON.stringify(voices, null, 2)}\n`, "utf8");
+      }
     }
   }
 
