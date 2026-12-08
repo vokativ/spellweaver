@@ -14,7 +14,7 @@
 3. **Learn Prompting & Multi-Agent AI in 20 Minutes — No Code, No Login, $0** *(Best search-friendly title for self-learners and educators)*
 
 ### Thumbnail Concept
-- **Visual:** Split-screen screenshot of Stage 1 (`./screenshots/youtube/yt-02-z1-meadow.png`) or Stage 4 Hydra (`./screenshots/youtube/yt-06-z4-hydra.png`) on the right, with a clean dark-emerald gradient on the left.
+- **Visual:** Split-screen screenshot of Stage 1 (`./screenshots/youtube/yt-02-z1-cast.png`) or Stage 4 Hydra (`./screenshots/youtube/yt-06-z4-hydra.png`) on the right, with a clean dark-emerald gradient on the left.
 - **Foreground Callout:** Circle the real target's **dark ground shadow** with a bright gold arrow, and point a red dashed arrow at the floating **shadowless Mirage** (`FAKE`).
 - **Text Overlay (3 words max, bold sans-serif):** `TEACH AI IN 20 MIN` (or `4 AI HABITS`).
 - **Rule:** Keep the presenter's face small or omit it—the colorful RPG battle arena + ground shadow visual contrast does the heavy lifting in a feed full of gray ChatGPT screenshots.
@@ -98,7 +98,7 @@ This is **Spellweaver**. It is a free, open-source 20-minute browser game. No lo
 - **Targets on screen:** `Straw Dummy` (`middle` slot, dark ground shadow, Fire weakness) and `Mirage Dummy` (`bottom` slot, floating, **no shadow**)
 - **Starter Cards in Row 1:** `Frost bolt middle dummy` · `Check shadow on bottom dummy` · `Fire bolt middle dummy, verify shadow`
 
-> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-02-z1-meadow.png` — Zoom briefly on the ground shadows beneath `Straw Dummy` vs. the floating `Mirage Dummy`, then highlight the 4 Habit Gems (`◆ GOAL`, `● CONTEXT`, `⬡ RULES`, `▲ CHECK`) in the bottom dock.
+> **[SCREENSHOT / B-ROLL]:** `./screenshots/youtube/yt-02-z1-cast.png` — Zoom briefly on the ground shadows beneath `Straw Dummy` vs. the floating `Mirage Dummy`, then highlight the 4 Habit Gems (`◆ GOAL`, `● CONTEXT`, `⬡ RULES`, `▲ CHECK`) in the bottom dock.
 
 **[SPEAK]:**
 Here is Stage 1: **Observatory Meadow**. Notice two things right away. First, it is turn-based. There is no countdown timer, so nobody panics. Second, look at the ground.
@@ -175,7 +175,7 @@ That is the exact mental model behind modern multi-agent AI workflows: **Scout**
   - Starter Card: `Strike only top imp, avoid lantern, verify shadow`
   - **Key UI Button:** Glowing emerald **`Test Swarm`** button on the right side of Row 1!
 
-> **[SCREENSHOT / B-ROLL]:** Cut from `./screenshots/youtube/yt-04-z3-ring.png` (Protective Ring Trial) to `./screenshots/youtube/yt-05-z3-swarm-lab.png` (Swarm Lab showing the Crystal Lantern in the center lane and the emerald `Test Swarm` button).
+> **[SCREENSHOT / B-ROLL]:** Cut from `./screenshots/youtube/yt-04-z3-ring.png` (Protective Ring Trial) to `./screenshots/youtube/yt-05-z3-swarm.png` (Swarm Lab showing the Crystal Lantern in the center lane and the emerald `Test Swarm` button).
 
 **[SPEAK]:**
 Stage 3—the **Ancient Ruins**—is my favorite part of the game, because it teaches **guardrails** visually.
@@ -281,8 +281,8 @@ Links to the setup guide, the HR and teacher guides, the GitHub repo, and Google
 | Timestamp | Asset Path | What It Shows |
 | :--- | :--- | :--- |
 | `0:00` | `./screenshots/youtube/yt-01-onboarding.png` | Title / onboarding entry screen & welcoming meadow tone |
-| `0:45` | `./screenshots/youtube/yt-02-z1-meadow.png` | Stage 1 Observatory Meadow (`Straw Dummy` shadow vs. floating `Mirage Dummy` + 4 live Habit Gems) |
+| `0:45` | `./screenshots/youtube/yt-02-z1-cast.png` | Stage 1 Observatory Meadow (`Straw Dummy` shadow vs. floating `Mirage Dummy` + 4 live Habit Gems) |
 | `2:00` | `./screenshots/youtube/yt-03-z2-dojo.png` | Stage 2 Summoning Circle (`Scout`, `Ward`, `Critic` role delegation drills) |
 | `3:15` | `./screenshots/youtube/yt-04-z3-ring.png` | Stage 3A Protective Ring Trial (`Volley Imp A/B` + `"moves with me"` guardrail) |
-| `3:45` | `./screenshots/youtube/yt-05-z3-swarm-lab.png` | Stage 3B Swarm Lab (`Crystal Lantern` ally in center lane + glowing emerald `Test Swarm` button) |
+| `3:45` | `./screenshots/youtube/yt-05-z3-swarm.png` | Stage 3B Swarm Lab (`Crystal Lantern` ally in center lane + glowing emerald `Test Swarm` button) |
 | `4:45` | `./screenshots/youtube/yt-06-z4-hydra.png` | Stage 4 Hallucination Hydra Boss (3 heads, shadowed real head, golden Resonance finisher) |

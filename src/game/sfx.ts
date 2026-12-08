@@ -944,7 +944,7 @@ export class SoundEffects {
     }
 
     const clean = text
-      .replace(/[^\w\s.,!?'"-:;()]/g, ' ')
+      .replace(/[^\w\s.,!?'"\-:;()]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 420);

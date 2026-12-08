@@ -62,6 +62,8 @@ const safe = (handler) => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
 };
 
+const MAX_TRANSCRIPT_CHARS = 600;
+
 // Per-IP rate limits (in memory). Set a value to 0 to disable.
 const apiLimiter = createRateLimiter({
   name: "api",
@@ -105,7 +107,8 @@ router.get("/health", (_req, res) => {
 
 router.post("/cast", safe(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
-  const transcript = typeof body.transcript === "string" ? body.transcript : "";
+  // A spell is a sentence or two: cap it so nobody can burn the server key with huge prompts
+  const transcript = typeof body.transcript === "string" ? body.transcript.slice(0, MAX_TRANSCRIPT_CHARS) : "";
   const audio =
     body.audio && typeof body.audio === "object" && body.audio.base64
       ? {

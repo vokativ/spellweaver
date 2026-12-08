@@ -97,7 +97,7 @@ Works on **macOS, Linux and Windows 10/11** (PowerShell, cmd or Git Bash). Every
 
 | | macOS | Windows 10/11 | Linux |
 | :--- | :--- | :--- | :--- |
-| **Node.js 20+** (22 LTS recommended, includes npm) | `brew install node` or [nodejs.org](https://nodejs.org) | `winget install OpenJS.NodeJS.LTS` or [nodejs.org](https://nodejs.org) | your package manager, [nvm](https://github.com/nvm-sh/nvm) (`nvm install 22`) or [nodejs.org](https://nodejs.org) |
+| **Node.js 22+** (LTS, includes npm) | `brew install node` or [nodejs.org](https://nodejs.org) | `winget install OpenJS.NodeJS.LTS` or [nodejs.org](https://nodejs.org) | your package manager, [nvm](https://github.com/nvm-sh/nvm) (`nvm install 22`) or [nodejs.org](https://nodejs.org) |
 | **Git** (or *Code → Download ZIP* on GitHub) | `xcode-select --install` or `brew install git` | `winget install Git.Git` | `sudo apt install git` (or equivalent) |
 | **Browser** | Chrome or Edge for voice casting. Any modern browser works with the keyboard. | same | same |
 
@@ -281,4 +281,4 @@ See **[docs/setup-guide.html](docs/setup-guide.html)** for the full IT checklist
 
 ## Contributing
 
-Run `npm run check` before opening a PR. CI runs the same checks, plus a real `npm start` smoke test, on **Windows, macOS and Linux** with Node 20 and 22.
+Run `npm run check` before opening a PR. CI runs the same checks, plus a real `npm start` smoke test, on **Windows, macOS and Linux** with Node 22 and 24.

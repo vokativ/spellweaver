@@ -24,7 +24,7 @@ const QUICK = args.has("--quick");
 const PROD = args.has("--prod");
 const CHECK_KEY = args.has("--check-key");
 const IS_WIN = process.platform === "win32";
-const MIN_NODE_MAJOR = 20;
+const MIN_NODE_MAJOR = 22;
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code, s) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : s);

@@ -24,7 +24,7 @@ const audioCache = new Map();
 function normalizeText(raw) {
   if (typeof raw !== "string") return "";
   return raw
-    .replace(/[^\w\s.,!?'"-:;()]/g, " ")
+    .replace(/[^\w\s.,!?'"\-:;()]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_TEXT_LENGTH);

@@ -70,3 +70,14 @@ test("the recorder is off in production unless PLAYTEST_LOG is set", () => {
   assert.equal(playtestEnabled({ NODE_ENV: "production" }), false);
   assert.equal(playtestEnabled({ NODE_ENV: "production", PLAYTEST_LOG: "1" }), true);
 });
+
+test("oversized events are dropped from the play-test log", async () => {
+  const session = "2026-12-08T00-00-00-caps";
+  const res = await fetch(`${base}/api/playtest/events`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session, events: [{ type: "ok" }, { type: "huge", blob: "x".repeat(20_000) }] }),
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(read(session).map((e) => e.type), ["ok"]);
+});

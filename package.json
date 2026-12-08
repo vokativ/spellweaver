@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Calm 20-minute browser RPG that teaches universal AI prompting habits and multi-agent teamwork.",
   "engines": {
-    "node": ">=20.0.0",
+    "node": ">=22.0.0",
     "npm": ">=9"
   },
   "scripts": {

@@ -26,10 +26,26 @@ export function playtestDir(rootDir) {
   return path.join(rootDir, "playtests");
 }
 
+// One play-through is well under 1 MB; these caps stop a client from filling the disk
+const MAX_EVENT_BYTES = 16 * 1024;
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
 function appendLines(dir, session, events) {
   fs.mkdirSync(dir, { recursive: true });
-  const body = events.map((e) => JSON.stringify(e)).join("\n") + "\n";
-  fs.appendFileSync(path.join(dir, `${session}.jsonl`), body);
+  const file = path.join(dir, `${session}.jsonl`);
+  let size = 0;
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    // new file
+  }
+  if (size >= MAX_FILE_BYTES) return;
+  const body =
+    events
+      .map((e) => JSON.stringify(e))
+      .filter((line) => line.length <= MAX_EVENT_BYTES)
+      .join("\n") + "\n";
+  if (body.trim()) fs.appendFileSync(file, body);
 }
 
 /** Express middleware: wraps play-test requests in a usage context. */

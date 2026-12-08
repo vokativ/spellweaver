@@ -1410,13 +1410,6 @@ export class GameEngine implements IGameEngine {
     return null;
   }
 
-  /** Zone 3 trials start when you walk up to one of the imps on the map, not at a map line. */
-  private nearZone3Enemy(): boolean {
-    const alive = this.enemies.filter((e) => e.hp > 0 && e.poofTimer <= 0);
-    if (alive.length === 0) return this.player.x >= 690; // nothing on the map: the old east trigger
-    return alive.some((e) => Math.hypot(e.x - this.player.x, e.y - this.player.y) < 120);
-  }
-
   private getNextZone3EncounterKind(): BattleEncounterKind | null {
     if (!this.completedEncounters.has('z3_ring_trial')) return 'z3_ring_trial';
     if (!this.completedEncounters.has('z3_swarm_trial')) return 'z3_swarm_trial';
@@ -1446,14 +1439,6 @@ export class GameEngine implements IGameEngine {
           this.startBattleEncounter(nextDojo);
           return true;
         }
-      }
-    }
-
-    if (this.zoneId === 3) {
-      const nextZ3 = this.getNextZone3EncounterKind();
-      if (nextZ3 && this.nearZone3Enemy()) {
-        this.startBattleEncounter(nextZ3);
-        return true;
       }
     }
 
@@ -3046,15 +3031,7 @@ export class GameEngine implements IGameEngine {
         }
       }
     }
-    if (this.zoneId === 3 && this.nearZone3Enemy()) {
-      const nextZ3 = this.getNextZone3EncounterKind();
-      if (nextZ3) {
-        return {
-          label: nextZ3 === 'z3_ring_trial' ? 'Start the Ring Trial?' : 'Start the Swarm Trial?',
-          kind: 'battle',
-        };
-      }
-    }
+    // Zone 3 has no "start?" bubble: bumping into the roaming imp pack starts the trial
     if (this.zoneId === 4 && !this.completedEncounters.has('z4_hydra_boss') && this.player.x >= 460) {
       return { label: 'Face the Hydra?', kind: 'battle' };
     }
