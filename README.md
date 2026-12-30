@@ -328,3 +328,7 @@ See **[docs/setup-guide.html](docs/setup-guide.html)** for the full IT checklist
 ## Contributing
 
 Run `npm run check` before opening a PR. CI runs the same checks, plus a real `npm start` smoke test, on **Windows, macOS and Linux** with Node 22 and 24.
+
+## License
+
+Spellweaver is distributed under the **GNU General Public License v3.0 only** (`GPL-3.0-only`); see [`LICENSE`](LICENSE).
