@@ -800,6 +800,7 @@ export default function App() {
         mistakes={victorySummary?.mistakes ?? []}
         resolvedReviewHabits={victorySummary?.resolvedReviewHabits ?? []}
         fixedMistakesCount={victorySummary?.fixedMistakesCount ?? 0}
+        reviewCleared={Boolean(victorySummary?.reviewCleared)}
         onSpeakCoachLine={handleSpeakStoryNarration}
         onRecordMistakeFix={(mistakeId, habit, allCleared) => {
           const next = engineRef.current?.recordMistakeReviewFix?.(

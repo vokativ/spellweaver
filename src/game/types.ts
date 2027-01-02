@@ -218,6 +218,7 @@ export interface VictorySummary {
   mistakes?: MistakeRecord[];
   resolvedReviewHabits?: HabitKey[];
   fixedMistakesCount?: number;
+  reviewCleared?: boolean;
 }
 
 export interface CaptionMessage {

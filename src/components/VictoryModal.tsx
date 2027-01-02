@@ -50,6 +50,7 @@ export interface VictoryModalProps {
   mistakes?: MistakeRecord[];
   resolvedReviewHabits?: HabitKey[];
   fixedMistakesCount?: number;
+  reviewCleared?: boolean;
   onRecordMistakeFix?: (
     mistakeId: string,
     habit: HabitKey,
@@ -175,6 +176,7 @@ export function VictoryModal({
   mistakes = [],
   resolvedReviewHabits = [],
   fixedMistakesCount = 0,
+  reviewCleared = false,
   onRecordMistakeFix,
   onSpeakCoachLine,
 }: VictoryModalProps) {
@@ -217,10 +219,12 @@ export function VictoryModal({
   const allReviewItemsCleared =
     snapshotQueue.length > 0 &&
     snapshotQueue.every((it) => completedIds.includes(it.id));
+  const effectiveReviewCleared =
+    Boolean(reviewCleared) || allReviewItemsCleared;
   const grade = evaluatePassingGrade(
     habits,
     resolvedReviewHabits,
-    allReviewItemsCleared
+    effectiveReviewCleared
   );
   const rank = { title: grade.rankTitle, blurb: grade.rankBlurb };
   const elMeta = ELEMENT_META[playerElement];

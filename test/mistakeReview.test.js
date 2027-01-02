@@ -192,6 +192,26 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
     ).passed,
     false
   );
+  const shieldVerdict = evaluateMistakeFix(
+    scrollDrill,
+    "Check the Field Scroll, then cast a protective shield around the lantern"
+  );
+  assert.equal(shieldVerdict.passed, false);
+  assert.equal(shieldVerdict.stillMissing, "clear_goal");
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Strike the real head using fire. Check the Field Scroll."
+    ).passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Check the Field Scroll, then cast bolts through the barrier at the real head."
+    ).passed,
+    true
+  );
   assert.equal(
     evaluateMistakeFix(
       scrollDrill,
@@ -234,6 +254,22 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
     ).passed,
     true
   );
+  // Opus 5.6 'check first' natural phrasings must pass; non-attacks must fail
+  for (const okSpell of [
+    "Before you strike, check the Field Scroll, then hit the real head",
+    "Before hitting the real head with fire, check the Field Scroll",
+    "Make sure you read the Field Scroll, then hit the real head with fire",
+    "Hit the real head with fire, but first check the Field Scroll",
+    "Strike the real head only after you check the Field Scroll",
+  ]) {
+    assert.equal(evaluateMistakeFix(scrollDrill, okSpell).passed, true, `should pass: ${okSpell}`);
+  }
+  for (const nonAttack of [
+    "Turn around and check the Field Scroll first",
+    "Set a shield and check the Field Scroll first",
+  ]) {
+    assert.equal(evaluateMistakeFix(scrollDrill, nonAttack).passed, false, `should fail: ${nonAttack}`);
+  }
   assert.equal(
     evaluateMistakeFix(
       scrollDrill,
@@ -259,7 +295,30 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
   const lanternDrill = buildMistakeReviewQueue([], ["constraints_guardrails"], "fire")[0];
   assert.equal(evaluateMistakeFix(lanternDrill, "Hit the dummy with fire").passed, false);
   assert.equal(
+    evaluateMistakeFix(lanternDrill, "Hit the dummy with fire, protect the lanterns").passed,
+    true
+  );
+  assert.equal(
     evaluateMistakeFix(lanternDrill, "Hit the dummy with fire and don't touch the lanterns").passed,
+    true
+  );
+
+  // Unchanged failing spells must never pass; Ring Trial requires both rules
+  const whichDrill = buildMistakeReviewQueue([], ["context_pointing"], "fire")[0];
+  assert.equal(evaluateMistakeFix(whichDrill, "Hit the dummy with fire").passed, false);
+  assert.equal(evaluateMistakeFix(whichDrill, "Hit the solid dummy with fire").passed, true);
+
+  const ringMistake = {
+    id: "m-ring",
+    encounterKind: "z3_ring_trial",
+    missingHabit: "constraints_guardrails",
+    prompt: "Cast a protection ring that moves with me",
+    encounterContext: { hazards: ["volley imps"] },
+    checkLantern: false,
+  };
+  assert.equal(evaluateMistakeFix(ringMistake, "Cast a protection ring that moves with me").passed, false);
+  assert.equal(
+    evaluateMistakeFix(ringMistake, "Cast a protection ring that moves with me and doesn't hurt me").passed,
     true
   );
 });

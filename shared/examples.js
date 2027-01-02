@@ -43,12 +43,12 @@ export const STAGE_TRANSFER_BRIDGES = {
         " ",
         ["from the museum flyer pasted below", "context"],
         ". ",
-        ["Remove student names before pasting, and don't add items not in the flyer", "guard"],
+        ["Don't add items not in the flyer", "guard"],
         ". ",
         ["Quote the exact line so I can check the flyer", "check"],
         ".",
       ],
-      realWorldWhy: "Works in Gemini, Copilot, ChatGPT, or Claude — and you verify the flyer yourself.",
+      realWorldWhy: "Remove student names before pasting. Works in Gemini, Copilot, ChatGPT, or Claude — and you verify the flyer yourself.",
       fallbackTip:
         "Next stage, split big jobs across Scout, Ward, and Critic instead of one giant spell.",
       fallbackSpoken:
@@ -73,14 +73,14 @@ export const STAGE_TRANSFER_BRIDGES = {
       realWorldPrompt: [
         ["Step 1: pull the key facts from my class notes", "context"],
         ". ",
-        ["Step 2: don't guess (remove personal names before pasting)", "guard"],
+        ["Step 2: don't guess", "guard"],
         ". ",
         ["Step 3: quiz me with 5 questions", "goal"],
         " and ",
         ["give the page number so I can check my textbook", "check"],
         ".",
       ],
-      realWorldWhy: "Separates reading notes, checking rules, and making study questions.",
+      realWorldWhy: "Remove personal names before pasting. Separates reading notes, checking rules, and making study questions.",
       fallbackTip:
         "In the Garden Ruins, set clear safety rules so your spells never hurt fragile things or yourself.",
       fallbackSpoken:
@@ -103,12 +103,12 @@ export const STAGE_TRANSFER_BRIDGES = {
         " ",
         ["using my notes pasted below", "context"],
         ". ",
-        ["Don't write the essay for me (remove personal info before pasting)", "guard"],
+        ["Don't write the essay for me", "guard"],
         ". ",
         ["List which note each idea came from", "check"],
         ".",
       ],
-      realWorldWhy: "Keeps your own voice and protects private details like names or addresses.",
+      realWorldWhy: "Remove personal info before pasting. Keeps your own voice and protects private details like names or addresses.",
       fallbackTip:
         "For the Hydra, check the Field Scroll before striking — all three heads look completely real.",
       fallbackSpoken:
@@ -165,12 +165,12 @@ export const STAGE_TRANSFER_BRIDGES = {
         " ",
         ["from the attached PDF", "context"],
         ". ",
-        ["Remove client names before pasting, and don't change any figures", "guard"],
+        ["Don't change any figures", "guard"],
         ". ",
         ["Quote the page number for each claim so I can check the PDF", "check"],
         ".",
       ],
-      realWorldWhy: "Works in Gemini, Copilot, ChatGPT, or Claude — no vague guesses.",
+      realWorldWhy: "Remove client names before pasting. Works in Gemini, Copilot, ChatGPT, or Claude — no vague guesses.",
       fallbackTip:
         "Next stage, split big jobs across Scout, Ward, and Critic instead of one giant prompt.",
       fallbackSpoken:
@@ -195,14 +195,14 @@ export const STAGE_TRANSFER_BRIDGES = {
       realWorldPrompt: [
         ["Step 1: pull the key facts from this doc", "context"],
         ". ",
-        ["Step 2: flag anything risky (remove confidential data before pasting)", "guard"],
+        ["Step 2: flag anything risky", "guard"],
         ". ",
         ["Step 3: draft the reply", "goal"],
         " and ",
         ["cite the policy line for each promise so I can check it", "check"],
         ".",
       ],
-      realWorldWhy: "Separates extraction, boundary review, and drafting for sharper results.",
+      realWorldWhy: "Remove confidential data before pasting. Separates extraction, boundary review, and drafting for sharper results.",
       fallbackTip:
         "In the Garden Ruins, set explicit guardrails before AI touches live emails, numbers, or policies.",
       fallbackSpoken:
@@ -225,12 +225,12 @@ export const STAGE_TRANSFER_BRIDGES = {
         " ",
         ["using only the refund policy pasted below", "context"],
         ". ",
-        ["Remove account numbers before pasting, and don't change prices or dates", "guard"],
+        ["Don't change prices or dates", "guard"],
         ". ",
         ["Quote the policy line behind each promise", "check"],
         ".",
       ],
-      realWorldWhy: "Protects sensitive numbers, customer data, and policy commitments in daily work.",
+      realWorldWhy: "Remove account numbers before pasting. Protects sensitive numbers, customer data, and policy commitments in daily work.",
       fallbackTip:
         "For the Hydra, check the Field Scroll before striking — loud, polished fakes look completely real.",
       fallbackSpoken:
@@ -323,7 +323,7 @@ export const VICTORY_CHEATSHEET = {
       accent: "#F472B6",
       inGame: '"Cast a ring that moves with me and doesn\'t hurt me."',
       realWorld:
-        '"Remove account numbers before pasting. Edit this email for clarity without changing prices or dates."',
+        'Remove account numbers before pasting: "Edit this email for clarity without changing prices or dates."',
     },
     {
       stage: "Stage 4 · ▲ Check the Source",

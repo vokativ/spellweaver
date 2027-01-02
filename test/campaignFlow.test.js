@@ -455,3 +455,135 @@ test("Duolingo mistake tracking logs battle slips, persists on reload, and resol
   assert.equal(updated.fixedMistakesCount, 1);
   reloaded.destroy();
 });
+
+test("authoritative verdicts reconcile Ward/Team teach, Dummy 2 habit, Hydra stale feedback, Critic Scroll, and reviewCleared lock", async () => {
+  const { evaluatePassingGrade } = await import("../shared/mistakeReview.js");
+  const stepEngine = (eng, sec) => {
+    for (let i = 0; i < Math.ceil(sec / 0.05); i++) eng.battleArena.update(0.05);
+  };
+
+  // 1. Ward teach & Team teach score Avoid 1/1 with zero mistakes
+  {
+    const { fakeCanvas } = installBrowserStubs("");
+    const eng = new GameEngine(fakeCanvas, createFakeCtx(), { onHudUpdate: () => {} });
+    eng.mode = "battle";
+    eng.battleArena.startEncounter("z2_dojo_ward", { playerElement: "fire", swarmConfig: {} });
+    eng.battleArena.lessonStepIndex = 1; // teach step
+    eng.battleArena.enterLessonStep();
+    const wardSpell = "Protect the lantern";
+    eng.applyCastResult(evaluatePromptLocally(wardSpell, eng.getEncounterContext()), wardSpell);
+    stepEngine(eng, 2.0);
+    assert.equal(eng.habitMastery.constraints_guardrails.count, 1);
+    assert.equal(eng.habitMastery.constraints_guardrails.totalScore, 1);
+    assert.equal(eng.lastBattleMistake, null);
+    assert.equal(eng.mistakeLog.length, 0);
+
+    eng.battleArena.startEncounter("z2_dojo_critic", { playerElement: "fire", swarmConfig: {} });
+    eng.battleArena.lessonStepIndex = 3; // team teach step
+    eng.battleArena.enterLessonStep();
+    const teamSpell = "Take turns and share what you find";
+    eng.applyCastResult(evaluatePromptLocally(teamSpell, eng.getEncounterContext()), teamSpell);
+    stepEngine(eng, 3.5);
+    assert.equal(eng.habitMastery.constraints_guardrails.count, 2);
+    assert.equal(
+      eng.habitMastery.constraints_guardrails.totalScore,
+      2,
+      `team step debug: q=${eng.battleArena.lessonQueue.length} phase=${eng.battleArena.phase} pending=${Boolean(eng.pendingCastMistakeContext)} saved=${eng.battleArena.savedHelperJobs.team}`
+    );
+    assert.equal(eng.lastBattleMistake, null);
+    assert.equal(eng.mistakeLog.length, 0);
+    eng.destroy();
+  }
+
+  // 2. Dummy 2 bare 'Hit the dummy with fire' records context_pointing (not clear_goal) with non-stale reason
+  {
+    const { fakeCanvas } = installBrowserStubs("");
+    const eng = new GameEngine(fakeCanvas, createFakeCtx(), { onHudUpdate: () => {} });
+    eng.mode = "battle";
+    eng.battleArena.startEncounter("z1_tutorial", { playerElement: "fire", swarmConfig: {} });
+    eng.battleArena.trainingStage = 1;
+    eng.battleArena.setupEncounterTargets();
+    const spell = "Hit the dummy with fire";
+    eng.applyCastResult(evaluatePromptLocally(spell, eng.getEncounterContext()), spell);
+    stepEngine(eng, 1.0);
+    assert.ok(eng.lastBattleMistake, "Dummy 2 miss should populate lastBattleMistake");
+    assert.equal(eng.lastBattleMistake.missingHabit, "context_pointing");
+    assert.equal(eng.habitMastery.context_pointing.count, 1);
+    assert.equal(eng.habitMastery.context_pointing.totalScore, 0);
+    assert.doesNotMatch(eng.lastBattleMistake.whatWentWrong, /Perfect spell/i);
+    eng.destroy();
+  }
+
+  // 3. Hydra after perfect cast never leaks 'Perfect spell!' into the next mistake; trained Critic grants Scroll 1/1
+  {
+    const { fakeCanvas } = installBrowserStubs("");
+    const eng = new GameEngine(fakeCanvas, createFakeCtx(), { onHudUpdate: () => {} });
+    eng.mode = "battle";
+    eng.battleArena.startEncounter("z4_hydra_boss", { playerElement: "fire", swarmConfig: {} });
+    const perfect = "Check the Field Scroll first, hit the real Hydra head with fire, and avoid the Temple Lantern";
+    eng.applyCastResult(evaluatePromptLocally(perfect, eng.getEncounterContext()), perfect);
+    stepEngine(eng, 1.5);
+
+    eng.battleArena.scrollChecked = false;
+    const sloppy = "Hit the real Hydra head with fire";
+    eng.applyCastResult(evaluatePromptLocally(sloppy, eng.getEncounterContext()), sloppy);
+    stepEngine(eng, 1.0);
+    assert.ok(eng.lastBattleMistake);
+    assert.doesNotMatch(eng.lastBattleMistake.whatWentWrong, /Perfect spell/i);
+
+    eng.battleArena.startEncounter("z4_hydra_boss", {
+      playerElement: "fire",
+      swarmConfig: {},
+    });
+    eng.battleArena.setSavedHelperJobs({ critic: "check the Field Scroll before we strike" });
+    const prevVerifyCount = eng.habitMastery.verification.count;
+    const prevVerifyScore = eng.habitMastery.verification.totalScore;
+    const criticSpell = "Critic, hit the real head with fire, avoid the Temple Lantern";
+    eng.mistakeLog = [];
+    eng.applyCastResult(evaluatePromptLocally(criticSpell, eng.getEncounterContext()), criticSpell);
+    stepEngine(eng, 1.5);
+    assert.equal(eng.habitMastery.verification.count, prevVerifyCount + 1);
+    assert.equal(eng.habitMastery.verification.totalScore, prevVerifyScore + 1);
+    assert.equal(eng.mistakeLog.length, 0);
+    eng.destroy();
+  }
+
+  // 4. reviewCleared persists monotonically so a second optional review never revokes an earned pass
+  {
+    const { fakeCanvas } = installBrowserStubs("");
+    const eng = new GameEngine(fakeCanvas, createFakeCtx(), { onHudUpdate: () => {} });
+    for (const k of ["clear_goal", "context_pointing", "constraints_guardrails", "verification"]) {
+      eng.habitMastery[k] = { count: 20, totalScore: 13, avgScore: 0.65 };
+    }
+    for (let i = 0; i < 8; i++) {
+      eng.mistakeLog.push({
+        id: `m-lock-${i}`,
+        zoneId: 1,
+        encounterKind: "z1_tutorial",
+        encounterTitle: "Dummy",
+        prompt: `bad ${i}`,
+        missingHabit: ["clear_goal", "context_pointing", "constraints_guardrails", "verification"][i % 4],
+        whatWentWrong: "missing",
+        fixHint: "fix",
+        encounterContext: {},
+        requiresSource: false,
+        checkLantern: false,
+        resolved: false,
+        timestamp: i,
+      });
+    }
+    eng.triggerVictory();
+    let summary = eng.recordMistakeReviewFix("m-lock-0", "clear_goal", false);
+    summary = eng.recordMistakeReviewFix("m-lock-1", "context_pointing", false);
+    summary = eng.recordMistakeReviewFix("m-lock-2", "constraints_guardrails", true);
+    assert.equal(summary.reviewCleared, true);
+    const habitsPct = Object.fromEntries(
+      Object.entries(summary.habitMastery).map(([k, v]) => [k, Math.round(v.avgScore * 100)])
+    );
+    assert.equal(
+      evaluatePassingGrade(habitsPct, summary.resolvedReviewHabits, Boolean(summary.reviewCleared)).passed,
+      true
+    );
+    eng.destroy();
+  }
+});

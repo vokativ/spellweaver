@@ -232,11 +232,18 @@ export class GameEngine implements IGameEngine {
   private mistakeLog: MistakeRecord[] = [];
   private resolvedReviewHabits = new Set<HabitKey>();
   private fixedMistakesCount = 0;
+  private reviewCleared = false;
   private lastBattleMistake: MistakeRecord | null = null;
   private pendingCastMistakeContext: {
     prompt: string;
     encounter: EncounterContext;
     missing: HabitKey[];
+    requiredHabits: HabitKey[];
+    evaluatedPassed: Record<HabitKey, boolean>;
+    provisionalDeltas: Partial<Record<HabitKey, number>>;
+    provisionalMistakeId: string | null;
+    provisionalMistakeCreated: boolean;
+    reconciled: boolean;
     encounterKind: BattleEncounterKind;
     encounterTitle: string;
   } | null = null;
@@ -300,7 +307,7 @@ export class GameEngine implements IGameEngine {
       },
       onAudioEvent: (kind) => this.handleBattleAudioEvent(kind),
       onVictory: (kind) => this.handleBattleVictory(kind),
-      onAttemptVerdict: (outcome) => this.correctCastStats(outcome),
+      onAttemptVerdict: (outcome, detail) => this.correctCastStats(outcome, detail),
       onStuck: (payload) => {
         void fetchStuckCoaching(payload, this.zoneId, this.staticOffline, this.serverKeyConfigured).then((line) => {
           // Let the wizard finish the current sentence first (up to ~6s), then give the deeper hint
@@ -379,6 +386,7 @@ export class GameEngine implements IGameEngine {
         mistakeLog?: MistakeRecord[];
         resolvedReviewHabits?: HabitKey[];
         fixedMistakesCount?: number;
+        reviewCleared?: boolean;
       };
       if (Array.isArray(saved.completedEncounters)) {
         for (const k of saved.completedEncounters) this.completedEncounters.add(k);
@@ -420,6 +428,9 @@ export class GameEngine implements IGameEngine {
       }
       if (typeof saved.fixedMistakesCount === 'number') {
         this.fixedMistakesCount = saved.fixedMistakesCount;
+      }
+      if (saved.reviewCleared === true) {
+        this.reviewCleared = true;
       }
 
       if (saved.zoneId === 1 || saved.zoneId === 2 || saved.zoneId === 3 || saved.zoneId === 4) {
@@ -473,6 +484,7 @@ export class GameEngine implements IGameEngine {
           mistakeLog: this.mistakeLog.slice(-20),
           resolvedReviewHabits: [...this.resolvedReviewHabits],
           fixedMistakesCount: this.fixedMistakesCount,
+          reviewCleared: this.reviewCleared,
         })
       );
     } catch {
@@ -866,31 +878,63 @@ export class GameEngine implements IGameEngine {
     return entry;
   }
 
-  private correctCastStats(verdict: 'pass' | 'lucky' | 'miss'): void {
-    if (verdict === 'pass') {
+  private correctCastStats(
+    verdict: 'pass' | 'lucky' | 'miss',
+    detail?: { missingHabit?: HabitKey | null; feedbackLine?: string }
+  ): void {
+    if (this.pendingCastMistakeContext && !this.pendingCastMistakeContext.reconciled) {
+      const ctx = this.pendingCastMistakeContext;
+      ctx.reconciled = true;
+      // Revert provisional counts applied before the battle judge ran
+      for (const [key, delta] of Object.entries(ctx.provisionalDeltas) as Array<[HabitKey, number]>) {
+        const entry = this.habitMastery[key];
+        entry.count = Math.max(0, entry.count - 1);
+        entry.totalScore = Math.max(0, entry.totalScore - delta);
+        entry.avgScore = entry.count > 0 ? entry.totalScore / entry.count : 0;
+      }
+      if (verdict === 'pass') {
+        for (const key of ctx.requiredHabits) {
+          const entry = this.habitMastery[key];
+          entry.count += 1;
+          entry.totalScore += 1;
+          entry.avgScore = entry.totalScore / entry.count;
+        }
+        if (ctx.provisionalMistakeCreated && ctx.provisionalMistakeId) {
+          this.mistakeLog = this.mistakeLog.filter((m) => m.id !== ctx.provisionalMistakeId);
+        }
+        this.lastBattleMistake = null;
+        this.pendingCastMistakeContext = null;
+        this.saveProgress();
+      } else {
+        const missingHabit: HabitKey =
+          detail?.missingHabit ?? ctx.missing[0] ?? 'clear_goal';
+        for (const key of ctx.requiredHabits) {
+          const passed = key === missingHabit ? false : Boolean(ctx.evaluatedPassed[key]);
+          const entry = this.habitMastery[key];
+          entry.count += 1;
+          entry.totalScore += passed ? 1 : 0;
+          entry.avgScore = entry.totalScore / entry.count;
+        }
+        if (
+          ctx.provisionalMistakeCreated &&
+          ctx.provisionalMistakeId &&
+          ctx.missing[0] !== missingHabit
+        ) {
+          this.mistakeLog = this.mistakeLog.filter((m) => m.id !== ctx.provisionalMistakeId);
+        }
+        this.lastBattleMistake = this.recordMistakeEntry(
+          ctx.prompt,
+          missingHabit,
+          ctx.encounter,
+          ctx.encounterKind,
+          ctx.encounterTitle,
+          detail?.feedbackLine
+        );
+        this.saveProgress();
+      }
+    } else if (verdict === 'pass') {
       this.lastBattleMistake = null;
       this.pendingCastMistakeContext = null;
-    } else if (this.pendingCastMistakeContext) {
-      const ctx = this.pendingCastMistakeContext;
-      const bHud = this.battleArena.getHudState();
-      const missingHabit: HabitKey =
-        ctx.missing[0] ??
-        (/field scroll|check against what/i.test(bHud.lastFeedbackLine || '')
-          ? 'verification'
-          : /lantern|ring|hurt/i.test(bHud.lastFeedbackLine || '')
-            ? 'constraints_guardrails'
-            : /mirage|which one|solid/i.test(bHud.lastFeedbackLine || '')
-              ? 'context_pointing'
-              : 'clear_goal');
-      this.lastBattleMistake = this.recordMistakeEntry(
-        ctx.prompt,
-        missingHabit,
-        ctx.encounter,
-        ctx.encounterKind,
-        ctx.encounterTitle,
-        bHud.lastFeedbackLine
-      );
-      this.saveProgress();
     }
     const cast = this.statsCast;
     if (!cast) {
@@ -1497,6 +1541,7 @@ export class GameEngine implements IGameEngine {
     this.mistakeLog = [];
     this.resolvedReviewHabits.clear();
     this.fixedMistakesCount = 0;
+    this.reviewCleared = false;
     this.lastBattleMistake = null;
     this.pendingCastMistakeContext = null;
     this.storyIntroSeen = sandbox;
@@ -1620,6 +1665,13 @@ export class GameEngine implements IGameEngine {
       constraints_guardrails: 0,
       verification: 0,
     };
+    const evaluatedPassed: Record<HabitKey, boolean> = {
+      clear_goal: false,
+      context_pointing: false,
+      constraints_guardrails: false,
+      verification: false,
+    };
+    const provisionalDeltas: Partial<Record<HabitKey, number>> = {};
     for (const key of HABIT_KEYS as HabitKey[]) {
       const score = result.habits[key];
       if (!score) continue;
@@ -1628,10 +1680,13 @@ export class GameEngine implements IGameEngine {
         key === 'verification' && activeEncounter.sourceArtifact
           ? Boolean(result.sourceVerified)
           : Boolean(score.passed);
+      evaluatedPassed[key] = effectivePassed;
       if (requiredSet.has(key)) {
+        const delta = effectivePassed ? 1 : 0;
+        provisionalDeltas[key] = delta;
         const entry = this.habitMastery[key];
         entry.count += 1;
-        entry.totalScore += effectivePassed ? 1 : 0;
+        entry.totalScore += delta;
         entry.avgScore = entry.totalScore / entry.count;
       }
       if (!effectivePassed) {
@@ -1640,18 +1695,21 @@ export class GameEngine implements IGameEngine {
     }
     this.lastMissingHabits = result.outcome === 'miscast' ? missing : [];
 
-    // Capture Duolingo-style mistake diagnostic context for battle casts
+    // Capture Duolingo-style mistake diagnostic context for battle casts (reconciled by BattleArena verdict)
     if (this.mode === 'battle') {
       const bBefore = this.battleArena.getHudState();
       const orderedRequiredMissing = requiredHabitsList.filter((h) => missing.includes(h));
-      this.pendingCastMistakeContext = {
-        prompt: transcript.trim(),
-        encounter: activeEncounter,
-        missing: orderedRequiredMissing,
-        encounterKind: bBefore.encounterKind,
-        encounterTitle: bBefore.training?.title || bBefore.title,
-      };
+      let provisionalMistakeId: string | null = null;
+      let provisionalMistakeCreated = false;
       if (orderedRequiredMissing.length > 0) {
+        const prevLen = this.mistakeLog.length;
+        const existingMatch = this.mistakeLog.find(
+          (m) =>
+            !m.resolved &&
+            m.encounterKind === bBefore.encounterKind &&
+            m.missingHabit === orderedRequiredMissing[0] &&
+            m.prompt.toLowerCase() === transcript.trim().toLowerCase()
+        );
         this.lastBattleMistake = this.recordMistakeEntry(
           transcript.trim(),
           orderedRequiredMissing[0],
@@ -1659,9 +1717,24 @@ export class GameEngine implements IGameEngine {
           bBefore.encounterKind,
           bBefore.training?.title || bBefore.title
         );
+        provisionalMistakeId = this.lastBattleMistake.id;
+        provisionalMistakeCreated = !existingMatch && this.mistakeLog.length >= prevLen;
       } else {
         this.lastBattleMistake = null;
       }
+      this.pendingCastMistakeContext = {
+        prompt: transcript.trim(),
+        encounter: activeEncounter,
+        missing: orderedRequiredMissing,
+        requiredHabits: [...requiredHabitsList],
+        evaluatedPassed,
+        provisionalDeltas,
+        provisionalMistakeId,
+        provisionalMistakeCreated,
+        reconciled: false,
+        encounterKind: bBefore.encounterKind,
+        encounterTitle: bBefore.training?.title || bBefore.title,
+      };
     }
     this.saveProgress();
 
@@ -1690,13 +1763,6 @@ export class GameEngine implements IGameEngine {
       this.statsCast = { outcome: result.outcome, historyIndex: this.castHistory.length - 1 };
       this.xp += result.xpReward;
       this.battleArena.applyCastResult(transcript, result, this.familiars.config);
-      if (this.lastBattleMistake && this.pendingCastMistakeContext) {
-        const afterLine = this.battleArena.getHudState().lastFeedbackLine;
-        if (afterLine) {
-          this.lastBattleMistake.whatWentWrong = afterLine;
-          this.saveProgress();
-        }
-      }
       this.emitHudSnapshot();
       return;
     }
@@ -1984,10 +2050,11 @@ export class GameEngine implements IGameEngine {
     const habitsPct = Object.fromEntries(
       (HABIT_KEYS as HabitKey[]).map((k) => [k, Math.round(this.habitMastery[k].avgScore * 100)])
     ) as Record<HabitKey, number>;
+    const effectiveCleared = this.reviewCleared || allReviewItemsCleared;
     const grade = evaluatePassingGrade(
       habitsPct,
       [...this.resolvedReviewHabits],
-      allReviewItemsCleared
+      effectiveCleared
     );
     return {
       rank: grade.rankTitle,
@@ -2003,6 +2070,7 @@ export class GameEngine implements IGameEngine {
       mistakes: structuredClone(this.mistakeLog),
       resolvedReviewHabits: [...this.resolvedReviewHabits],
       fixedMistakesCount: this.fixedMistakesCount,
+      reviewCleared: effectiveCleared,
     };
   }
 
@@ -2028,9 +2096,17 @@ export class GameEngine implements IGameEngine {
       entry.totalScore += 1;
       entry.avgScore = entry.totalScore / entry.count;
     }
+    if (allCleared) {
+      const habitsPct = Object.fromEntries(
+        (HABIT_KEYS as HabitKey[]).map((k) => [k, Math.round(this.habitMastery[k].avgScore * 100)])
+      ) as Record<HabitKey, number>;
+      if (evaluatePassingGrade(habitsPct, [...this.resolvedReviewHabits], true).passed) {
+        this.reviewCleared = true;
+      }
+    }
     this.saveProgress();
     if (this.victoryOpen || this.victorySummary) {
-      this.victorySummary = this.buildVictorySummaryObject(allCleared);
+      this.victorySummary = this.buildVictorySummaryObject(this.reviewCleared || allCleared);
     }
     this.emitHudSnapshot();
     return this.victorySummary;

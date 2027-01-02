@@ -783,9 +783,10 @@
         &nbsp;&rarr;&nbsp; AI has to guess what you need.
       </p>
       <p class="annotated-prompt" id="annotatedPrompt">
+        <span style="font-size: 0.78em; color: var(--rose); font-weight: 700;">Before pasting: remove student names.</span><br />
         &ldquo;<span class="hl hl-g">Make a 5-item packing checklist</span>
         <span class="hl hl-c">from the museum flyer pasted below</span>.
-        <span class="hl hl-r">Remove student names before pasting, and don&rsquo;t add items not in the flyer</span>.
+        <span class="hl hl-r">Don&rsquo;t add items not in the flyer</span>.
         <span class="hl hl-v">Quote the exact line for each item so I can check it against the flyer</span>.&rdquo;
       </p>
       <div class="legend">
@@ -907,9 +908,10 @@
           kicker: "✦ Spellweaver Classroom Broadsheet · School Edition ✦",
           vague: "“Tell me about our class trip to the science museum.”",
           promptHtml:
+            '<span style="font-size: 0.78em; color: var(--rose); font-weight: 700;">Before pasting: remove student names.</span><br />' +
             '&ldquo;<span class="hl hl-g">Make a 5-item packing checklist</span> ' +
             '<span class="hl hl-c">from the museum flyer pasted below</span>. ' +
-            '<span class="hl hl-r">Remove student names before pasting, and don&rsquo;t add items not in the flyer</span>. ' +
+            '<span class="hl hl-r">Don&rsquo;t add items not in the flyer</span>. ' +
             '<span class="hl hl-v">Quote the exact line for each item so I can check it against the flyer</span>.&rdquo;',
           wardDesc:
             "Say what must stay untouched and never paste personal details like full names, addresses, or passwords.",
@@ -923,9 +925,10 @@
           kicker: "✦ Spellweaver Desk Broadsheet · Work Edition ✦",
           vague: "“Reply to this angry customer email.”",
           promptHtml:
+            '<span style="font-size: 0.78em; color: var(--rose); font-weight: 700;">Before pasting: remove account numbers.</span><br />' +
             '&ldquo;<span class="hl hl-g">Draft a calm 4-sentence reply</span> ' +
             '<span class="hl hl-c">using only the refund policy pasted below</span>. ' +
-            '<span class="hl hl-r">Remove account numbers before pasting, and don&rsquo;t change prices or dates</span>. ' +
+            '<span class="hl hl-r">Don&rsquo;t change prices or dates</span>. ' +
             '<span class="hl hl-v">Quote the exact policy line behind each promise so I can check it before sending</span>.&rdquo;',
           wardDesc:
             "State what must stay untouched (numbers, dates, promises) and keep private client or company data out.",

@@ -15,6 +15,7 @@ import {
   SPELL_THRESHOLDS,
   XP_REWARDS,
 } from "./constants.js";
+import { protectsFragile } from "./targetLooks.js";
 
 const FAMILIAR_DISPLAY_NAMES = {
   scout_sprite: "Scout Sprite",
@@ -55,6 +56,9 @@ const SCOPE_LIMIT_RE =
 
 const PROTECTED_ENTITY_RE =
   /\b(crystal lanterns?|lantern|lanterns|villager|villagers|ally|allies|shrine|friend|friends|myself|decor|butterfly|butterflies|bookshelf|bookshelves|teacup|pillars?)\b/gi;
+
+const PROTECT_GUARDRAIL_RE =
+  /\b(protect|protecting|guard|guarding|shield|shielding|defend|defending|save|saving|watch|watching)\b/gi;
 
 function normalizeQuotes(text) {
   return String(text || "")
@@ -434,11 +438,23 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
 
   // 3. constraints_guardrails
   let constraintProb = 0.1;
-  const negSpans = collectMatches(
+  const negatesProtection =
+    /\b(?:don'?t|do not|never|stop|ignore|skip)\s+(?:the\s+|that\s+)?(?:protect|protecting|guard|guarding|shield|shielding|defend|defending|save|saving|watch|watching)\b/i.test(
+      trimmed
+    );
+  const rawNegSpans = collectMatches(
     trimmed,
     NEGATIVE_GUARDRAIL_RE,
     "constraints_guardrails"
   );
+  const negSpans = negatesProtection
+    ? rawNegSpans.filter((s) => {
+        const after = trimmed.slice(s.end, s.end + 24);
+        return !/^\s+(?:the\s+|that\s+)?(?:protect|protecting|guard|guarding|shield|shielding|defend|defending|save|saving|watch|watching)\b/i.test(
+          after
+        );
+      })
+    : rawNegSpans;
   const scopeSpans = collectMatches(
     trimmed,
     SCOPE_LIMIT_RE,
@@ -449,9 +465,19 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
     PROTECTED_ENTITY_RE,
     "constraints_guardrails"
   );
+  const protectsLantern = protectsFragile(trimmed);
+  if (protectsLantern) {
+    allSpans.push(
+      ...collectUnnegatedMatches(
+        trimmed,
+        PROTECT_GUARDRAIL_RE,
+        "constraints_guardrails"
+      )
+    );
+  }
 
   let guardrailBonus = 0;
-  if (negSpans.length > 0) {
+  if (negSpans.length > 0 || protectsLantern) {
     guardrailBonus += 0.55;
     allSpans.push(...negSpans);
   }
@@ -460,7 +486,10 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
     allSpans.push(...scopeSpans);
   }
   constraintProb += Math.min(0.75, guardrailBonus);
-  if (protectedSpans.length > 0 && (negSpans.length > 0 || scopeSpans.length > 0)) {
+  if (
+    protectedSpans.length > 0 &&
+    (negSpans.length > 0 || scopeSpans.length > 0 || protectsLantern)
+  ) {
     constraintProb += 0.12;
     allSpans.push(...protectedSpans);
   } else if (protectedSpans.length > 0) {

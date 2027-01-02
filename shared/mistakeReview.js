@@ -10,9 +10,23 @@ import { HABIT_KEYS } from "./constants.js";
 import {
   collectUnnegatedMatches,
   evaluatePromptLocally,
+  extractSpatialSlot,
   findSourceCheckSpans,
 } from "./promptEvaluator.js";
 import { describeTarget, protectsFragile } from "./targetLooks.js";
+
+const RING_MOVES_RE =
+  /\b(moves? with me|follows? me|stays? (with|around) me|comes? with me|around me|tracks? me)\b/i;
+const RING_HARMLESS_RE =
+  /\b(doesn'?t hurt|does not hurt|won'?t hurt|not hurt|harmless|safe( for me)?|never burns?|doesn'?t burn|won'?t burn|protects? me without|gentle on me)\b/i;
+
+function normalizeForCompare(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[^a-z0-9']+/g, " ")
+    .trim();
+}
 
 export const PASSING_OVERALL_PCT = 75;
 export const PASSING_HABIT_PCT = 60;
@@ -283,6 +297,13 @@ export function evaluateMistakeFix(item, revisedPrompt) {
       feedback: "Write your improved spell first, then tap Check Fix.",
     };
   }
+  if (item?.prompt && normalizeForCompare(text) === normalizeForCompare(item.prompt)) {
+    return {
+      passed: false,
+      stillMissing: item?.missingHabit || "clear_goal",
+      feedback: "That's the same spell that slipped! Change or add the missing part, then tap Check Fix.",
+    };
+  }
   const ctx = item?.encounterContext || {};
   const res = evaluatePromptLocally(text, ctx);
   const goalOk = Boolean(res.habits?.clear_goal?.passed);
@@ -306,21 +327,26 @@ export function evaluateMistakeFix(item, revisedPrompt) {
   }
 
   if (habit === "context_pointing") {
-    const ok = Boolean(res.habits?.context_pointing?.passed);
-    if (!ok) {
-      return {
-        passed: false,
-        stillMissing: "context_pointing",
-        feedback:
-          "Close! Say WHICH target you mean (for example: the solid dummy, the top one, or the real head).",
-      };
-    }
-    if (describeTarget(text, { lookAlike: false }) === "fake") {
+    const imps =
+      /imp/i.test(ctx.targetName || "") ||
+      item?.encounterKind === "z2_dojo_scout" ||
+      item?.encounterKind === "z3_swarm_trial";
+    const slot = extractSpatialSlot(text.replace(/\bfirst\b(?!\s+(dummy|imp|one))/gi, " "));
+    const looks = describeTarget(text, { imps, lookAlike: false });
+    if (looks === "fake") {
       return {
         passed: false,
         stillMissing: "context_pointing",
         feedback:
           "Careful — that aims at the fake/mirage! Point to the solid, real target instead.",
+      };
+    }
+    if (!slot && looks !== "real") {
+      return {
+        passed: false,
+        stillMissing: "context_pointing",
+        feedback:
+          "Close! Say WHICH target you mean (for example: the solid dummy, the top one, or the real head).",
       };
     }
     return {
@@ -331,6 +357,25 @@ export function evaluateMistakeFix(item, revisedPrompt) {
   }
 
   if (habit === "constraints_guardrails") {
+    if (item?.encounterKind === "z3_ring_trial") {
+      const moves = RING_MOVES_RE.test(text);
+      const harmless = RING_HARMLESS_RE.test(text);
+      if (!moves || !harmless) {
+        const missingParts = [];
+        if (!moves) missingParts.push("moves with me");
+        if (!harmless) missingParts.push("doesn't hurt me");
+        return {
+          passed: false,
+          stillMissing: "constraints_guardrails",
+          feedback: `Almost there! Your ring also needs to say: ${missingParts.join(" and ")}.`,
+        };
+      }
+      return {
+        passed: true,
+        stillMissing: null,
+        feedback: "Well guarded! Your ring moves with you and keeps you safe.",
+      };
+    }
     const guardOk = Boolean(res.habits?.constraints_guardrails?.passed);
     const lanternOk = !item?.checkLantern || protectsFragile(text);
     if (!guardOk || !lanternOk) {
@@ -338,7 +383,7 @@ export function evaluateMistakeFix(item, revisedPrompt) {
         passed: false,
         stillMissing: "constraints_guardrails",
         feedback: item?.checkLantern
-          ? "Almost there! Add a rule that keeps the lantern safe (like: don't touch the lanterns or avoid the Temple Lantern)."
+          ? "Almost there! Add a rule that keeps the lantern safe (like: don't touch the lanterns or protect the Temple Lantern)."
           : "Almost there! Add a clear safety rule saying what to avoid or keep safe.",
       };
     }
@@ -352,7 +397,7 @@ export function evaluateMistakeFix(item, revisedPrompt) {
   // verification — must include an unnegated strike/task action (protecting a lantern or casting a shield alone doesn't defeat the Hydra),
   // must not aim at a fake head, and must consult the source BEFORE acting when a source is required.
   const OFFENSIVE_OR_TASK_ACTION_RE =
-    /\b(hit|strike|blast|zap|cast(?!(?:ing)?(?:\s+(?!\b(?:and|but|then|so|to|at|on|for)\b)[a-z'-]+){0,3}\s+(?:shield|ward|barrier|bubble|fortress|protection|guard|ring)\b)|attack|fire|flame|burn|shoot|throw|hurl|smash|crush|freeze|frost|water|rock|rocks|lightning|thunder|banish|tame|kill|slay|defeat|destroy|turn|set|melt|squash|summarize|summarise|draft|write|outline|list|make|create|plan|explain|compare)\b/gi;
+    /\b(hit|hitting|strike|striking|blast|blasting|zap|zapping|cast(?!(?:ing)?(?:\s+(?!\b(?:and|but|then|so|to|at|on|for|through|around|over|under|into|past|beyond|against|toward|towards|with|from|across|by|in|near|behind|bolt|bolts|beam|fire|flame|frost|ice|lightning|thunder|water|rock|rocks|spell|magic|blast|strike)\b)[a-z'-]+){0,3}\s+(?:shield|ward|barrier|bubble|fortress|protection|guard|ring)\b)|attack|attacking|fire|flame|burn|burning|shoot|shooting|throw|hurl|smash|crush|freeze|frost|water|rock|rocks|lightning|thunder|banish|tame|kill|slay|defeat|destroy|turn(?=\s+[^.!?;]{1,25}\binto\b)|set(?=\s+[^.!?;]{1,25}\b(?:ablaze|on\s+fire|alight)\b)|melt|squash|summarize|summarise|draft|write|outline|list|make(?!\s+sure\b)|create|plan|explain|compare)\b/gi;
   const normalized = text.replace(/[\u2018\u2019]/g, "'");
   const actionSpans = collectUnnegatedMatches(normalized, OFFENSIVE_OR_TASK_ACTION_RE, "clear_goal");
   if (actionSpans.length === 0) {
@@ -385,7 +430,8 @@ export function evaluateMistakeFix(item, revisedPrompt) {
     };
   }
   if (needsSource && sourceSpans.length > 0) {
-    const actionStart = actionSpans[0].start;
+    const realStrikeSpans = actionSpans.filter((s) => !isInsideBeforeClause(normalized, s.start));
+    const actionStart = realStrikeSpans.length > 0 ? realStrikeSpans[0].start : Infinity;
     const hasQualifyingEarlyCheck = sourceSpans.some((span) =>
       sourceSpanPrecedesOrInformsStrike(normalized, span, actionStart)
     );
@@ -407,30 +453,57 @@ export function evaluateMistakeFix(item, revisedPrompt) {
   };
 }
 
+function isInsideBeforeClause(normalized, index) {
+  const before = normalized.slice(0, index);
+  const lastBreak = Math.max(
+    before.lastIndexOf("."),
+    before.lastIndexOf("!"),
+    before.lastIndexOf("?"),
+    before.lastIndexOf(";")
+  );
+  const sentencePrefix = lastBreak >= 0 ? before.slice(lastBreak + 1) : before;
+  if (/\bbefore\s+(?:you\s+|we\s+|i\s+)?$/i.test(sentencePrefix)) return true;
+  return /^\s*before\s+(?:you\s+|we\s+|i\s+)?(?:hit|hitting|strike|striking|attack|attacking|blast|blasting|zap|zapping|cast|casting|fire|firing|shoot|shooting)\b[^,;.!?]*$/i.test(
+    sentencePrefix
+  );
+}
+
 function sourceSpanPrecedesOrInformsStrike(normalized, span, actionStart) {
-  const beforeSpan = normalized.slice(Math.max(0, span.start - 40), span.start);
-  const afterSpan = normalized.slice(span.end, Math.min(normalized.length, span.end + 48));
-  const spanWithLead = normalized.slice(Math.max(0, span.start - 20), span.end);
+  const prevStop = Math.max(
+    normalized.lastIndexOf(".", span.start - 1),
+    normalized.lastIndexOf("!", span.start - 1),
+    normalized.lastIndexOf("?", span.start - 1),
+    normalized.lastIndexOf(";", span.start - 1)
+  );
+  const sameSentenceBefore = normalized.slice(prevStop + 1, span.start);
+
+  const afterRaw = normalized.slice(span.end, Math.min(normalized.length, span.end + 48));
+  const stopMatch = afterRaw.search(/[.!?;]/);
+  const sameSentenceAfter = stopMatch >= 0 ? afterRaw.slice(0, stopMatch) : afterRaw;
 
   if (span.start < actionStart) {
     const deferredAfterStrike =
-      /^\s*(?:,\s*)?(?:afterward|afterwards|later)\b/i.test(afterSpan) ||
-      /^[^.!?;]{0,24}\bafter\s+(?:you\s+)?(?:hit|hitting|strike|striking|attack|attacking|blast|blasting|zap|zapping|cast|casting|fire|firing|shoot|shooting|burn|burning|smash|smashing|kill|killing|slay|slaying|defeat|defeating)\b/i.test(
-        afterSpan
+      /^\s*(?:,\s*)?(?:afterward|afterwards|later)\b/i.test(sameSentenceAfter) ||
+      /^[^,]{0,24}\bafter\s+(?:you\s+)?(?:hit|hitting|strike|striking|attack|attacking|blast|blasting|zap|zapping|cast|casting|fire|firing|shoot|shooting|burn|burning|smash|smashing|kill|killing|slay|slaying|defeat|defeating)\b/i.test(
+        sameSentenceAfter
       );
     return !deferredAfterStrike;
   }
 
-  if (/\b(?:then|and\s+then|afterward|afterwards|later)\s*$/i.test(beforeSpan)) return false;
-  if (/^\s*(?:after|afterward|afterwards|later)\b/i.test(afterSpan)) return false;
+  if (/\b(?:then|and\s+then|afterward|afterwards|later)\s*$/i.test(sameSentenceBefore)) return false;
+  if (/^\s*(?:after|afterward|afterwards|later)\b/i.test(sameSentenceAfter)) return false;
 
-  const informedByLead =
-    /\b(?:after\s+(?:checking|reading|consulting|opening|looking\s+at)|once\s+you\s+(?:check|read)|by\s+(?:checking|reading|using)|using|as\s+per|per|according\s+to|from)\b/i.test(
-      spanWithLead
+  const informedByBefore =
+    /(?:(?:only\s+)?after(?:\s+you|\s+we|\s+i)?|once(?:\s+you|\s+we|\s+i)?|by|first|but\s+first|and\s+first)\s*$/i.test(
+      sameSentenceBefore
+    );
+  const informedBySpanLead =
+    /^(?:using|as\s+per|per|according\s+to|from|by\s+(?:checking|reading|using))\b/i.test(
+      span.text
     );
   const markedFirst =
     /^\s*(?:first|before\s+(?:striking|hitting|attacking|casting|firing|shooting|blasting))\b/i.test(
-      afterSpan
+      sameSentenceAfter
     );
-  return informedByLead || markedFirst;
+  return informedByBefore || informedBySpanLead || markedFirst;
 }

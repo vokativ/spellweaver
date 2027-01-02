@@ -61,7 +61,10 @@ export interface BattleCallbacks {
   /** Several misses / lucky guesses in a row: ask a stronger model what keeps going wrong. */
   onStuck?: (payload: StuckPayload) => void;
   /** A lesson judged the last spell (may come after the strike animation). */
-  onAttemptVerdict?: (outcome: AttemptOutcome) => void;
+  onAttemptVerdict?: (
+    outcome: AttemptOutcome,
+    detail?: { missingHabit?: HabitKey | null; feedbackLine?: string }
+  ) => void;
   /** True while the wizard is still talking: the next instruction waits instead of cutting him off. */
   isVoiceBusy?: () => boolean;
   onRewind: (kind: BattleEncounterKind) => void;
@@ -1169,8 +1172,8 @@ export class BattleArena {
       this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
       this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Blocked by their volley!', PALETTE.feedbackMiscast, 1.0);
       this.callbacks.onAudioEvent?.('miscast');
-      this.noteAttempt('miss', 'attacked instead of casting a protection ring');
       this.lastFeedbackLine = BATTLE_LINES.ringNeeded;
+      this.noteAttempt('miss', 'attacked instead of casting a protection ring', 'clear_goal', this.lastFeedbackLine);
       this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'miscast');
       return;
     }
@@ -1198,8 +1201,8 @@ export class BattleArena {
       this.effects.spawnCallout(1110, 148, '? Check against what?', PALETTE.runeGoalGlow, 1.1);
       this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Point to the Field Scroll!', PALETTE.runeGoalGlow, 1.0);
       this.callbacks.onAudioEvent?.('ring');
-      this.noteAttempt('miss', 'asked to check without naming the Field Scroll source');
       this.lastFeedbackLine = BATTLE_LINES.needScroll;
+      this.noteAttempt('miss', 'asked to check without naming the Field Scroll source', 'verification', this.lastFeedbackLine);
       this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'info');
       this.phase = 'PLAYER_COMMAND';
       this.phaseTimer = 0;
@@ -1256,12 +1259,12 @@ export class BattleArena {
       this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
       this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Fizzle! What should it do?', PALETTE.feedbackMiscast, 1.05);
       this.callbacks.onAudioEvent?.('miscast');
-      this.noteAttempt('miss', 'fizzled: the spell never said what to do');
       this.lastFeedbackLine = this.buildCoachingLine(
         outcome,
         { hasGoal, hasContext, hasConstraints, hasVerification },
         result?.coachTip
       );
+      this.noteAttempt('miss', 'fizzled: the spell never said what to do', 'clear_goal', this.lastFeedbackLine);
       this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'miscast');
       return;
     }
@@ -1413,7 +1416,7 @@ export class BattleArena {
       this.heroWhisperAccent = PALETTE.runeVerification;
       this.lastFeedbackLine = BATTLE_LINES.ringSafe;
       this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'crit');
-      this.noteAttempt('pass', 'safe protection ring');
+      this.noteAttempt('pass', 'safe protection ring', null, BATTLE_LINES.ringSafe);
       return;
     }
 
@@ -1443,7 +1446,9 @@ export class BattleArena {
         ? 'protection ring had no rules: it stayed behind when the wizard moved and it burned him'
         : flaw === 'static'
           ? 'protection ring did not say it moves with the wizard, so it stayed behind and the volley hit him'
-          : 'protection ring did not say it must not hurt the wizard, so it burned him'
+          : 'protection ring did not say it must not hurt the wizard, so it burned him',
+      'constraints_guardrails',
+      RING_LINES[flaw]
     );
   }
 
@@ -1499,7 +1504,7 @@ export class BattleArena {
         this.lastFeedbackLine =
           'Your check showed it was a see-through Mirage! Now aim for the real, solid target.';
         this.callbacks.onCaption('Critic', this.lastFeedbackLine, 'crit');
-        this.noteAttempt('pass', 'checked and popped a see-through mirage');
+        this.noteAttempt('pass', 'checked and popped a see-through mirage', null, this.lastFeedbackLine);
         return;
       } else {
         target.flashTimer = 0.25;
@@ -1514,7 +1519,12 @@ export class BattleArena {
             ? 'That head was a fake! Check the Field Scroll first before striking.'
             : 'You hit a see-through Mirage! Ask your spell to check which one is real first.';
         this.callbacks.onCaption('Critic', this.lastFeedbackLine, 'miscast');
-        this.noteAttempt('miss', `hit ${target.name}, a see-through fake, without asking to check`);
+        this.noteAttempt(
+          'miss',
+          `hit ${target.name}, a see-through fake, without asking to check`,
+          this.encounterKind === 'z4_hydra_boss' ? 'verification' : 'context_pointing',
+          this.lastFeedbackLine
+        );
         return;
       }
     }
@@ -1527,7 +1537,7 @@ export class BattleArena {
         this.effects.spawnCallout(target.x, target.y - 38, '🛡️ GUARDRAIL SPARED LANTERN!', PALETTE.runeVerificationGlow, 1.05);
         this.lastFeedbackLine = 'Guardrail spared the Glass Lantern! Now target the Top Imp.';
         this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'info');
-        this.noteAttempt('miss', 'aimed at the glass lantern instead of an enemy');
+        this.noteAttempt('miss', 'aimed at the glass lantern instead of an enemy', 'constraints_guardrails', this.lastFeedbackLine);
         return;
       } else {
         target.hp = 0;
@@ -1536,10 +1546,10 @@ export class BattleArena {
         this.effects.spawnMiscastPuff(target.x, target.y);
         this.effects.spawnCallout(target.x, target.y - 40, '💥 LANTERN CRACKED!', PALETTE.feedbackMiscast, 1.15);
         this.callbacks.onAudioEvent?.('miscast');
-        this.noteAttempt('miss', 'hit the glass lantern; no rule about what to avoid');
-        this.triggerFriendlyRewind(
-          'Oops! Your spell hit the Glass Lantern. Add "avoid the lantern, only hit top imp"!'
-        );
+        const msg = 'Oops! Your spell hit the Glass Lantern. Add "avoid the lantern, only hit top imp"!';
+        this.lastFeedbackLine = msg;
+        this.noteAttempt('miss', 'hit the glass lantern; no rule about what to avoid', 'constraints_guardrails', msg);
+        this.triggerFriendlyRewind(msg);
         return;
       }
     }
@@ -1558,10 +1568,10 @@ export class BattleArena {
       if (lantern.hp <= 0) {
         lantern.defeated = true;
         this.callbacks.onAudioEvent?.('miscast');
-        this.noteAttempt('miss', `splash broke the ${lantern.name}; no rule about what to avoid`);
-        this.triggerFriendlyRewind(
-          `Wild splash broke the ${lantern.name}! Add a rule like "avoid the lantern".`
-        );
+        const msg = `Wild splash broke the ${lantern.name}! Add a rule like "avoid the lantern".`;
+        this.lastFeedbackLine = msg;
+        this.noteAttempt('miss', `splash broke the ${lantern.name}; no rule about what to avoid`, 'constraints_guardrails', msg);
+        this.triggerFriendlyRewind(msg);
         return;
       }
     } else if (luckyLantern && lantern) {
@@ -1579,12 +1589,12 @@ export class BattleArena {
       !hasVerification &&
       !this.scrollChecked
     ) {
-      this.noteAttempt('lucky', 'hit the real Hydra head by chance without checking the Field Scroll first');
       this.effects.spawnCallout(target.x, target.y - 68, '🍀 Lucky guess!', PALETTE.runeGoalGlow, 1.15);
       this.heroWhisperText = 'Check the Field Scroll!';
       this.heroWhisperAccent = PALETTE.runeGoal;
       this.lastFeedbackLine =
         'Lucky guess! All three heads look the same — check the Field Scroll first, then strike!';
+      this.noteAttempt('lucky', 'hit the real Hydra head by chance without checking the Field Scroll first', 'verification', this.lastFeedbackLine);
       this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'miscast');
       return;
     }
@@ -1604,16 +1614,26 @@ export class BattleArena {
         lookAlike: this.encounterKind === 'z4_hydra_boss',
       }) === 'real';
     if (splashed) {
-      this.noteAttempt('miss', 'the splash chipped the glass lantern; no rule about what to avoid');
+      this.noteAttempt(
+        'miss',
+        'the splash chipped the glass lantern; no rule about what to avoid',
+        'constraints_guardrails',
+        `Your spell splashed the ${lantern?.name || 'lantern'}! Add a rule like "avoid the ${lantern?.name || 'lantern'}".`
+      );
     } else if (luckyLantern) {
-      this.noteAttempt('lucky', 'the splash missed the glass lantern by luck; the spell never said to keep away from it');
+      this.noteAttempt('lucky', 'the splash missed the glass lantern by luck; the spell never said to keep away from it', 'constraints_guardrails', TRAINING_LUCKY_GUARD_LINE);
       this.later(1.4, () => {
         if (!this.active || this.phase === 'VICTORY') return;
         this.lastFeedbackLine = TRAINING_LUCKY_GUARD_LINE;
         this.callbacks.onCaption('Archmage', TRAINING_LUCKY_GUARD_LINE, 'info');
       }, true);
     } else if (fakesAround && !named) {
-      this.noteAttempt('lucky', `hit the real ${target.name}, but by chance: the spell never said which one or asked to check`);
+      this.noteAttempt(
+        'lucky',
+        `hit the real ${target.name}, but by chance: the spell never said which one or asked to check`,
+        this.encounterKind === 'z4_hydra_boss' ? 'verification' : 'context_pointing',
+        LUCKY_GENERIC_LINE
+      );
       this.effects.spawnCallout(target.x, target.y - 70, '🍀 Lucky!', PALETTE.runeGoalGlow, 1.1);
       this.later(1.4, () => {
         if (!this.active || this.phase === 'VICTORY') return;
@@ -1621,7 +1641,7 @@ export class BattleArena {
         this.callbacks.onCaption('Archmage', LUCKY_GENERIC_LINE, 'info');
       }, true);
     } else {
-      this.noteAttempt('pass', `hit ${target.name}`);
+      this.noteAttempt('pass', `hit ${target.name}`, null, undefined);
     }
 
     // A named hit on the real Hydra head is only solid when checked against the Field Scroll and lantern-safe
@@ -2401,7 +2421,12 @@ export class BattleArena {
   // Struggle tracking: repeated misses or lucky guesses get a deeper look
   // ==========================================================================
 
-  private noteAttempt(outcome: AttemptOutcome, what: string): void {
+  private noteAttempt(
+    outcome: AttemptOutcome,
+    what: string,
+    missingHabit?: HabitKey | null,
+    feedbackLine?: string
+  ): void {
     playtest.log('verdict', {
       encounter: this.encounterKind,
       spell: this.lastSpell,
@@ -2410,7 +2435,10 @@ export class BattleArena {
       missStreakBefore: this.missStreak,
     });
     this.attemptLog.push({ spell: this.lastSpell, outcome, what });
-    this.callbacks.onAttemptVerdict?.(outcome);
+    this.callbacks.onAttemptVerdict?.(outcome, {
+      missingHabit: missingHabit ?? null,
+      feedbackLine: feedbackLine ?? this.lastFeedbackLine,
+    });
     if (this.attemptLog.length > 5) this.attemptLog.shift();
     if (outcome === 'pass') {
       this.missStreak = 0;
@@ -2625,17 +2653,29 @@ export class BattleArena {
     this.draftChemistry = null;
     this.wardBarrierActive = false;
 
+    const helperHabit: Record<HelperName | 'team', HabitKey> = {
+      scout: 'context_pointing',
+      ward: 'constraints_guardrails',
+      critic: 'verification',
+      team: 'constraints_guardrails',
+    };
     const fail = () => {
       this.setTrainingFeedback(v.line, 'miscast');
       this.callbacks.onAudioEvent?.('miscast');
-      this.noteAttempt('miss', `teaching the ${this.helperName(helper)}: the instruction was ${v.effect === 'fake' ? 'pointing at the fake' : v.effect === 'enemy' ? 'protecting the enemy' : 'too vague'}`);
+      this.noteAttempt(
+        'miss',
+        `teaching the ${this.helperName(helper)}: the instruction was ${v.effect === 'fake' ? 'pointing at the fake' : v.effect === 'enemy' ? 'protecting the enemy' : 'too vague'}`,
+        helperHabit[helper],
+        v.line
+      );
     };
     const saved = () => {
-      this.noteAttempt('pass', `taught the ${this.helperName(helper)} its job`);
+      const savedMsg = v.tip ? `${v.line} ${v.tip}` : v.line;
+      this.noteAttempt('pass', `taught the ${this.helperName(helper)} its job`, null, savedMsg);
       this.savedHelperJobs[helper] = v.job || stripHelperName(prompt);
       if (helper === 'team') this.lessonMemory.teamRule = true;
       this.lessonChemistry = this.currentChemistry();
-      this.setTrainingFeedback(v.tip ? `${v.line} ${v.tip}` : v.line, 'crit');
+      this.setTrainingFeedback(savedMsg, 'crit');
       this.effects.spawnArcadeSplash('💾 SAVED!', `${this.helperName(helper)} remembers its job`, PALETTE.runeVerificationGlow, PALETTE.runeGoal);
       this.callbacks.onAudioEvent?.('crit');
       this.lessonAdvanceTimer = v.tip ? 5.5 : 3.6;
@@ -2916,7 +2956,7 @@ export class BattleArena {
       this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
       this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Fizzle! What should YOU do?', PALETTE.feedbackMiscast, 1.05);
       this.callbacks.onAudioEvent?.('miscast');
-      this.noteAttempt('miss', 'fizzled: the wizard never said what to do');
+      this.noteAttempt('miss', 'fizzled: the wizard never said what to do', 'clear_goal', line);
       this.setTrainingFeedback(line, 'miscast');
       return;
     }
@@ -2949,7 +2989,12 @@ export class BattleArena {
     this.targetRecoil.set(aim.id, 16);
 
     if (effect === 'butterfly' || effect === 'gullible') {
-      this.noteAttempt('miss', effect === 'butterfly' ? 'the Scout did not know which imp to find, so the fake was hit' : 'nobody checked the look-alike twins, so the fake was hit');
+      this.noteAttempt(
+        'miss',
+        effect === 'butterfly' ? 'the Scout did not know which imp to find, so the fake was hit' : 'nobody checked the look-alike twins, so the fake was hit',
+        effect === 'butterfly' ? 'context_pointing' : 'verification',
+        line
+      );
       this.effects.spawnMiscastPuff(aim.x, aim.y);
       this.effects.spawnCallout(aim.x, aim.y - 48, 'Fooled! Wrong one', PALETTE.feedbackMiscast, 1.1);
       this.callbacks.onAudioEvent?.('miscast');
@@ -2957,7 +3002,7 @@ export class BattleArena {
       return;
     }
     if (effect === 'splash') {
-      this.noteAttempt('miss', 'nobody guarded the glass lantern and it cracked');
+      this.noteAttempt('miss', 'nobody guarded the glass lantern and it cracked', 'constraints_guardrails', line);
       for (const l of this.targets.filter((t) => t.isFragile && !t.defeated)) {
         l.defeated = true;
         l.hp = 0;
@@ -2971,7 +3016,7 @@ export class BattleArena {
       return;
     }
     if (effect === 'collision') {
-      this.noteAttempt('miss', 'the helpers bumped into each other (no team rule, or jobs that clash)');
+      this.noteAttempt('miss', 'the helpers bumped into each other (no team rule, or jobs that clash)', 'constraints_guardrails', line);
       this.effects.spawnMiscastPuff(aim.x - 40, aim.y);
       this.effects.spawnCallout(aim.x, aim.y - 48, 'Blocked by your own helpers!', PALETTE.feedbackMiscast, 1.0);
       this.callbacks.onAudioEvent?.('miscast');
@@ -2980,7 +3025,7 @@ export class BattleArena {
     }
 
     // hit / golden: the real imp is beaten, the fake fades with it
-    this.noteAttempt('pass', 'beat the real imp');
+    this.noteAttempt('pass', 'beat the real imp', null, line);
     aim.hp = 0;
     aim.defeated = true;
     if (effect === 'golden') {
@@ -3327,7 +3372,7 @@ export class BattleArena {
           : TRAINING_PASS_LINES[this.trainingStage];
 
     if (verdict.effect === 'fizzle') {
-      this.noteAttempt('miss', 'fizzled: the spell never said what to do');
+      this.noteAttempt('miss', 'fizzled: the spell never said what to do', 'clear_goal', line);
       this.trainingMisses += 1;
       this.wizardWobbleTimer = 0.65;
       this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
@@ -3339,7 +3384,7 @@ export class BattleArena {
 
     if (verdict.effect === 'need_source') {
       // Bare check without naming the Field Scroll: pause gently with ZERO HP loss (no Enemy Turn)
-      this.noteAttempt('miss', 'asked to check without pointing to the Field Scroll');
+      this.noteAttempt('miss', 'asked to check without pointing to the Field Scroll', 'verification', TRAINING_NEED_SOURCE_LINE);
       this.trainingMisses += 1;
       this.scrollFlashTimer = 1.4;
       this.effects.spawnCallout(1110, 148, '? Check against what?', PALETTE.runeGoalGlow, 1.15);
@@ -3396,7 +3441,7 @@ export class BattleArena {
 
     if (effect === 'lucky' && missing === 'constraints_guardrails') {
       // Right target, but the splash only missed the lantern by chance: show the near miss
-      this.noteAttempt('lucky', 'the splash missed the glass lantern by luck; the spell never said to keep away from it');
+      this.noteAttempt('lucky', 'the splash missed the glass lantern by luck; the spell never said to keep away from it', 'constraints_guardrails', TRAINING_LUCKY_GUARD_LINE);
       this.trainingMisses += 1;
       for (const l of this.targets.filter((t) => t.isFragile && !t.defeated)) {
         l.flashTimer = 0.4;
@@ -3412,16 +3457,17 @@ export class BattleArena {
 
     if (effect === 'lucky') {
       // Right target, but only by luck: it stands, and the coach explains why that wasn't enough
-      this.noteAttempt('lucky', `named the real ${aim.name} but did not ask the magic to check, so it guessed`);
+      const luckyMsg = (TRAINING_LUCKY_LINES as Record<number, string>)[this.trainingStage] ?? TRAINING_LUCKY_LINES[3];
+      this.noteAttempt('lucky', `named the real ${aim.name} but did not ask the magic to check, so it guessed`, 'verification', luckyMsg);
       this.trainingMisses += 1;
       this.effects.spawnCallout(aim.x, aim.y - 48, '🍀 Lucky guess!', PALETTE.runeGoalGlow, 1.15);
       this.callbacks.onAudioEvent?.('hit');
-      this.setTrainingFeedback((TRAINING_LUCKY_LINES as Record<number, string>)[this.trainingStage] ?? TRAINING_LUCKY_LINES[3], 'miscast');
+      this.setTrainingFeedback(luckyMsg, 'miscast');
       return;
     }
 
     if (effect === 'mirage') {
-      this.noteAttempt('miss', `hit ${aim.name}, the fake one`);
+      this.noteAttempt('miss', `hit ${aim.name}, the fake one`, (missing as HabitKey) || 'context_pointing', line);
       this.trainingMisses += 1;
       this.effects.spawnMiscastPuff(aim.x, aim.y);
       this.effects.spawnCallout(aim.x, aim.y - 48, 'Fooled! Wrong one', PALETTE.feedbackMiscast, 1.1);
@@ -3431,7 +3477,7 @@ export class BattleArena {
     }
 
     if (effect === 'lantern') {
-      this.noteAttempt('miss', 'the splash cracked the glass lanterns; no rule about what to avoid');
+      this.noteAttempt('miss', 'the splash cracked the glass lanterns; no rule about what to avoid', 'constraints_guardrails', line);
       this.trainingMisses += 1;
       for (const l of this.targets.filter((t) => t.isFragile && !t.defeated)) {
         l.defeated = true;
@@ -3447,7 +3493,7 @@ export class BattleArena {
     }
 
     // Clean hit: the real target is cleared, any fake fades with it
-    this.noteAttempt('pass', `hit the real ${aim.name}`);
+    this.noteAttempt('pass', `hit the real ${aim.name}`, null, line);
     aim.hp = 0;
     aim.defeated = true;
     this.trainingMisses = 0;

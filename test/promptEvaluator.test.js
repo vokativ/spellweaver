@@ -173,3 +173,16 @@ test("hasSourceCheck binds action to source, preserves 'or' negation, and enforc
   assert.equal(hasSourceCheck("Look it up in the Field Scroll", "Field Scroll"), true);
   assert.equal(hasSourceCheck("See what the Field Scroll says", "Field Scroll"), true);
 });
+
+test("positive fragile protection counts as a guardrail while negated protection fails", () => {
+  for (const spell of [
+    "Protect the lantern",
+    "Hit the dummy with fire, protect the lanterns",
+    "Check the Field Scroll first, hit the real Hydra head with fire, and protect the Temple Lantern",
+  ]) {
+    const r = evaluatePromptLocally(spell);
+    assert.equal(r.habits.constraints_guardrails.passed, true, `guardrail should pass: ${spell}`);
+  }
+  assert.equal(evaluatePromptLocally("Don't protect the lantern").habits.constraints_guardrails.passed, false);
+  assert.equal(evaluatePromptLocally("Break the lantern").habits.constraints_guardrails.passed, false);
+});
