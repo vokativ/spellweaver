@@ -639,16 +639,28 @@ test("authoritative verdicts reconcile Ward/Team teach, Dummy 2 habit, Hydra sta
       assert.equal(eng.habitMastery.constraints_guardrails.totalScore, prevAvoid, badLantern);
     }
 
-    // Team Trial with untrained Critic must NOT credit verification when no check was requested
+    // Team Trial with untrained Scout/Critic credits Which for "purple imp" and does NOT credit Scroll
     eng.battleArena.startEncounter("z3_swarm_trial", { playerElement: "fire", swarmConfig: {} });
-    eng.battleArena.setSavedHelperJobs({ scout: "find the solid purple imp", ward: "protect the lantern" });
+    eng.battleArena.setSavedHelperJobs({ ward: "protect the lantern" });
+    const prevWhichCount = eng.habitMastery.context_pointing.count;
+    const prevWhichScore = eng.habitMastery.context_pointing.totalScore;
     const prevVerifyCount = eng.habitMastery.verification.count;
     const prevVerifyScore = eng.habitMastery.verification.totalScore;
     const noCheck = "Hit the purple imp with fire and avoid the lantern";
     eng.applyCastResult(evaluatePromptLocally(noCheck, eng.getEncounterContext()), noCheck);
     stepEngine(eng, 1.0);
+    assert.equal(eng.habitMastery.context_pointing.count, prevWhichCount + 1);
+    assert.equal(eng.habitMastery.context_pointing.totalScore, prevWhichScore + 1);
     assert.equal(eng.habitMastery.verification.count, prevVerifyCount + 1);
     assert.equal(eng.habitMastery.verification.totalScore, prevVerifyScore);
+
+    // Hydra "avoid the fake head and the Temple Lantern" credits Avoid 1/1
+    eng.battleArena.startEncounter("z4_hydra_boss", { playerElement: "fire", swarmConfig: {} });
+    const prevHydraAvoid = eng.habitMastery.constraints_guardrails.totalScore;
+    const hydraList = "Check the Field Scroll first, hit the real head with fire, and avoid the fake head and the Temple Lantern";
+    eng.applyCastResult(evaluatePromptLocally(hydraList, eng.getEncounterContext()), hydraList);
+    stepEngine(eng, 1.5);
+    assert.equal(eng.habitMastery.constraints_guardrails.totalScore, prevHydraAvoid + 1);
     eng.destroy();
   }
 });

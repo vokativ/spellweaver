@@ -496,7 +496,7 @@ function sourceSpanPrecedesOrInformsStrike(normalized, span, actionStart) {
   if (/^\s*(?:after|afterward|afterwards|later)\b/i.test(sameSentenceAfter)) return false;
 
   const informedByBefore =
-    /(?:(?:only\s+)?after(?:\s+you|\s+we|\s+i)?|once(?:\s+you(?:'ve|'ll)?|\s+we(?:'ve)?|\s+i(?:'ve)?)?|by|(?:but\s+|and\s+)?first\s*,?)\s*$/i.test(
+    /(?:(?:only\s+)?after(?:\s+(?:you(?:'ve|'ll|\s+have)?|we(?:'ve|\s+have)?|i(?:'ve|\s+have)?))?|once(?:\s+(?:you(?:'ve|'ll|\s+have)?|we(?:'ve|\s+have)?|i(?:'ve|\s+have)?))?|by|(?:but\s+|and\s+)?first\s*,?)\s*$/i.test(
       sameSentenceBefore
     );
   const informedBySpanLead =

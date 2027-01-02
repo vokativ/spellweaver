@@ -1641,9 +1641,14 @@ export class BattleArena {
         this.callbacks.onCaption('Archmage', LUCKY_GENERIC_LINE, 'info');
       }, true);
     } else {
+      const describedReal =
+        describeTarget(prompt || '', {
+          imps: target.kind === 'imp',
+          lookAlike: this.encounterKind === 'z4_hydra_boss',
+        }) === 'real';
       const credited: HabitKey[] = [];
       if (hasGoal) credited.push('clear_goal');
-      if (hasContext || Boolean(target.markedByScout)) credited.push('context_pointing');
+      if (hasContext || describedReal || Boolean(target.markedByScout)) credited.push('context_pointing');
       if (hasConstraints || lanternRule) credited.push('constraints_guardrails');
       if (hasVerification || Boolean(target.verifiedByCritic)) credited.push('verification');
       this.noteAttempt('pass', `hit ${target.name}`, null, undefined, credited);

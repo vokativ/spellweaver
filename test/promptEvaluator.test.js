@@ -7,6 +7,7 @@ import {
   buildDeterministicCoachTip,
   hasSourceCheck,
 } from "../shared/promptEvaluator.js";
+import { protectsFragile } from "../shared/targetLooks.js";
 
 const HABITS = ["clear_goal", "context_pointing", "constraints_guardrails", "verification"];
 
@@ -179,6 +180,17 @@ test("positive fragile protection counts as a guardrail while negated protection
     "Protect the lantern",
     "Hit the dummy with fire, protect the lanterns",
     "Check the Field Scroll first, hit the real Hydra head with fire, and protect the Temple Lantern",
+    "Check the Field Scroll first, hit the real head with fire, and avoid the fake head and the Temple Lantern",
+    "Check the Field Scroll first, hit the real head with fire, and do not hit the fake head or the Temple Lantern",
+    "Check the Field Scroll first, hit the real imp with fire, and avoid the fake one and the lantern",
+    "Hit the dummy with fire and be careful of the lanterns",
+    "Hit the dummy with fire and keep the fire off the lanterns",
+    "protect me and the lantern",
+    "stay clear of the lanterns",
+    "make sure the lanterns don't break",
+    "keep the lanterns from breaking",
+    "the lanterns must not be hit",
+    "Hit the dummy with fire and nothing else",
   ]) {
     const r = evaluatePromptLocally(spell);
     assert.equal(r.habits.constraints_guardrails.passed, true, `guardrail should pass: ${spell}`);
@@ -190,11 +202,20 @@ test("positive fragile protection counts as a guardrail while negated protection
     "Hit the dummy next to the lanterns with fire",
     "Hit the dummy with fire and light",
     "Check the Field Scroll first, hit the real Hydra head next to the Temple Lantern with fire",
+    "watch the lanterns burn",
   ]) {
     assert.equal(
       evaluatePromptLocally(notGuardrail).habits.constraints_guardrails.passed,
       false,
       `guardrail should fail: ${notGuardrail}`
     );
+  }
+  for (const notLanternRule of [
+    "Hit the real dummy, not the fake dummy beside the lantern.",
+    "avoid the mirage and hit the lantern",
+    "not the see-through one near the lantern",
+    "lanterns are not safe",
+  ]) {
+    assert.equal(protectsFragile(notLanternRule), false, `protectsFragile should fail: ${notLanternRule}`);
   }
 });

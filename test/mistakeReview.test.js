@@ -267,6 +267,8 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
     "Before smashing the real head, check the Field Scroll",
     "Make sure you read the Field Scroll, then hit the real head with fire",
     "Once you've checked the Field Scroll, hit the real head with fire",
+    "Hit the real head with fire after you've checked the Field Scroll",
+    "Hit the real head with fire after you have checked the Field Scroll",
     "Use fire on the real head. But first, check the Field Scroll",
     "Hit the real head with fire, but first check the Field Scroll",
     "Strike the real head only after you check the Field Scroll",
@@ -309,6 +311,22 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
     false
   );
   assert.equal(
+    evaluateMistakeFix(lanternDrill, "Hit the real dummy, not the fake dummy beside the lantern.").passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(lanternDrill, "avoid the mirage and hit the lantern").passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(lanternDrill, "Hit the dummy with fire and be careful of the lanterns").passed,
+    true
+  );
+  assert.equal(
+    evaluateMistakeFix(lanternDrill, "Hit the dummy with fire and keep the fire off the lanterns").passed,
+    true
+  );
+  assert.equal(
     evaluateMistakeFix(lanternDrill, "Hit the dummy with fire, protect the lanterns").passed,
     true
   );
@@ -335,6 +353,14 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
     evaluateMistakeFix(ringMistake, "Cast a ring that does not move with me and is not safe.").passed,
     false
   );
+  for (const badRing of [
+    "Cast a ring that moves away from me and is safe.",
+    "Cast a ring that never ever moves with me and is safe",
+    "Cast a ring around me that doesn't move and is safe",
+    "Cast a ring that moves with me and is not at all safe",
+  ]) {
+    assert.equal(evaluateMistakeFix(ringMistake, badRing).passed, false, `ring should fail: ${badRing}`);
+  }
   for (const okRing of [
     "Cast a protection ring that moves with me and doesn't hurt me",
     "Cast a ring that moves with me and doesn\u2019t hurt me",
@@ -344,6 +370,10 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
     "Cast a ring that moves with me and is gentle",
     "Cast a ring that moves with me and will not burn me",
     "Cast a ring that goes with me and is safe",
+    "Cast a ring that moves with me and never burns me",
+    "Cast a ring that moves with me and can't hurt me",
+    "Cast a ring that moves with me and doesn't ever hurt me",
+    "Cast a ring that moves with me and isn't dangerous",
   ]) {
     assert.equal(evaluateMistakeFix(ringMistake, okRing).passed, true, `ring should pass: ${okRing}`);
   }
