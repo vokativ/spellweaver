@@ -14,6 +14,7 @@ import {
   Crosshair,
 } from "lucide-react";
 import { humanizeLabel } from "../../shared/promptEvaluator.js";
+import { HABIT_FEEDBACK_META } from "../../shared/mistakeReview.js";
 import type {
   EncounterContext,
   FamiliarId,
@@ -24,6 +25,7 @@ import type {
   BattleHudState,
   BattleSlotId,
   FamiliarHudState,
+  MistakeRecord,
   ZoneId,
 } from "../game/types";
 import type { ListeningMode, LocalAnalysis } from "../hooks/useVoiceCaster";
@@ -49,6 +51,8 @@ export interface SpellCastBarProps {
   battle?: BattleHudState | null;
   showQuickCastChips: boolean;
   classroomSilentMode: boolean;
+  lastMistake?: MistakeRecord | null;
+  onEditLastMistake?: (prompt: string) => void;
   onToggleMic: () => void;
   onFocusType: () => void;
   onOpenShrine: () => void;
@@ -77,8 +81,8 @@ const RUNE_SPEC: Array<{
   {
     key: "clear_goal",
     shape: "◆",
-    label: "GOAL",
-    shortTip: "Goal",
+    label: "What",
+    shortTip: "What: say what to do",
     color: "#E5A935",
     className: "rune-goal",
     renderIcon: () => <Target size={13} aria-hidden="true" />,
@@ -86,8 +90,8 @@ const RUNE_SPEC: Array<{
   {
     key: "context_pointing",
     shape: "●",
-    label: "CONTEXT",
-    shortTip: "Context",
+    label: "Which",
+    shortTip: "Which: say which one",
     color: "#4BA3D9",
     className: "rune-context",
     renderIcon: () => <Compass size={13} aria-hidden="true" />,
@@ -95,8 +99,8 @@ const RUNE_SPEC: Array<{
   {
     key: "constraints_guardrails",
     shape: "⬡",
-    label: "RULES",
-    shortTip: "Rules",
+    label: "Avoid",
+    shortTip: "Avoid: say what to keep safe",
     color: "#D96B8A",
     className: "rune-constraints",
     renderIcon: () => <Shield size={13} aria-hidden="true" />,
@@ -104,8 +108,8 @@ const RUNE_SPEC: Array<{
   {
     key: "verification",
     shape: "▲",
-    label: "CHECK",
-    shortTip: "Check",
+    label: "Scroll",
+    shortTip: "Scroll: check the real source",
     color: "#3BB27A",
     className: "rune-verification",
     renderIcon: () => <CheckCircle2 size={13} aria-hidden="true" />,
@@ -246,6 +250,8 @@ export function SpellCastBar({
   battle,
   showQuickCastChips,
   classroomSilentMode,
+  lastMistake = null,
+  onEditLastMistake,
   onToggleMic,
   onFocusType,
   onOpenShrine,
@@ -274,7 +280,7 @@ export function SpellCastBar({
   );
 
   // ============================================================================
-  // Slay-the-Spire Minimalist Tactical Command Dock (2 crisp rows, ~120px tall)
+  // Tactical Battle Command Dock (pattern hint + starter cards + inline highlights + labeled gems)
   // ============================================================================
   if (isBattleActive && battle) {
     const isPlayerCommand = battle.phase === "PLAYER_COMMAND";
@@ -283,6 +289,12 @@ export function SpellCastBar({
     const activeSlotLabel = battle.selectedSlot
       ? SLOT_LABELS[battle.selectedSlot] ?? battle.selectedSlot
       : null;
+    const showAimControl =
+      battle.encounterKind !== "z1_tutorial" &&
+      battle.encounterKind !== "z2_dojo_scout" &&
+      battle.encounterKind !== "z2_dojo_ward" &&
+      battle.encounterKind !== "z2_dojo_critic" &&
+      battle.encounterKind !== "z4_hydra_boss";
 
     const handleCycleTarget = () => {
       if (isResolving || !onSelectBattleSlot || aliveTargets.length === 0) return;
@@ -304,11 +316,11 @@ export function SpellCastBar({
         className={`gg-cast-bar ${isListening ? "is-listening" : ""} ${
           isTypingFocused ? "is-typing" : ""
         }`}
-        aria-label="Tactical Spell Command Dock"
+        aria-label="Spell bar"
         style={{
           padding: "10px 14px",
-          gap: 8,
-          background: "rgba(18, 28, 22, 0.88)",
+          gap: 7,
+          background: "rgba(18, 28, 22, 0.90)",
           opacity: isResolving ? 0.56 : 1,
           transition: "opacity 180ms ease, border-color 150ms ease, box-shadow 150ms ease",
           borderColor: battle.resonanceReady
@@ -321,7 +333,25 @@ export function SpellCastBar({
             : "0 10px 28px rgba(10, 16, 12, 0.48)",
         }}
       >
-        {/* Row 1: Quick Spell Cards */}
+        {/* Non-clickable pattern hint (Dummy 2 & Dummy 3) */}
+        {battle.patternHint && (
+          <div
+            role="note"
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: "#FBE6A2",
+              padding: "3px 8px",
+              borderRadius: 6,
+              background: "rgba(229, 169, 53, 0.14)",
+              border: "1px dashed rgba(229, 169, 53, 0.45)",
+            }}
+          >
+            {battle.patternHint}
+          </div>
+        )}
+
+        {/* Row 1: Starter Spell Cards (when stage offers them) */}
         {quickCards.length > 0 && (
           <div
             style={{
@@ -340,7 +370,7 @@ export function SpellCastBar({
                   type="button"
                   disabled={isResolving}
                   onClick={() => handleQuickCardClick(card)}
-                  title="Click to load spell — then press Cast or tweak"
+                  title="Click to copy into your spell box"
                   style={{
                     flex: 1,
                     minWidth: 0,
@@ -359,10 +389,6 @@ export function SpellCastBar({
                     textAlign: "left",
                     whiteSpace: "normal",
                     cursor: isResolving ? "default" : "pointer",
-                    boxShadow: isSelectedCard
-                      ? `0 0 10px ${accent.border}`
-                      : "0 2px 6px rgba(0, 0, 0, 0.25)",
-                    transition: "background 120ms ease, border-color 120ms ease, transform 120ms ease",
                   }}
                 >
                   <span
@@ -387,11 +413,144 @@ export function SpellCastBar({
                 </button>
               );
             })}
-
           </div>
         )}
 
-        {/* Row 2: Single Cast Row (Mic + Input + 4 Habit Gems + Target Pill + Safe Ring + Golden Cast) */}
+        {/* Duolingo-style immediate mistake diagnostic banner */}
+        {lastMistake && battle.phase !== 'VICTORY' && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              flexWrap: "wrap",
+              padding: "8px 11px",
+              borderRadius: 10,
+              background: "rgba(127, 29, 29, 0.36)",
+              border: "1.5px solid rgba(251, 146, 60, 0.65)",
+              color: "#FEF3C7",
+              fontSize: 12.5,
+              lineHeight: 1.35,
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, flex: 1 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    padding: "1px 8px",
+                    borderRadius: 9999,
+                    background: "rgba(251, 146, 60, 0.25)",
+                    border: "1px solid rgba(251, 146, 60, 0.7)",
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: "#FED7AA",
+                  }}
+                >
+                  {(HABIT_FEEDBACK_META as Record<HabitKey, { shape: string; missingTitle: string }>)[
+                    lastMistake.missingHabit
+                  ].shape}{" "}
+                  {(HABIT_FEEDBACK_META as Record<HabitKey, { shape: string; missingTitle: string }>)[
+                    lastMistake.missingHabit
+                  ].missingTitle}
+                </span>
+                <span style={{ color: "#FECACA", fontSize: 11.5, fontStyle: "italic" }}>
+                  &ldquo;{lastMistake.prompt.slice(0, 80)}
+                  {lastMistake.prompt.length > 80 ? "…" : ""}&rdquo;
+                </span>
+              </div>
+              <span style={{ color: "#FFFBEB", fontWeight: 600 }}>
+                {lastMistake.whatWentWrong}
+              </span>
+            </div>
+            {onEditLastMistake && (
+              <button
+                type="button"
+                onClick={() => onEditLastMistake(lastMistake.prompt)}
+                style={{
+                  flexShrink: 0,
+                  padding: "5px 10px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(254, 215, 170, 0.7)",
+                  background: "rgba(251, 191, 36, 0.2)",
+                  color: "#FEF3C7",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Edit &amp; Retry
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Screen-reader copy of the on-canvas Field Scroll rule */}
+        {battle.fieldScrollText && (
+          <div className="gg-sr-only" role="note" aria-live="polite">
+            Field Scroll: {battle.fieldScrollText}
+          </div>
+        )}
+
+        {/* Row 2: Labeled 4 Habit Gems (with ARIA status parity) */}
+        <div
+          role="list"
+          aria-label="Four habits checklist"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "wrap",
+          }}
+        >
+          {RUNE_SPEC.map((rune) => {
+            const passed =
+              rune.key === "verification" && encounter.sourceArtifact
+                ? Boolean(localAnalysis.sourceVerified)
+                : Boolean(localAnalysis.habits[rune.key]?.passed);
+            const required = encounter.requiredHabits.includes(rune.key);
+            const shaking = shakingHabits.includes(rune.key);
+            return (
+              <span
+                key={rune.key}
+                role="listitem"
+                aria-label={`${rune.label}: ${passed ? "found" : required ? "missing" : "optional"}`}
+                title={rune.shortTip}
+                className={shaking ? "is-shaking" : undefined}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  height: 22,
+                  padding: "0 8px",
+                  borderRadius: "var(--radius-pill)",
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  background: passed ? `${rune.color}33` : "rgba(20, 30, 22, 0.85)",
+                  color: passed ? "#F8FAFC" : rune.color,
+                  border: passed
+                    ? `1.5px solid ${rune.color}`
+                    : required
+                      ? "1.5px solid rgba(245, 197, 66, 0.65)"
+                      : "1px solid rgba(255, 255, 255, 0.16)",
+                  opacity: passed ? 1 : required ? 0.92 : 0.48,
+                  transition: "all 140ms ease",
+                }}
+              >
+                <span aria-hidden="true">{rune.shape}</span>
+                <span>{rune.label}</span>
+                {passed && <span aria-hidden="true">✓</span>}
+              </span>
+            );
+          })}
+        </div>
+
+        {/* Row 3: Mic + Highlighted Spell Input + Optional Aim + Safe Ring + Cast */}
         <div
           style={{
             display: "flex",
@@ -412,128 +571,83 @@ export function SpellCastBar({
             aria-label={isListening ? "Stop and cast spell" : "Speak spell"}
             title={
               speechSupported
-                ? "Tap or Hold [SPACE] to speak"
-                : "Voice unavailable — type your spell"
+                ? "Hold or tap SPACE to speak"
+                : "Microphone unavailable — type your spell"
             }
           >
             {speechSupported ? <Mic size={18} /> : <MicOff size={16} />}
           </button>
 
-          <input
-            ref={inputRef}
-            type="text"
-            className="gg-cast-input"
-            style={{ flex: 1, minWidth: 0, height: 38 }}
-            value={transcript}
-            disabled={isResolving}
-            onChange={(e) => onTranscriptChange(e.target.value)}
-            onFocus={() => onTypingFocusChange(true)}
-            onBlur={() => onTypingFocusChange(false)}
-            placeholder={
-              isResolving
-                ? "Resolving turn..."
-                : isListening
-                  ? isMicHot
-                    ? "Listening... speak your spell"
-                    : "Warming mic..."
-                  : classroomSilentMode
-                    ? "Type your spell..."
-                    : "Speak [Space] or type your spell..."
-            }
-            aria-label="Tactical spell incantation input"
-            autoComplete="off"
-          />
-
-          {/* 4 Compact Habit Gem Indicators (light up live as you type) */}
-          <div
-            role="list"
-            aria-label="4 AI Habit Gems"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              flexShrink: 0,
-            }}
-          >
-            {RUNE_SPEC.map((rune) => {
-              const passed = Boolean(localAnalysis.habits[rune.key]?.passed);
-              const required = encounter.requiredHabits.includes(rune.key);
-              const shaking = shakingHabits.includes(rune.key);
-              return (
-                <span
-                  key={rune.key}
-                  role="listitem"
-                  title={rune.shortTip}
-                  className={shaking ? "is-shaking" : undefined}
-                  style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 12,
-                    fontWeight: 800,
-                    background: passed ? rune.color : "rgba(20, 30, 22, 0.82)",
-                    color: passed ? "#0F172A" : rune.color,
-                    border: passed
-                      ? `1.5px solid ${rune.color}`
-                      : required
-                        ? "1.5px solid rgba(245, 197, 66, 0.78)"
-                        : "1px solid rgba(255, 255, 255, 0.16)",
-                    boxShadow: passed
-                      ? `0 0 10px ${rune.color}99`
-                      : required
-                        ? "0 0 6px rgba(245, 197, 66, 0.30)"
-                        : "none",
-                    opacity: passed ? 1 : required ? 0.92 : 0.45,
-                    transition: "all 140ms ease",
-                  }}
-                >
-                  {rune.shape}
-                </span>
-              );
-            })}
+          <div className="gg-cast-field-wrap" style={{ flex: 1, minWidth: 0 }}>
+            {transcript.trim().length > 0 && (
+              <div className="gg-live-highlights" aria-hidden="true">
+                {renderHighlightedTranscript(transcript, localAnalysis.highlights)}
+              </div>
+            )}
+            <input
+              ref={inputRef}
+              type="text"
+              className="gg-cast-input"
+              style={{ width: "100%", height: 38 }}
+              value={transcript}
+              disabled={isResolving}
+              onChange={(e) => onTranscriptChange(e.target.value)}
+              onFocus={() => onTypingFocusChange(true)}
+              onBlur={() => onTypingFocusChange(false)}
+              placeholder={
+                isResolving
+                  ? "Watching what happens..."
+                  : isListening
+                    ? isMicHot
+                      ? "Listening... speak your spell"
+                      : "Starting mic..."
+                    : classroomSilentMode
+                      ? "Type your spell..."
+                      : "Speak [Space] or type your spell..."
+              }
+              aria-label="Write your spell"
+              autoComplete="off"
+            />
           </div>
 
-          {/* Active Target Micro-Pill (click any foe on screen, or click pill to cycle) */}
-          <button
-            type="button"
-            disabled={isResolving || aliveTargets.length === 0}
-            onClick={handleCycleTarget}
-            title="Active target — click any foe on screen or click here to cycle"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              height: 30,
-              padding: "0 9px",
-              borderRadius: "var(--radius-pill)",
-              background: activeSlotLabel
-                ? "rgba(229, 169, 53, 0.18)"
-                : "rgba(20, 30, 22, 0.75)",
-              border: activeSlotLabel
-                ? "1px solid rgba(245, 197, 66, 0.75)"
-                : "1px solid var(--hud-border)",
-              color: activeSlotLabel ? "#FEF3C7" : "var(--text-secondary)",
-              fontSize: 11.5,
-              fontWeight: 700,
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-              cursor: isResolving || aliveTargets.length === 0 ? "default" : "pointer",
-            }}
-          >
-            <Crosshair size={12} aria-hidden="true" />
-            <span>{activeSlotLabel ?? "Aim"}</span>
-          </button>
+          {showAimControl && (
+            <button
+              type="button"
+              disabled={isResolving || aliveTargets.length === 0}
+              onClick={handleCycleTarget}
+              title="Click a target on screen or click here to switch"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                height: 30,
+                padding: "0 9px",
+                borderRadius: "var(--radius-pill)",
+                background: activeSlotLabel
+                  ? "rgba(229, 169, 53, 0.18)"
+                  : "rgba(20, 30, 22, 0.75)",
+                border: activeSlotLabel
+                  ? "1px solid rgba(245, 197, 66, 0.75)"
+                  : "1px solid var(--hud-border)",
+                color: activeSlotLabel ? "#FEF3C7" : "var(--text-secondary)",
+                fontSize: 11.5,
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+                cursor: isResolving || aliveTargets.length === 0 ? "default" : "pointer",
+              }}
+            >
+              <Crosshair size={12} aria-hidden="true" />
+              <span>{activeSlotLabel ?? "Aim"}</span>
+            </button>
+          )}
 
-          {/* Safe Ring Micro-Icon (shown only when active) */}
           {battle.ringActive && (
             <span
               title={
                 battle.ringSafe
-                  ? `Safe Protection Ring: ${battle.ringTurns} turn(s) left`
-                  : `Unsafe Ring: ${battle.ringTurns} turn(s) left`
+                  ? `Safe ring: ${battle.ringTurns} turn(s) left`
+                  : `Unsafe ring: ${battle.ringTurns} turn(s) left`
               }
               style={{
                 display: "inline-flex",
@@ -565,7 +679,6 @@ export function SpellCastBar({
             </span>
           )}
 
-          {/* Golden Cast Button */}
           <button
             type="button"
             className="gg-cast-submit-btn"

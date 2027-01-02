@@ -9,23 +9,23 @@ export function isErrorFallback(reason: FallbackReason | undefined): boolean {
 export function describeFallback(reason: FallbackReason | undefined): string {
   switch (reason) {
     case "no_api_key":
-      return "No Gemini API key configured — running in Simulator Mode.";
+      return "Playing offline — no key needed.";
     case "forced_simulator":
-      return "Force Simulator is on in Settings.";
+      return "Offline practice mode is turned on in Settings.";
     case "api_timeout":
-      return "Gemini took too long to answer — used Simulator Mode for this cast.";
+      return "The AI took too long to reply, so this spell was checked offline.";
     case "invalid_api_key":
-      return "Gemini rejected the API key — check it in Settings (or GEMINI_API_KEY in .env).";
+      return "That key wasn't accepted — check it in Teacher & Developer Options.";
     case "model_unavailable":
-      return "The configured Gemini model is unavailable — set GEMINI_DECISIONS_MODEL in .env to a model your key can use.";
+      return "That AI model isn't available for this key right now — using offline mode instead.";
     case "quota_exceeded":
-      return "Gemini quota exceeded for this key — using Simulator Mode until it resets.";
+      return "The AI usage limit was reached — playing offline until it resets.";
     case "rate_limited":
-      return "This server is rate-limiting requests — slow down a little; Simulator Mode covered this cast.";
+      return "Too many spells sent at once — slow down a moment; offline mode covered this spell.";
     case "server_unreachable":
-      return "Could not reach the Spellweaver server — is `npm run dev` / `npm start` still running?";
+      return "Playing offline — couldn't reach the live AI server.";
     case "api_error":
-      return "Gemini call failed — used Simulator Mode for this cast. Check your key in Settings.";
+      return "Live AI couldn't answer — this spell was checked offline instead.";
     default:
       return "";
   }

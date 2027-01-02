@@ -1,12 +1,13 @@
+import { useState } from "react";
 import {
   Heart,
-  Sparkles,
   Settings,
   Music,
   Speech,
   HelpCircle,
   Crown,
-  Sliders,
+  ChevronDown,
+  Map,
 } from "lucide-react";
 
 import type {
@@ -14,15 +15,6 @@ import type {
   BattlePhase,
   ZoneId,
 } from "../game/types";
-import type { SpiritAnimal } from "../hooks/useSettings";
-
-const ANIMAL_EMOJI: Record<SpiritAnimal, string> = {
-  owl: "🦉",
-  fox: "🦊",
-  wolf: "🐺",
-  dragon: "🐉",
-  cat: "🐱",
-};
 
 export interface BossHudInfo {
   name: string;
@@ -37,24 +29,19 @@ export interface BossHudInfo {
 export interface HudTopBarProps {
   resolve: number;
   maxResolve: number;
-  mana: number;
-  maxMana: number;
-  level: number;
-  xp: number;
-  xpToNext: number;
   zoneId: ZoneId;
   boss: BossHudInfo | null;
   battle?: BattleHudState | null;
   engineMode: "live" | "simulator";
-  /** Why live mode fell back to the Simulator (shown in the badge tooltip). */
+  /** True when running from static hosting with no /api server */
+  staticOffline?: boolean;
+  /** Why live mode fell back to offline mode (shown in the badge tooltip). */
   engineNote?: string;
   muted: boolean;
   musicEnabled: boolean;
   voiceEnabled: boolean;
   avatarDataUrl?: string | null;
-  spiritAnimal?: SpiritAnimal;
   onOpenAvatarCreator?: () => void;
-  onOpenShrine?: () => void;
   onJumpZone: (zoneId: ZoneId) => void;
   onToggleMusic: () => void;
   onToggleVoice: () => void;
@@ -83,7 +70,7 @@ function getBattlePhaseMeta(phase: BattlePhase): {
       };
     case "SWARM_PREP":
       return {
-        label: "Swarm Acting...",
+        label: "Helpers Acting...",
         dotColor: "#4BA3D9",
         textColor: "#CBE8FA",
         border: "rgba(75, 163, 217, 0.55)",
@@ -132,10 +119,10 @@ const ZONES: Array<{
   short: string;
   title: string;
 }> = [
-  { id: 1, short: "Z1 Trial", title: "Zone 1: Apprentice Trial" },
-  { id: 2, short: "Z2 Circle", title: "Zone 2: Summoning Circle" },
-  { id: 3, short: "Z3 Arena", title: "Zone 3: Moonlit Arena" },
-  { id: 4, short: "Z4 Boss", title: "Zone 4: Hydra Boss Arena" },
+  { id: 1, short: "Stage 1", title: "Stage 1: Training Ground" },
+  { id: 2, short: "Stage 2", title: "Stage 2: Summoning Circle" },
+  { id: 3, short: "Stage 3", title: "Stage 3: Garden Ruins" },
+  { id: 4, short: "Stage 4", title: "Stage 4: Hydra Boss" },
 ];
 
 /** An icon with a diagonal strike-through when that sound is off. */
@@ -155,127 +142,139 @@ function SlashedIcon({ off, children }: { off: boolean; children: React.ReactNod
 export function HudTopBar({
   resolve,
   maxResolve,
-  mana,
-  maxMana,
-  level,
-  xp,
-  xpToNext,
   zoneId,
   boss,
   battle,
   engineMode,
+  staticOffline = false,
   engineNote,
   muted,
   musicEnabled,
   voiceEnabled,
   avatarDataUrl,
-  spiritAnimal = "owl",
   onOpenAvatarCreator,
-  onOpenShrine,
   onJumpZone,
   onToggleMusic,
   onToggleVoice,
   onOpenStoryGuide,
   onOpenSettings,
 }: HudTopBarProps) {
+  const [teacherMenuOpen, setTeacherMenuOpen] = useState(false);
   const musicOn = musicEnabled && !muted;
   const voiceOn = voiceEnabled && !muted;
 
-  const manaPct = Math.max(0, Math.min(100, (mana / Math.max(1, maxMana)) * 100));
-  const xpPct = Math.max(0, Math.min(100, (xp / Math.max(1, xpToNext)) * 100));
   const battleActive = Boolean(battle?.active);
   const phaseMeta = battleActive && battle ? getBattlePhaseMeta(battle.phase) : null;
-  const showHeaderShrineBtn =
-    battleActive &&
-    battle &&
-    Boolean(onOpenShrine) &&
-    (battle.encounterKind === "z3_swarm_trial" ||
-      battle.encounterKind === "z2_dojo_scout" ||
-      battle.encounterKind === "z2_dojo_ward" ||
-      battle.encounterKind === "z2_dojo_critic");
+  const badgeLabel =
+    engineMode === "live"
+      ? "Live AI"
+      : staticOffline
+        ? "Offline"
+        : engineNote
+          ? "Offline !"
+          : "Offline";
 
   return (
     <>
       <header className="gg-hud-top" aria-label="Game Status HUD">
-        {/* Left: Optional Wizard Avatar Portrait + Consolidated Single Capsule (♥ 5 | MP 100 | Lv.1) */}
+        {/* Left: Clean Hearts + Stage Progress (no unused MP / Lv.1) */}
         <div className="gg-hud-left">
-          {onOpenAvatarCreator && (
+          {onOpenAvatarCreator && avatarDataUrl && (
             <button
               type="button"
-              className={`gg-hud-avatar-btn ${avatarDataUrl ? "has-avatar" : ""}`}
+              className="gg-hud-avatar-btn has-avatar"
               onClick={onOpenAvatarCreator}
-              title={
-                avatarDataUrl
-                  ? "Wizard Portrait — click to customize"
-                  : "Create Optional Wizard Avatar"
-              }
+              title="Wizard Portrait — click to customize"
               aria-label="Open Wizard Avatar Creator"
             >
-              {avatarDataUrl ? (
-                <img
-                  src={avatarDataUrl}
-                  alt="Your Wizard Portrait"
-                  className="gg-hud-avatar-img"
-                />
-              ) : (
-                <span aria-hidden="true">{ANIMAL_EMOJI[spiritAnimal]}</span>
-              )}
+              <img
+                src={avatarDataUrl}
+                alt="Your Wizard Portrait"
+                className="gg-hud-avatar-img"
+              />
             </button>
           )}
 
           <div
             className="gg-panel gg-stat-capsule"
-            aria-label={`Resolve ${resolve}/${maxResolve}, Mana ${Math.round(mana)}/${maxMana}, Level ${level}`}
+            aria-label={`Hearts ${resolve}/${maxResolve}, Stage ${zoneId} of 4`}
           >
-            <span className="gg-cap-seg gg-cap-hearts" title={`Resolve: ${resolve}/${maxResolve}`}>
+            <span className="gg-cap-seg gg-cap-hearts" title={`Hearts: ${resolve}/${maxResolve}`}>
               <Heart size={15} fill="currentColor" aria-hidden="true" />
               <span>{resolve}</span>
             </span>
 
             <span className="gg-cap-sep" aria-hidden="true" />
 
-            <span className="gg-cap-seg gg-cap-mana" title={`Mana: ${Math.round(mana)}/${maxMana}`}>
-              <span className="gg-cap-label">MP</span>
-              <span className="gg-cap-bar">
-                <span className="gg-meter-fill is-mana" style={{ width: `${manaPct}%` }} />
-              </span>
-              <span className="gg-cap-num">{Math.round(mana)}</span>
-            </span>
-
-            <span className="gg-cap-sep" aria-hidden="true" />
-
-            <span
-              className="gg-cap-seg gg-cap-lv"
-              title={`Level ${level} (${Math.round(xpPct)}% XP)`}
-            >
-              <Sparkles size={13} color="#C084FC" aria-hidden="true" />
-              <span>Lv.{level}</span>
-              <span className="gg-cap-bar gg-cap-bar-xp">
-                <span className="gg-meter-fill is-xp" style={{ width: `${xpPct}%` }} />
-              </span>
+            <span className="gg-cap-seg" title={`Stage ${zoneId} of 4`}>
+              <span className="gg-cap-num">Stage {zoneId}/4</span>
             </span>
           </div>
         </div>
 
-        {/* Center: 4 Compact Zone Tabs */}
-        <div className="gg-hud-center">
-          <nav className="gg-panel gg-zone-pill" aria-label="Jump to Zone">
-            {ZONES.map((z) => (
-              <button
-                key={z.id}
-                type="button"
-                className={`gg-zone-tab ${zoneId === z.id ? "is-active" : ""}`}
-                onClick={() => onJumpZone(z.id)}
-                title={z.title}
-                aria-current={zoneId === z.id ? "page" : undefined}
-              >
-                {z.short}
-              </button>
-            ))}
-          </nav>
+        {/* Center: Discreet Teacher Zone Jump Popover */}
+        <div className="gg-hud-center" style={{ position: "relative" }}>
+          <button
+            type="button"
+            className="gg-panel gg-zone-pill"
+            onClick={() => setTeacherMenuOpen((o) => !o)}
+            aria-expanded={teacherMenuOpen}
+            aria-haspopup="menu"
+            title="Teacher menu: jump directly to any stage"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "4px 12px",
+              color: "var(--text-secondary)",
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            <Map size={13} aria-hidden="true" />
+            <span>Teacher</span>
+            <ChevronDown size={13} aria-hidden="true" />
+          </button>
+
+          {teacherMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Jump to stage"
+              className="gg-panel"
+              style={{
+                position: "absolute",
+                top: "calc(100% + 6px)",
+                left: "50%",
+                transform: "translateX(-50%)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 4,
+                padding: 8,
+                minWidth: 210,
+                zIndex: 50,
+              }}
+            >
+              {ZONES.map((z) => (
+                <button
+                  key={z.id}
+                  type="button"
+                  role="menuitem"
+                  className={`gg-zone-tab ${zoneId === z.id ? "is-active" : ""}`}
+                  style={{ width: "100%", textAlign: "left", justifyContent: "flex-start" }}
+                  onClick={() => {
+                    setTeacherMenuOpen(false);
+                    onJumpZone(z.id);
+                  }}
+                >
+                  {z.title}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Right: Live/Sim Pill, Music, Mute, ? Story Guide, Settings */}
+        {/* Right: Offline / Live AI Pill, Music, Voice, Guide, Settings */}
         <div className="gg-hud-right">
           <button
             type="button"
@@ -285,15 +284,17 @@ export function HudTopBar({
               engineNote
                 ? `${engineNote} Click for Settings.`
                 : engineMode === "live"
-                  ? "Live Gemini active — click for Settings"
-                  : "Simulator Mode — click to add API key"
+                  ? "Live AI active — click for Settings"
+                  : staticOffline
+                    ? "Offline practice mode — works without any API key"
+                    : "Offline practice mode — click for Settings"
             }
           >
             <span
               className={`gg-mode-dot ${engineMode === "live" ? "is-live" : "is-sim"}`}
               aria-hidden="true"
             />
-            <span>{engineMode === "live" ? "Live" : engineNote ? "Sim ⚠" : "Sim"}</span>
+            <span>{badgeLabel}</span>
           </button>
 
           <button
@@ -412,37 +413,6 @@ export function HudTopBar({
             />
             <span>{phaseMeta.label}</span>
           </span>
-
-          {showHeaderShrineBtn && (
-            <>
-              <span style={{ color: "var(--text-muted)" }} aria-hidden="true">
-                ·
-              </span>
-              <button
-                type="button"
-                onClick={onOpenShrine}
-                title="Open Summoning Shrine to tweak your familiar swarm"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 4,
-                  height: 20,
-                  padding: "0 8px",
-                  borderRadius: "var(--radius-pill)",
-                  background: "var(--rune-verification-bg)",
-                  border: "1px solid var(--rune-verification)",
-                  color: "var(--rune-verification-glow)",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                <Sliders size={11} aria-hidden="true" />
-                <span>Swarm</span>
-              </button>
-            </>
-          )}
         </div>
       )}
 

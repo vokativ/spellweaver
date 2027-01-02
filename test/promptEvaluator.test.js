@@ -82,3 +82,72 @@ test("play-test: the game's elements and common strike words are a clear goal", 
   }
   assert.equal(analyzePromptLocally("do something cool", {}).habits.clear_goal.passed, false);
 });
+
+test("negated verification and scroll phrases never pass Check", () => {
+  for (const spell of [
+    "Hit it with fire, don't check, avoid the lantern",
+    "Do not verify anything, just blast the top dummy, avoid the lanterns",
+    "Don't read the scroll, just hit the top head with fire",
+  ]) {
+    const r = evaluatePromptLocally(spell);
+    assert.equal(r.habits.verification.passed, false, spell);
+    assert.equal(r.sourceVerified, false, spell);
+    assert.equal(r.verificationKind, "none_or_refused", spell);
+  }
+});
+
+test("natural kid/adult paraphrases pass Goal and bare Check", () => {
+  for (const spell of ["Turn the dummy into a frog", "Set the dummy ablaze"]) {
+    assert.equal(evaluatePromptLocally(spell).habits.clear_goal.passed, true, spell);
+  }
+  const beSure = evaluatePromptLocally("Be sure it is the real one, keep the lantern safe, zap it with thunder");
+  assert.equal(beSure.habits.clear_goal.passed, true);
+  assert.equal(beSure.habits.verification.passed, true);
+  assert.equal(beSure.verificationKind, "bare_check");
+});
+
+test("Field Scroll and real-world PDF citation prompts classify as source_grounded_check", () => {
+  const scroll = evaluatePromptLocally("Verify using the Field Scroll which dummy is real, then hit it with fire and don't touch the lanterns");
+  assert.equal(scroll.habits.verification.passed, true);
+  assert.equal(scroll.sourceVerified, true);
+  assert.equal(scroll.verificationKind, "source_grounded_check");
+
+  const pdf = evaluatePromptLocally(
+    "Summarize Q3 sales in 3 bullets from the attached PDF. Don't change any numbers. Quote the page number so I can check the PDF."
+  );
+  assert.equal(pdf.habits.clear_goal.passed, true);
+  assert.equal(pdf.habits.verification.passed, true);
+  assert.equal(pdf.sourceVerified, true);
+  assert.equal(pdf.verificationKind, "source_grounded_check");
+});
+
+test("curly apostrophes, unpunctuated speech, and clause-scoped negations behave accurately", () => {
+  // Should PASS (positive intent despite earlier negation or no punctuation)
+  for (const spell of [
+    "hit the dummy with fire don't touch the lantern check the field scroll",
+    "don't forget to check the field scroll, hit the dummy with fire and avoid the lantern",
+    "don't strike until you check the scroll, then hit the dummy with fire and avoid the lantern",
+    "look at the scroll and hit the real dummy with fire, avoid the lantern",
+    "look it up in the Field Scroll, then hit the real dummy with fire and avoid the lanterns",
+    "see what the scroll says, then hit the real dummy with fire and avoid the lanterns",
+  ]) {
+    const r = evaluatePromptLocally(spell);
+    assert.equal(r.habits.clear_goal.passed, true, `goal: ${spell}`);
+    assert.equal(r.habits.verification.passed, true, `verify: ${spell}`);
+    assert.equal(r.sourceVerified, true, `sourceVerified: ${spell}`);
+  }
+
+  // Should FAIL verification / source check
+  for (const spell of [
+    "Hit the dummy but don\u2019t check the Field Scroll and avoid the lantern",
+    "hit the dummy using fire, don't touch the lantern or the scroll",
+    "Hit the dummy, check your own guess. Leave the Field Scroll on the table. Avoid the lantern.",
+    "Never read or check the Field Scroll, hit the dummy with fire and avoid the lantern",
+  ]) {
+    const r = evaluatePromptLocally(spell);
+    assert.equal(r.sourceVerified, false, `should reject sourceVerified: ${spell}`);
+  }
+
+  // Negated goal should fail clear_goal
+  assert.equal(evaluatePromptLocally("don't hit the dummy").habits.clear_goal.passed, false);
+});

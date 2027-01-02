@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>For HR &amp; L&amp;D Managers — Spellweaver</title>
-  <meta name="description" content="How HR and L&amp;D teams pilot Spellweaver: measurable 4-habit mastery, interactive cost estimator, and a 1-click copy-paste email to IT." />
+  <meta name="description" content="How HR and L&amp;D teams pilot Spellweaver: introductory practice across four AI habits, interactive cost estimator, and a 1-click copy-paste email to IT." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet" />
@@ -429,7 +429,7 @@
     <p class="kicker">Chapter III &middot; For HR &amp; L&amp;D Managers</p>
     <h1>Training people actually finish—and remember on Monday.</h1>
     <p class="lead">
-      You do not need a 3-hour compliance course to build real AI confidence. Spellweaver fits inside a 20-minute session, works for non-technical staff, and gives every learner a measurable habit card at the end.
+      You do not need a 3-hour compliance course to build real AI confidence. Spellweaver is a practical 20-minute starting lesson for non-technical staff, and gives every learner a summary card of the four habits they practised at the end (not a formal competency test).
     </p>
 
     <h2>Why it works for mixed, non-technical teams</h2>
@@ -443,13 +443,13 @@
       <li><strong>No gaming skill required.</strong> Battles are calm and turn-based. Players type or speak normal English at their own pace.</li>
       <li><strong>Works in open offices.</strong> <em>Silent Keyboard Mode</em> and <em>Calm Reduced-Motion</em> are built in—no microphones or speakers needed.</li>
       <li><strong>No accounts or privacy headaches.</strong> Employees open a browser link and play immediately. The optional wizard avatar creator never saves photos to disk.</li>
-      <li><strong>Measurable skill transfer.</strong> After defeating the Hallucination Hydra, each employee exports a personalized <strong>Mastery Badge (PNG)</strong> showing their scores across all four habits: Clear Goal, Context Pointing, Guardrails, and Verification.</li>
+      <li><strong>Introductory practice across four habits.</strong> After defeating the Hallucination Hydra, each learner can download a <strong>Four Habits Practice Badge (PNG)</strong> showing which habits they practised where each was asked: What (Goal), Which (Context), Avoid (Guardrail), and Scroll (Check the Source).</li>
     </ul>
 
     <figure class="shot">
       <img src="./screenshots/battle-swarm-lab.png" alt="Stage 3 Swarm Trial showing the clean 2-row command dock, starter spell cards, Sim mode indicator, and the lantern guardrail challenge" loading="lazy" />
       <figcaption>
-        <strong>Low cognitive load by design:</strong> Notice the uncluttered screen. Three starter cards help hesitant learners begin immediately, four tiny gems confirm good habits in real time, and the top-right <em>Sim</em> badge confirms zero-cost offline mode.
+        <strong>Low cognitive load by design:</strong> Notice the uncluttered screen. Four labeled habit gems confirm good habits in real time, and the top-right <em>Offline</em> badge confirms zero-cost offline mode.
       </figcaption>
     </figure>
 
@@ -481,11 +481,11 @@
         </div>
 
         <div class="cost-card live">
-          <span class="cost-tag">Option 2 &middot; Live Gemini API Mode</span>
-          <div class="cost-amount" id="live-api-cost">~$3&ndash;$5</div>
-          <p class="cost-sub" id="live-api-sub">Typical API spend for 25 learners (range $1&ndash;$14, from a perfect run to 5 tries per step)</p>
+          <span class="cost-tag">Option 2 &middot; Live Gemini API Mode (18+)</span>
+          <div class="cost-amount" id="live-api-cost">~$4&ndash;$5</div>
+          <p class="cost-sub" id="live-api-sub">Typical API spend for 25 learners (range $2&ndash;$18, from a perfect run to 5 tries per step)</p>
           <ul class="cost-details">
-            <li id="live-eval-line">About $0.13&ndash;$0.18 per learner for a typical run (~36 spells). The wizard&rsquo;s generated voice lines are the biggest part; fixed lines are pre-recorded and free. <a href="https://github.com/vokativ/spellweaver/blob/main/docs/cost/ESTIMATE.md">Full breakdown</a>.</li>
+            <li id="live-eval-line">About $0.15&ndash;$0.21 per learner for a typical run (~36 spells, 2027 standard rates). The wizard&rsquo;s generated voice lines are the biggest part; all 179 fixed lines are pre-recorded and free. <a href="https://github.com/vokativ/spellweaver/blob/main/docs/cost/ESTIMATE.md">Full breakdown</a>.</li>
             <li id="live-hosting-line">Scale-to-zero Cloud Run hosting: <strong>~$0&ndash;$2/mo</strong> (sleeps when idle).</li>
             <li>Adds dynamic custom coaching tips and live Archmage summaries.</li>
           </ul>
@@ -493,7 +493,7 @@
       </div>
 
       <p class="cost-footnote">
-        <strong>No recurring art or music fees:</strong> All painted battle scenes, pre-recorded wizard voice lines, and orchestral music tracks are already bundled in the repository. For private on-device AI without cloud tokens, IT can also enable local laptop NPU / Chrome Built-in AI mode.
+        <strong>No recurring art or music fees:</strong> All painted battle scenes, pre-recorded wizard voice lines, and orchestral music tracks are already bundled in the repository. Offline Simulator Mode runs 100% locally in the browser with no cloud tokens and no API key required.
       </p>
     </section>
 
@@ -582,18 +582,18 @@ Thanks,
     (function () {
       const tiers = {
         25: {
-          apiCost: '~$3&ndash;$5',
-          sub: 'Typical API spend for 25 learners (range $1\u2013$14, from a perfect run to 5 tries per step)',
+          apiCost: '~$4&ndash;$5',
+          sub: 'Typical API spend for 25 learners (range $2\u2013$18, from a perfect run to 5 tries per step)',
           hosting: 'Scale-to-zero Cloud Run hosting: <strong>~$0&ndash;$1/mo</strong> (free tier / sleeps when idle).'
         },
         100: {
-          apiCost: '~$13&ndash;$18',
-          sub: 'Typical API spend for 100 learners (range $3\u2013$56)',
+          apiCost: '~$15&ndash;$21',
+          sub: 'Typical API spend for 100 learners (range $8\u2013$70)',
           hosting: 'Scale-to-zero Cloud Run hosting: <strong>~$0&ndash;$2/mo</strong> (sleeps between sessions).'
         },
         500: {
-          apiCost: '~$65&ndash;$90',
-          sub: 'Typical API spend for 500 learners (range $17\u2013$280)',
+          apiCost: '~$75&ndash;$107',
+          sub: 'Typical API spend for 500 learners (range $38\u2013$350)',
           hosting: 'Scale-to-zero Cloud Run hosting: <strong>~$1&ndash;$5/mo</strong> (max 2 instances, 512Mi RAM).'
         }
       };

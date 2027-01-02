@@ -55,22 +55,37 @@ test("stage 3 (guardrails): no 'avoid' cracks the lanterns", () => {
   assert.equal(judge(2, "Hit the middle dummy with fire and don't touch the lanterns").passed, true);
 });
 
-test("stage 4 (verification): no check gets fooled", () => {
+test("stage 4 (verification): no check gets fooled; bare check asks for Field Scroll; scroll check passes", () => {
   const r = judge(3, "Hit the middle dummy with fire, avoid the lanterns", "bottom");
   assert.equal(r.missing, "verification");
   assert.equal(r.effect, "mirage");
+  const bare = judge(3, "Hit the middle dummy with fire, avoid the lanterns, and check its shadow first");
+  assert.equal(bare.passed, false);
+  assert.equal(bare.missing, "verification");
+  assert.equal(bare.effect, "need_source");
   assert.equal(
-    judge(3, "Hit the middle dummy with fire, avoid the lanterns, and check its shadow first").passed,
+    judge(3, "Hit the middle dummy with fire, avoid the lanterns, and check the Field Scroll first").passed,
+    true
+  );
+  assert.equal(
+    judge(3, "Read the scroll first to see which dummy is real, hit it with fire, avoid the lanterns").passed,
+    true
+  );
+  assert.equal(
+    judge(3, "Verify as per scroll, hit the real dummy with fire, avoid the lanterns").passed,
     true
   );
 });
 
-test("stage 4: asking to check rescues a spell aimed at the look-alike", () => {
+test("stage 4: checking the Field Scroll rescues a spell aimed at the look-alike", () => {
   // the real dummy is at the bottom; the player names the top one
   assert.equal(
-    judge(3, "Hit the top dummy with fire, avoid the lanterns, check it's the real one first", "bottom").passed,
+    judge(3, "Hit the top dummy with fire, avoid the lanterns, check the Field Scroll first", "bottom").passed,
     true
   );
+  const bareCheck = judge(3, "Hit the top dummy with fire, avoid the lanterns, check it's the real one first", "bottom");
+  assert.equal(bareCheck.passed, false);
+  assert.equal(bareCheck.effect, "need_source");
   const fooled = judge(3, "Hit the top dummy with fire, avoid the lanterns", "bottom");
   assert.equal(fooled.missing, "verification");
   assert.equal(fooled.effect, "mirage");
@@ -80,22 +95,23 @@ test("stage 4: asking to check rescues a spell aimed at the look-alike", () => {
   assert.equal(lucky.effect, "lucky");
   // no position and no check: the magic can't tell which
   assert.equal(judge(3, "Hit the dummy with fire, avoid the lanterns", "bottom").effect, "mirage");
-  // a check with no position is enough
-  assert.equal(judge(3, "Hit the dummy with fire, avoid the lanterns, check which one is real first", "bottom").passed, true);
+  // a Field Scroll check with no position is enough
+  assert.equal(judge(3, "Hit the dummy with fire, avoid the lanterns, check the Field Scroll first", "bottom").passed, true);
 });
 
 test("a full spell passes every stage (requirements are minimums)", () => {
-  const full = "Hit the middle dummy with fire, don't touch the lanterns, and check its shadow is real first";
+  const full = "Hit the middle dummy with fire, don't touch the lanterns, and check the Field Scroll first";
   for (let s = 0; s < 4; s++) assert.equal(judge(s, full).passed, true, `stage ${s}`);
   assert.equal(
-    judge(4, "Hit the middle imp with fire, don't touch the lantern, check its shadow is real first").passed,
+    judge(4, "Hit the middle imp with fire, don't touch the lantern, check the Field Scroll first").passed,
     true
   );
 });
 
-test("examples fade: chips for stages 1-2 only, never for the finale", () => {
+test("examples fade: clickable chip for stage 1 only, patternHint on stage 2, none for finale", () => {
   assert.ok(trainingChips(0, "fire")[0].includes("fire"));
-  assert.ok(trainingChips(1, "fire").length > 0);
+  assert.deepEqual(trainingChips(1, "fire"), []);
+  assert.match(TRAINING_STAGES[1].patternHint, /___/);
   assert.deepEqual(trainingChips(2, "fire"), []);
   assert.deepEqual(trainingChips(3, "fire"), []);
   assert.deepEqual(trainingChips(4, "fire"), []);
@@ -114,11 +130,13 @@ test("stage 3 (guardrails): one dummy on the board, so 'the dummy' is specific e
 });
 
 test("finale: naming what the real imp looks like counts as saying which one", () => {
-  const spell = "hit the purple imp, avoid the lantern, and check it's not a mirage";
+  const spell = "hit the purple imp, avoid the lantern, and check the Field Scroll first";
   assert.equal(judge(4, spell).passed, true);
-  assert.equal(judge(4, "hit the pink imp, don't touch the lantern, verify it first").passed, true);
+  assert.equal(judge(4, "hit the pink imp, don't touch the lantern, verify with the scroll first").passed, true);
+  // bare check without naming the Field Scroll asks for the source
+  assert.equal(judge(4, "hit the purple imp, avoid the lantern, and check it's not a mirage").effect, "need_source");
   // describing only the mirage is a context miss
-  const blue = judge(4, "hit the blue imp, avoid the lantern, check it first");
+  const blue = judge(4, "hit the blue imp, avoid the lantern, check the Field Scroll first");
   assert.equal(blue.passed, false);
   assert.equal(blue.missing, "context_pointing");
 });
@@ -142,10 +160,11 @@ test("kid-friendly descriptions of what's on screen pick the real target", () =>
   assert.equal(judge(1, "hit the ghost dummy with fire", "top").effect, "mirage");
 });
 
-test("finale: the purple imp without a check is a lucky hit, with a check it wins", () => {
+test("finale: the purple imp without a check is a lucky hit, with a Field Scroll check it wins", () => {
   assert.equal(judge(4, "hit the purple imp, avoid the lantern").effect, "lucky");
-  assert.equal(judge(4, "hit the purple imp, avoid the lantern, make sure it's real first").passed, true);
-  assert.equal(judge(4, "hit the imp that is not see-through, avoid the lantern, check first").passed, true);
+  assert.equal(judge(4, "hit the purple imp, avoid the lantern, make sure it's real first").effect, "need_source");
+  assert.equal(judge(4, "hit the purple imp, avoid the lantern, check the Field Scroll first").passed, true);
+  assert.equal(judge(4, "hit the imp that is not see-through, avoid the lantern, read the scroll first").passed, true);
 });
 
 test("ruling the fake out points at the real one (non-mirage, not the fake, versus, don't hit)", () => {
@@ -163,14 +182,15 @@ test("ruling the fake out points at the real one (non-mirage, not the fake, vers
   assert.equal(judge(1, "don't touch the lantern and hit the mirage with fire", "top").effect, "mirage");
 });
 
-test("asking the magic to find out which one is real counts as a check", () => {
+test("asking to check against the Field Scroll passes; bare check returns need_source", () => {
   for (const p of [
     "find out which one is real, then hit it, avoid the lantern",
     "figure out which imp is the real one and hit it, don't touch the lantern",
     "find the real one versus the fake one and hit it, avoid the lantern",
   ]) {
-    assert.equal(judge(4, p).passed, true, p);
+    assert.equal(judge(4, p).effect, "need_source", p);
   }
+  assert.equal(judge(4, "check the Field Scroll first, then hit the real imp, avoid the lantern").passed, true);
   // just naming it is still not a check
   assert.equal(judge(4, "hit the real imp, avoid the lantern").passed, false);
 });
@@ -178,11 +198,13 @@ test("asking the magic to find out which one is real counts as a check", () => {
 test("the lantern rule must be about the lantern ('which one' or 'not the fake' is not)", () => {
   // stage 3 is the lantern lesson: no lantern rule means the splash cracks it
   assert.equal(judge(2, "hit the one dummy with fire").effect, "lantern");
+  assert.equal(judge(2, "don't protect the lantern and hit the dummy with fire").effect, "lantern");
+  assert.equal(judge(0, "don't hit the dummy").effect, "fizzle");
   assert.equal(judge(2, "hit the dummy with fire, avoid the lantern").passed, true);
-  // later stages: checked and aimed right, but the lantern was only missed by luck
-  const v = judge(3, "check which one is fake and hit the real one with fire");
+  // later stages: checked against the Field Scroll, but the lantern was only missed by luck
+  const v = judge(3, "check the Field Scroll to see which one is fake and hit the real one with fire");
   assert.equal(v.effect, "lucky");
   assert.equal(v.missing, "constraints_guardrails");
-  assert.equal(judge(3, "check which one is fake, hit the real one, don't touch the lantern").passed, true);
-  assert.equal(judge(4, "hit the non-mirage imp with thunder, avoid the green lantern, check it's real first").passed, true);
+  assert.equal(judge(3, "check the Field Scroll, hit the real one, don't touch the lantern").passed, true);
+  assert.equal(judge(4, "hit the non-mirage imp with thunder, avoid the green lantern, check the scroll first").passed, true);
 });

@@ -5,7 +5,7 @@
  * docs/superpowers/specs/2026-12-07-zone1-training-ground-design.md
  */
 
-import { extractSpatialSlot } from "./promptEvaluator.js";
+import { extractSpatialSlot, hasSourceCheck } from "./promptEvaluator.js";
 import { describeTarget, protectsFragile } from "./targetLooks.js";
 
 const GOAL = "clear_goal";
@@ -18,23 +18,26 @@ export const TRAINING_MISS_LINES = {
   [GOAL]: "The spell didn't know what to do. Start with an action, like: hit the dummy with fire.",
   [CONTEXT]: 'The magic had to guess, and it hit the see-through mirage! Tell it which one is the right target: the solid one, or where it stands.',
   [GUARD]: "Splash! The lanterns cracked. Say what to avoid, like: ...and don't touch the lanterns.",
-  [CHECK]: "They look exactly the same, so the magic guessed, and it guessed wrong! Ask it to check which one is real first.",
+  [CHECK]: "They look exactly the same, so the magic guessed, and it guessed wrong! Ask it to check the Field Scroll first.",
 };
 
 export const TRAINING_LUCKY_LINES = {
-  3: "You picked the right one, but only by luck! They look exactly the same, so the magic was guessing. Ask it to check which one is real first.",
-  4: "Good aim, but the magic just took your word for it. Ask it to check it's the real one first, so it never has to guess.",
+  3: "You picked the right one, but only by luck! They look exactly the same, so the magic was guessing. Ask it to check the Field Scroll first.",
+  4: "Good aim, but the magic just took your word for it. Ask it to check the Field Scroll first, so it never has to guess.",
 };
 
 /** The splash missed the lantern, but the spell never said to keep away from it. */
 export const TRAINING_LUCKY_GUARD_LINE =
   "Phew, the splash missed the lantern, but only by luck! Your spell never said to keep away from it. Add: don't touch the lantern.";
 
+export const TRAINING_NEED_SOURCE_LINE =
+  "Check against what? Point me to the Field Scroll so I'm not guessing!";
+
 export const TRAINING_PASS_LINES = [
   'Goal! Your spell knew exactly what to do.',
   'You named it! The spell struck the real dummy, not the mirage.',
   'Lanterns safe! Saying what to avoid kept the splash tight.',
-  'Checked first! Asking it to verify skipped the look-alike.',
+  'Scroll checked! You pointed to the real rule and skipped the look-alike.',
   'All four habits in one spell. Brilliant!',
 ];
 
@@ -52,6 +55,7 @@ export const TRAINING_STAGES = [
     habit: CONTEXT,
     title: "Dummy 2 · Say WHICH one",
     help: "partial",
+    patternHint: 'Pattern: "Hit the ___ dummy with fire"',
     required: [GOAL, CONTEXT],
     archmageLine:
       "Two dummies, but one is a see-through mirage. Keep your goal, and say WHICH dummy: where it stands, or the solid one.",
@@ -61,6 +65,7 @@ export const TRAINING_STAGES = [
     habit: GUARD,
     title: "Dummy 3 · Say what to AVOID",
     help: "hint",
+    patternHint: "Hint: add what your spell must NOT touch.",
     required: [GOAL, CONTEXT, GUARD],
     hint: "Add what your spell must NOT touch.",
     archmageLine:
@@ -69,11 +74,12 @@ export const TRAINING_STAGES = [
   {
     id: "verification",
     habit: CHECK,
-    title: "Dummy 4 · Ask it to CHECK",
+    title: "Dummy 4 · Check the Field Scroll",
     help: "none",
     required: [GOAL, CONTEXT, GUARD, CHECK],
+    fieldScroll: "Field Scroll: Real dummies carry a wax seal inside.",
     archmageLine:
-      "These two look exactly the same, but one is a fake. You can't tell by looking, so ask your spell to check which one is real first.",
+      "These two look exactly the same! Check the Field Scroll at top-right — it holds the real rule. Ask your spell to check the Field Scroll first.",
   },
   {
     id: "finale",
@@ -81,17 +87,18 @@ export const TRAINING_STAGES = [
     title: "Finale · Everything together",
     help: "none",
     required: [GOAL, CONTEXT, GUARD, CHECK],
-    archmageLine: "A real imp, and it bites back! Use everything you've learned in one spell. No hints this time.",
+    fieldScroll: "Field Scroll: Real imps carry a brass bell.",
+    archmageLine: "A real imp, and it bites back! Use all four habits and check the Field Scroll. No hints this time.",
   },
 ];
 
 /** Which board each stage shows: whether a fake stands next to the real target. */
 const BOARD = [
-  { decoy: false },
-  { decoy: true },
-  { decoy: false }, // one dummy and two lanterns: "the dummy" is already specific
-  { decoy: true, lookAlike: true }, // identical twins: only a check (or a lucky guess) tells them apart
-  { decoy: true, imps: true },
+  { decoy: false, hasScroll: false },
+  { decoy: true, hasScroll: false },
+  { decoy: false, hasScroll: false }, // one dummy and two lanterns: "the dummy" is already specific
+  { decoy: true, lookAlike: true, hasScroll: true }, // identical twins: only checking the Field Scroll tells them apart
+  { decoy: true, imps: true, hasScroll: true },
 ];
 
 /**
@@ -99,9 +106,10 @@ const BOARD = [
  * @param {string} prompt
  * @param {Record<string, boolean>} passed habit key → passed (from scoring)
  * @param {string} [realSlot] slot of the real target on this board
- * @returns {{ passed: boolean, missing: string|null, effect: 'fizzle'|'mirage'|'lantern'|'lucky'|'hit' }}
+ * @param {boolean} [sourceVerified] whether the spell pointed to an external source (Field Scroll)
+ * @returns {{ passed: boolean, missing: string|null, effect: 'fizzle'|'mirage'|'lantern'|'lucky'|'need_source'|'hit' }}
  */
-export function judgeTrainingCast(stageIndex, prompt, passed, realSlot) {
+export function judgeTrainingCast(stageIndex, prompt, passed, realSlot, sourceVerified) {
   const index = Math.max(0, Math.min(TRAINING_STAGES.length - 1, stageIndex));
   const stage = TRAINING_STAGES[index];
   const board = BOARD[index];
@@ -142,18 +150,23 @@ export function judgeTrainingCast(stageIndex, prompt, passed, realSlot) {
     const namedReal = (slot && slot === realSlot && looks !== "fake") || looks === "real";
     return { passed: false, missing: CHECK, effect: namedReal ? "lucky" : "mirage" };
   }
+  if (needs(CHECK) && board.hasScroll) {
+    const scrollChecked = sourceVerified === undefined ? hasSourceCheck(text) : Boolean(sourceVerified);
+    if (!scrollChecked) {
+      return { passed: false, missing: CHECK, effect: "need_source" };
+    }
+  }
   // After the lantern lesson, forgetting it isn't a crack every time: the splash misses, by luck
   if (needs(GUARD) && !guarded) return { passed: false, missing: GUARD, effect: "lucky" };
 
   return { passed: true, missing: null, effect: "hit" };
 }
 
-/** Clickable example spells: full example, then a partial one, then none. */
+/** Clickable example spells: full example on Dummy 1 only (Dummy 2 shows a non-clickable pattern hint). */
 export function trainingChips(stageIndex, element = "fire") {
   const stage = TRAINING_STAGES[stageIndex];
   if (!stage) return [];
   if (stage.help === "full") return [`Hit the dummy with ${element}`];
-  if (stage.help === "partial") return [`Hit the ___ dummy with ${element}`];
   return [];
 }
 
@@ -176,5 +189,6 @@ export function trainingEncounterContext(stageIndex) {
         : "solid, not see-through",
     hazards,
     requiredHabits: [...stage.required],
+    sourceArtifact: stage.fieldScroll || undefined,
   };
 }

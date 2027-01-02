@@ -32,9 +32,9 @@ const PLAIN_HABIT_LABELS = {
   },
   verification: {
     strength: "Careful Fact-Checker",
-    growth: "Double-Check for Fakes",
-    praise: "You remembered to double-check before acting, catching sneaky tricks early.",
-    tip: "Next zone, ask to check shadows or confirm the real target before unleashing big spells.",
+    growth: "Check Against a Real Source",
+    praise: "You asked for proof from the real source before acting, catching sneaky fakes early.",
+    tip: "Next time, point straight to a real source — like 'check the Field Scroll first' — and then check it yourself.",
   },
 };
 
@@ -174,12 +174,12 @@ export function buildZoneCoachPrompt(zoneId, safeZoneName, safeHistory) {
       ? `- They used ALL FOUR habits by the end of the level. Next area: make all four a routine in EVERY spell, not just the final one — especially "${PLAIN_HABIT_LABELS[growthHabit]?.growth}", which they skipped most often earlier.`
       : `- Best next area to practice: ${PLAIN_HABIT_LABELS[growthHabit]?.growth || "Add Safety Rules"}.`,
     !allShown && recentPlain.length ? `- Already shown in their latest spells (do NOT suggest these as the next area): ${recentPlain.join(", ")}.` : "",
-    "WHAT THE HABITS MEAN: spells are instructions to magic, just like instructions to an AI helper. Goal = say what you want done. Context = point at the specific thing (the real target, its tell, a named hazard). Safety rule = say what to avoid or protect. Check = ASK THE MAGIC to double-check or confirm before acting (like asking an AI to verify its answer) — it is not about the player looking harder themselves.",
+    "WHAT THE HABITS MEAN: spells are instructions to magic, just like instructions to an AI helper. Goal = say what you want done. Context = point at the specific thing (the real target, its tell, a named hazard). Safety rule = say what to avoid or protect. Check = ask for proof from a REAL source (like the Field Scroll, textbook, notes, or PDF), then open it yourself — asking AI 'are you sure?' without a source isn't checking.",
     "In praise, mention how they improved over the level if they did (compare an early spell with a later one).",
     castLines ? `Player's spells in order (earliest first):\n${castLines}` : "Player completed the zone exercises.",
     "Return ONLY valid JSON with these exact 5 string keys:",
     '- "praise": 1-2 warm sentences praising what the player did well (mentioning their actual spells if shown).',
-    '- "nextTip": 1-2 simple everyday-English sentences giving one easy habit to try next, INCLUDING one short example phrase in quotes they could add to their next spell (e.g. \'...and check its shadow first\').',
+    '- "nextTip": 1-2 simple everyday-English sentences giving one easy habit to try next, INCLUDING one short example phrase in quotes they could add to their next spell (e.g. \'...check the Field Scroll first\').',
     '- "strengthTag": 2-4 word plain-English badge of what they excelled at.',
     '- "growthTag": 2-4 word plain-English badge of what to try next.',
     '- "spokenSummary": 1-2 short spoken wizard sentences (MAX 28 words total) summarizing praise + next tip.',

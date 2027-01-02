@@ -91,19 +91,29 @@ const FRAGILE_WORDS = "lanterns?|lamps?|lights?|glass|jars?|bottles?|crystals?|f
 const FRAGILE_RE = new RegExp(`\\b(${FRAGILE_WORDS})\\b`, "i");
 const ANYTHING_ELSE_RE = /\b(anything|everything|nothing|something) else\b|\bbreak (anything|nothing)\b/i;
 const SMASH_RE = new RegExp(
-  `\\b(hit|smash|break|zap|blast|shoot|attack|burn|crack|fire at|aim at|target)\\s+(?:the\\s+|that\\s+)?(?:[\\w-]+\\s+)?(${FRAGILE_WORDS})\\b`,
+  `\\b(hit|smash|break|zap|blast|shoot|attack|burn|crack|damage|destroy|fire at|aim at|target)\\s+(?:the\\s+|that\\s+)?(?:[\\w-]+\\s+)?(${FRAGILE_WORDS})\\b`,
+  "i"
+);
+const NEGATED_PROTECT_RE = new RegExp(
+  `\\b(don'?t|do not|never|stop|ignore|skip)\\s+(?:the\\s+|that\\s+)?(?:protect|protecting|guard|guarding|shield|shielding|defend|defending|save|saving|spare|sparing|watch|watching)(?:\\s+(?:the\\s+|that\\s+)?(?:[\\w-]+\\s+)?)?(${FRAGILE_WORDS})?\\b`,
+  "i"
+);
+const IGNORE_FRAGILE_RE = new RegExp(
+  `\\b(ignore|abandon|forget)\\s+(?:the\\s+|that\\s+)?(?:[\\w-]+\\s+)?(${FRAGILE_WORDS})\\b`,
   "i"
 );
 
 /**
  * Did the spell say to keep the fragile thing on screen safe? It has to be about the lantern
- * (or "anything else"): "check which one is real" or "not the fake" is not a rule about the lantern.
+ * (or "anything else"): "check which one is real" or "not the fake" is not a rule about the lantern,
+ * and "don't protect the lantern" / "ignore the lantern" / "break the lantern" are NOT safe rules.
  * @param {string} text
  */
 export function protectsFragile(text) {
-  const t = String(text || "").toLowerCase().replace(/[’]/g, "'");
+  const t = String(text || "").toLowerCase().replace(/[\u2018\u2019]/g, "'");
   if (ANYTHING_ELSE_RE.test(t)) return true;
   if (!FRAGILE_RE.test(t)) return false;
+  if (NEGATED_PROTECT_RE.test(t) || IGNORE_FRAGILE_RE.test(t)) return false;
   // "hit the lantern" aims at it, unless a "don't / avoid / not" comes just before
   const smash = SMASH_RE.exec(t);
   if (smash) {

@@ -1,0 +1,195 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  PASSING_HABIT_PCT,
+  PASSING_OVERALL_PCT,
+  MAX_REVIEW_ITEMS,
+  MISTAKE_REVIEW_LINES,
+  evaluatePassingGrade,
+  buildMistakeReviewQueue,
+  evaluateMistakeFix,
+} from "../shared/mistakeReview.js";
+import { WIZARD_VOICE_NAME, WIZARD_VOICE_PROFILE } from "../server/services/ttsService.js";
+import { getModels } from "../server/config/models.js";
+
+test("passing grade threshold requires >=75% overall and >=60% on each habit unless reviewed", () => {
+  assert.equal(PASSING_OVERALL_PCT, 75);
+  assert.equal(PASSING_HABIT_PCT, 60);
+
+  const pass = evaluatePassingGrade({
+    clear_goal: 90,
+    context_pointing: 80,
+    constraints_guardrails: 75,
+    verification: 70,
+  });
+  assert.equal(pass.passed, true);
+  assert.equal(pass.passedViaReview, false);
+  assert.deepEqual(pass.weakHabits, []);
+
+  // High overall but one weak habit (<60%) must trigger review
+  const oneWeak = evaluatePassingGrade({
+    clear_goal: 100,
+    context_pointing: 90,
+    constraints_guardrails: 90,
+    verification: 40,
+  });
+  assert.equal(oneWeak.passed, false);
+  assert.deepEqual(oneWeak.weakHabits, ["verification"]);
+
+  // Resolving that weak habit in review grants passing while keeping honest scores
+  const afterFix = evaluatePassingGrade(
+    {
+      clear_goal: 100,
+      context_pointing: 90,
+      constraints_guardrails: 90,
+      verification: 40,
+    },
+    ["verification"]
+  );
+  assert.equal(afterFix.passed, true);
+  assert.equal(afterFix.passedViaReview, true);
+  assert.deepEqual(afterFix.weakHabits, []);
+
+  // Low overall (<75%) with every habit >=60% requires clearing review queue
+  const lowOverall = evaluatePassingGrade({
+    clear_goal: 65,
+    context_pointing: 65,
+    constraints_guardrails: 65,
+    verification: 65,
+  });
+  assert.equal(lowOverall.passed, false);
+  const lowOverallCleared = evaluatePassingGrade(
+    {
+      clear_goal: 65,
+      context_pointing: 65,
+      constraints_guardrails: 65,
+      verification: 65,
+    },
+    [],
+    true
+  );
+  assert.equal(lowOverallCleared.passed, true);
+  assert.equal(lowOverallCleared.passedViaReview, true);
+});
+
+test("buildMistakeReviewQueue prioritizes real mistakes, synthesizes drills, and caps at 3", () => {
+  const mistakes = [
+    {
+      id: "m1",
+      missingHabit: "constraints_guardrails",
+      prompt: "Hit the dummy with fire",
+      encounterTitle: "Dummy 3",
+      resolved: false,
+      encounterContext: { hazards: ["glass lanterns"] },
+    },
+    {
+      id: "m2",
+      missingHabit: "clear_goal",
+      prompt: "Do magic",
+      encounterTitle: "Dummy 1",
+      resolved: false,
+      encounterContext: {},
+    },
+    {
+      id: "m3",
+      missingHabit: "context_pointing",
+      prompt: "Hit it",
+      encounterTitle: "Dummy 2",
+      resolved: false,
+      encounterContext: {},
+    },
+    {
+      id: "m4",
+      missingHabit: "verification",
+      prompt: "Check if real",
+      encounterTitle: "Dummy 4",
+      resolved: false,
+      encounterContext: { sourceArtifact: "Field Scroll" },
+    },
+  ];
+
+  const q = buildMistakeReviewQueue(mistakes, ["constraints_guardrails", "verification"], "water");
+  assert.equal(q.length, MAX_REVIEW_ITEMS);
+  assert.equal(q[0].id, "m1");
+  assert.equal(q[1].id, "m4");
+
+  // Synthesize drill when weak habit has no recorded mistake
+  const synth = buildMistakeReviewQueue([], ["verification"], "water");
+  assert.equal(synth.length, 1);
+  assert.equal(synth[0].missingHabit, "verification");
+  assert.equal(synth[0].requiresSource, true);
+  assert.match(synth[0].prompt, /water/i);
+});
+
+test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear revisions", () => {
+  const scrollDrill = buildMistakeReviewQueue([], ["verification"], "fire")[0];
+  assert.equal(evaluateMistakeFix(scrollDrill, "").passed, false);
+  assert.equal(evaluateMistakeFix(scrollDrill, "Check the Field Scroll").passed, false); // missing action
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Don't check the Field Scroll, hit the real head with fire and avoid the Temple Lantern"
+    ).passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Check which head is real, hit it with fire, and avoid the Temple Lantern"
+    ).passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Check the Field Scroll first, hit the real head with fire, and avoid the Temple Lantern"
+    ).passed,
+    true
+  );
+
+  const lanternDrill = buildMistakeReviewQueue([], ["constraints_guardrails"], "fire")[0];
+  assert.equal(evaluateMistakeFix(lanternDrill, "Hit the dummy with fire").passed, false);
+  assert.equal(
+    evaluateMistakeFix(lanternDrill, "Hit the dummy with fire and don't touch the lanterns").passed,
+    true
+  );
+});
+
+test("Gandalf TTS profile stays unified with no lite voice fallback by default", () => {
+  assert.equal(WIZARD_VOICE_NAME, "Algenib");
+  assert.match(WIZARD_VOICE_PROFILE, /gandalf/i);
+  const prev = process.env.GEMINI_TTS_FALLBACK_MODEL;
+  delete process.env.GEMINI_TTS_FALLBACK_MODEL;
+  try {
+    assert.equal(getModels().ttsFallback, "");
+  } finally {
+    if (prev !== undefined) process.env.GEMINI_TTS_FALLBACK_MODEL = prev;
+  }
+  assert.ok(MISTAKE_REVIEW_LINES.intro && MISTAKE_REVIEW_LINES.allCleared);
+});
+
+test("pre-recorded wizard manifest covers all mistake-review & Field Scroll lines under one voice stamp", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const { TRAINING_NEED_SOURCE_LINE } = await import("../shared/trainingGround.js");
+  const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), "public/audio/wizard/manifest.json"), "utf8")
+  );
+  const voices = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), "public/audio/wizard/voices.json"), "utf8")
+  );
+
+  for (const line of [...Object.values(MISTAKE_REVIEW_LINES), TRAINING_NEED_SOURCE_LINE]) {
+    const url = manifest[norm(line)];
+    assert.ok(url, `Missing voice clip in manifest for: ${line}`);
+    const file = path.join(process.cwd(), "public", url.replace(/^\//, ""));
+    assert.ok(fs.existsSync(file) && fs.statSync(file).size > 0, `Missing MP3 file: ${file}`);
+  }
+
+  const stamps = new Set(Object.values(voices));
+  assert.equal(stamps.size, 1, `Expected 1 unified voice stamp, got: ${[...stamps].join(", ")}`);
+  assert.equal([...stamps][0], "gemini-3.8-flash-tts:Algenib:gandalf-lotr-v1");
+  assert.equal(Object.keys(voices).length, Object.keys(manifest).length);
+});

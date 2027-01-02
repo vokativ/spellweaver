@@ -94,6 +94,8 @@ export interface BattleHudState {
   swarmStepIndex: number;
   resonanceReady: boolean;
   starterChips: string[];
+  fieldScrollText?: string;
+  patternHint?: string;
   lastFeedbackLine?: string;
   showDontTellHint?: string;
   /** Zone 1 Training Ground progress (absent in other encounters) */
@@ -186,6 +188,22 @@ export interface CastHistoryEntry {
   timestamp: number;
 }
 
+export interface MistakeRecord {
+  id: string;
+  zoneId: ZoneId;
+  encounterKind: BattleEncounterKind;
+  encounterTitle: string;
+  prompt: string;
+  missingHabit: HabitKey;
+  whatWentWrong: string;
+  fixHint: string;
+  encounterContext: EncounterContext;
+  requiresSource: boolean;
+  checkLantern?: boolean;
+  resolved: boolean;
+  timestamp: number;
+}
+
 export interface VictorySummary {
   rank: string;
   totalXp: number;
@@ -197,6 +215,9 @@ export interface VictorySummary {
   hydraTamed: boolean;
   habitMastery: HabitMasteryStats;
   castHistory: CastHistoryEntry[];
+  mistakes?: MistakeRecord[];
+  resolvedReviewHabits?: HabitKey[];
+  fixedMistakesCount?: number;
 }
 
 export interface CaptionMessage {
@@ -236,6 +257,7 @@ export interface HudSnapshot {
   sandboxMode: boolean;
   lastCastOutcome: SpellOutcome | null;
   lastMissingHabits: HabitKey[];
+  lastBattleMistake?: MistakeRecord | null;
   mode?: GameMode;
   battle?: BattleHudState | null;
 }
@@ -249,6 +271,7 @@ export interface GameEngineCallbacks {
     zoneId: ZoneId;
     zoneName: string;
     casts: CastHistoryEntry[];
+    mistakes?: MistakeRecord[];
   }) => void;
 }
 
@@ -318,9 +341,17 @@ export interface IGameEngine {
   jumpToZone(zoneId: ZoneId): void;
   jumpToZoneFromMenu(zoneId: ZoneId): void;
   setClassroomSettings(settings: Partial<ClassroomSettings>): void;
+  setOfflineMode?(mode: 'auto' | 'simulator' | 'live', staticOffline: boolean, serverKeyConfigured: boolean): void;
+  setStaticOffline?(offline: boolean): void;
   setShrineOpen(open: boolean): void;
   setPaused(paused: boolean): void;
   pingFamiliar(index: 1 | 2 | 3): void;
   resetGame(sandbox?: boolean): void;
+  clearProgress?(): void;
+  recordMistakeReviewFix?(
+    mistakeId: string,
+    habit: HabitKey,
+    allCleared?: boolean
+  ): VictorySummary | null;
   triggerInteract(): void;
 }

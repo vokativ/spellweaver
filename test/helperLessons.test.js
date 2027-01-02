@@ -147,7 +147,8 @@ test("teaching the Ward, Critic and team rule", () => {
   assert.equal(judgeHelperInstruction("ward", "protect the lantern").clear, true);
   assert.equal(judgeHelperInstruction("ward", "keep me safe").clear, true);
   assert.equal(judgeHelperInstruction("ward", "shield the imp").effect, "enemy");
-  assert.equal(judgeHelperInstruction("critic", "check which one is real").clear, true);
+  assert.equal(judgeHelperInstruction("critic", "check the Field Scroll before we strike").clear, true);
+  assert.equal(judgeHelperInstruction("critic", "check which one is real").effect, "need_source");
   assert.equal(judgeHelperInstruction("critic", "go fast").clear, false);
   assert.equal(judgeHelperInstruction("team", "take turns and share what you find").clear, true);
   assert.equal(judgeHelperInstruction("team", "work together").clear, true);
@@ -156,7 +157,12 @@ test("teaching the Ward, Critic and team rule", () => {
 test("fights use saved instructions: the player only casts their own spell", () => {
   const saved = { scout: "find the solid purple imp" };
   assert.equal(judgeHelperCast(0, "Hit it with fire", {}, "top", saved).passed, true);
-  const all = { scout: "find the purple imp", ward: "protect the lantern", critic: "check which is real", team: "take turns" };
+  const all = {
+    scout: "find the purple imp",
+    ward: "protect the lantern",
+    critic: "check the Field Scroll before we strike",
+    team: "take turns",
+  };
   assert.equal(judgeHelperCast(3, "hit it with fire", {}, "top", all).effect, "golden");
   // naming a helper in the spell overrides its saved job for that cast
   assert.equal(judgeHelperCast(1, "Ward, shield the imp. Hit it with fire", {}, "top", all).effect, "collision");
@@ -177,4 +183,29 @@ test("play-test: strike words and elements players really use count as the wizar
   }
   // Still a fizzle when there is no action at all
   assert.equal(judgeHelperCast(0, "the imp please", {}, undefined, saved).passed, false);
+});
+
+test("helper instruction judge blocks negations and requires Field Scroll for Critic", () => {
+  assert.equal(judgeHelperInstruction("scout", "don't find the solid purple one").clear, false);
+  assert.equal(judgeHelperInstruction("ward", "don't protect the lantern").clear, false);
+  assert.equal(judgeHelperInstruction("ward", "ignore the lantern").clear, false);
+  assert.equal(judgeHelperInstruction("ward", "break the lantern").clear, false);
+  assert.equal(judgeHelperInstruction("critic", "do not check anything").clear, false);
+  assert.equal(judgeHelperInstruction("critic", "never read or check the Field Scroll").clear, false);
+  assert.equal(judgeHelperInstruction("team", "don't share anything").clear, false);
+  assert.equal(judgeHelperInstruction("team", "bump into each other").clear, false);
+  assert.equal(judgeHelperInstruction("team", "don't bump into each other").clear, true);
+
+  const bare = judgeHelperInstruction("critic", "check which imp is real");
+  assert.equal(bare.clear, false);
+  assert.equal(bare.effect, "need_source");
+
+  const proof = judgeHelperInstruction("critic", "ask for proof before we strike");
+  assert.equal(proof.clear, false);
+  assert.equal(proof.effect, "need_source");
+  assert.match(proof.line || "", /Field Scroll/);
+
+  const scroll = judgeHelperInstruction("critic", "check the Field Scroll before we strike");
+  assert.equal(scroll.clear, true);
+  assert.equal(scroll.tip, undefined);
 });

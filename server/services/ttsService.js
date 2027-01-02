@@ -15,8 +15,9 @@ const MAX_TEXT_LENGTH = 420;
 const MAX_CACHE_ENTRIES = 40;
 
 const WIZARD_STYLE_PROMPT =
-  "Warm, wise, resonant elderly British fantasy wizard mentor (Gandalf and Dumbledore cadence): unhurried, theatrical, encouraging, gentle gravitas.";
-const WIZARD_VOICE_NAME = "Algenib";
+  "Deep, resonant, weathered elderly British fantasy wizard in the style of movie Gandalf from The Lord of the Rings (Ian McKellen cadence): rich commanding baritone with warm grandfatherly twinkle, unhurried cinematic pacing, crisp theatrical diction, encouraging gravitas.";
+export const WIZARD_VOICE_NAME = "Algenib";
+export const WIZARD_VOICE_PROFILE = "gandalf-lotr-v1";
 
 /** @type {Map<string, { buffer: Buffer, contentType: string, model: string }>} */
 const audioCache = new Map();

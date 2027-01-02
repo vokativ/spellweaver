@@ -57,6 +57,8 @@ export interface UseVoiceCasterOptions {
   castMode: CastModePreference;
   enableAiTips: boolean;
   classroomSilentMode?: boolean;
+  staticOffline?: boolean;
+  serverKeyConfigured?: boolean;
   disabled: boolean; // e.g., when a modal is open
   onFocusChange: (active: boolean) => void;
   onFocusActivity?: () => void;
@@ -71,6 +73,7 @@ export interface UseVoiceCasterOptions {
 export interface LocalAnalysis {
   habits: Record<HabitKey, HabitScore>;
   highlights: HighlightSpan[];
+  sourceVerified: boolean;
   wordCount: number;
   wordyDrain: boolean;
 }
@@ -84,6 +87,8 @@ export function useVoiceCaster({
   castMode,
   enableAiTips,
   classroomSilentMode = false,
+  staticOffline = false,
+  serverKeyConfigured = false,
   disabled,
   onFocusChange,
   onFocusActivity,
@@ -149,6 +154,7 @@ export function useVoiceCaster({
     return {
       habits: res.habits as Record<HabitKey, HabitScore>,
       highlights: res.highlights as HighlightSpan[],
+      sourceVerified: Boolean(res.sourceVerified),
       wordCount: res.wordCount as number,
       wordyDrain: Boolean(res.wordyDrain),
     };
@@ -288,36 +294,49 @@ export function useVoiceCaster({
       }
 
       let result: CastResponse;
-      try {
-        const res = await fetch("/api/cast", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            transcript: cleaned,
-            inputMethod,
-            audio: null,
-            encounter,
-            options: {
-              enableAiTips,
-              audienceLevel: "all_ages",
-            },
-          }),
-        });
-        if (!res.ok) {
-          const reason: FallbackReason =
-            res.status === 429 ? "rate_limited" : "api_error";
-          result = evaluatePromptLocally(cleaned, encounter, reason) as CastResponse;
-        } else {
-          result = (await res.json()) as CastResponse;
-        }
-      } catch {
+      const stayLocal =
+        staticOffline ||
+        castMode === "simulator" ||
+        (castMode === "auto" && !serverKeyConfigured && !byokApiKey.trim());
+      if (stayLocal) {
         result = evaluatePromptLocally(
           cleaned,
           encounter,
-          "server_unreachable"
+          castMode === "simulator" ? "forced_simulator" : "no_api_key"
         ) as CastResponse;
-      } finally {
         setIsSubmitting(false);
+      } else {
+        try {
+          const res = await fetch("/api/cast", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              transcript: cleaned,
+              inputMethod,
+              audio: null,
+              encounter,
+              options: {
+                enableAiTips,
+                audienceLevel: "all_ages",
+              },
+            }),
+          });
+          if (!res.ok) {
+            const reason: FallbackReason =
+              res.status === 429 ? "rate_limited" : "api_error";
+            result = evaluatePromptLocally(cleaned, encounter, reason) as CastResponse;
+          } else {
+            result = (await res.json()) as CastResponse;
+          }
+        } catch {
+          result = evaluatePromptLocally(
+            cleaned,
+            encounter,
+            castMode === "auto" ? "no_api_key" : "server_unreachable"
+          ) as CastResponse;
+        } finally {
+          setIsSubmitting(false);
+        }
       }
 
       // Notify once per distinct failure reason (not on every cast)
@@ -353,6 +372,8 @@ export function useVoiceCaster({
       byokApiKey,
       encounter,
       enableAiTips,
+      staticOffline,
+      serverKeyConfigured,
       onFallbackNotice,
       triggerShake,
       onCastResult,

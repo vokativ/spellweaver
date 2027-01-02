@@ -1,13 +1,14 @@
 // Tactical Battle Arena (FF / HoMM Spatial Turn-Based Combat)
 // 1280x720 Canvas renderer + Calm Thinking / Arcade Resolution turn state machine.
 
-import { analyzePromptLocally, extractSpatialSlot } from '../../shared/promptEvaluator.js';
+import { analyzePromptLocally, extractSpatialSlot, hasSourceCheck } from '../../shared/promptEvaluator.js';
 import {
   TRAINING_STAGES,
   TRAINING_MISS_LINES,
   TRAINING_PASS_LINES,
   TRAINING_LUCKY_LINES,
   TRAINING_LUCKY_GUARD_LINE,
+  TRAINING_NEED_SOURCE_LINE,
   judgeTrainingCast,
   trainingChips,
 } from '../../shared/trainingGround.js';
@@ -25,6 +26,7 @@ import {
 } from '../../shared/helperLessons.js';
 import type { FamiliarId, HabitKey } from '../../shared/types.ts';
 import { buildBattleHydraHeads, pickNextHydraRealIndex } from './bossHydra.ts';
+import { assetUrl } from './assetUrl.ts';
 import { EffectsManager } from './effects.ts';
 import { playtest } from './playtest.ts';
 import { evaluateBattleSwarmConfig, type BattleSwarmSummary } from './familiars.ts';
@@ -155,11 +157,11 @@ const HELPER_COLOR: Record<HelperName, string> = {
   ward: PALETTE.runeConstraints,
   critic: PALETTE.runeVerification,
 };
-// Clear of the coach panel under the hero (y >= 430) and the chemistry cards (y <= 236)
+// Clear of the coach panel under the hero (y >= 430) and the compact chemistry cards (y <= 194)
 const LESSON_ANCHORS: Record<FamiliarId, { x: number; y: number }> = {
-  scout_sprite: { x: 118, y: 292 },
+  scout_sprite: { x: 118, y: 318 },
   ward_golem: { x: 372, y: 318 },
-  critic_wisp: { x: 112, y: 382 },
+  critic_wisp: { x: 112, y: 388 },
 };
 const LESSON_KIND_STAGE: Partial<Record<BattleEncounterKind, number>> = {
   z2_dojo_scout: 0,
@@ -204,10 +206,10 @@ const TRAINING_TRACK = [
 ];
 
 const BATTLE_BG_URLS: Record<EncounterSpec['theme'], string> = {
-  meadow: '/assets/battle/bg-meadow.png',
-  dojo: '/assets/battle/bg-dojo.png',
-  ruins: '/assets/battle/bg-ruins.png',
-  summit: '/assets/battle/bg-hydra.png',
+  meadow: assetUrl('assets/battle/bg-meadow.png'),
+  dojo: assetUrl('assets/battle/bg-dojo.png'),
+  ruins: assetUrl('assets/battle/bg-ruins.png'),
+  summit: assetUrl('assets/battle/bg-hydra.png'),
 };
 
 const battleBgCache: Partial<Record<EncounterSpec['theme'], HTMLImageElement>> = {};
@@ -307,38 +309,30 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
       'Two Volley Imps aim at you! Cast a Protection Ring with safety guardrails ("moves with me, doesn\'t hurt me").',
   },
   z3_swarm_trial: {
-    title: 'Garden Ruins — Swarm Trial',
+    title: 'Garden Ruins — Team Trial',
     subtitle: 'Your helpers remember their jobs: Scout finds, Ward guards the lantern, Critic checks',
     theme: 'ruins',
     activeFamiliars: ['scout_sprite', 'critic_wisp', 'ward_golem'],
-    starterChips: [
-      'Hit the imp with my spell',
-      'Hit the real imp and keep away from the lantern',
-      'Check which imp is real, then hit it',
-    ],
-    showDontTellHint: 'Your helpers do the jobs you taught them in the Summoning Circle. Just say what to do.',
+    starterChips: [],
+    showDontTellHint: 'Your helpers follow the jobs you taught them in the Summoning Circle. Cast your spell.',
     heroWhisperCue: 'Your team is with you!',
     victoryTakeaway: 'At work or school: once AI helpers have clear jobs, you only need to say what you want.',
     introSpeaker: 'Archmage',
     introLine:
-      'Your helpers remember the jobs you taught them! The Scout finds the real imp, the Ward guards the lantern, and the Critic checks for fakes. Just cast your spell.',
+      'Your helpers remember the jobs you taught them! Just cast your spell and watch them help — or guide any helper you skipped.',
   },
   z4_hydra_boss: {
     title: 'Highland Temple — The Hallucination Hydra',
-    subtitle: 'Find the real head: check it yourself, or call your Critic by name',
+    subtitle: 'All three heads look real. Check the Field Scroll and keep the Temple Lantern safe.',
     theme: 'summit',
     activeFamiliars: ['scout_sprite', 'critic_wisp', 'ward_golem'],
-    starterChips: [
-      'Check which head is real, then hit it',
-      'Critic, find the real head. Then hit the real head',
-      'Hit the head that is not a mirage',
-    ],
-    showDontTellHint: "The Hydra's fog confuses your helpers: they only act when you call them by name.",
-    heroWhisperCue: 'Which head is real?',
-    victoryTakeaway: 'At work or school: when AI might make things up, check before you act on it.',
+    starterChips: [],
+    showDontTellHint: 'All three heads look real. Read the Field Scroll in the top-right corner!',
+    heroWhisperCue: 'Check the Field Scroll!',
+    victoryTakeaway: 'At work or school: a confident answer is not proof. Check the real source yourself before trusting it.',
     introSpeaker: 'Archmage',
     introLine:
-      "The Hallucination Hydra! Its fog confuses your helpers, so they only act when you call them by name. Find the real head before you strike.",
+      'All three Hydra heads look completely real! Read the Field Scroll in the top-right corner, protect the Temple Lantern, and ask your spell to check the Field Scroll before striking.',
   },
 };
 
@@ -458,6 +452,8 @@ export class BattleArena {
   private trainingMendTimer = 0;
   private trainingMisses = 0;
   private draftHasGuardrail = false;
+  private scrollFlashTimer = 0;
+  private scrollChecked = false;
 
   constructor(callbacks: BattleCallbacks) {
     this.callbacks = callbacks;
@@ -545,12 +541,51 @@ export class BattleArena {
     this.savedHelperJobs = {};
   }
 
+  getSavedHelperJobs(): Partial<Record<TeachHelper, string>> {
+    return { ...this.savedHelperJobs };
+  }
+
+  setSavedHelperJobs(jobs: Partial<Record<TeachHelper, string>>): void {
+    this.savedHelperJobs = { ...jobs };
+  }
+
+  seedDefaultHelperJobs(): void {
+    for (const h of ['scout', 'ward', 'critic', 'team'] as TeachHelper[]) {
+      if (!this.savedHelperJobs[h]) this.savedHelperJobs[h] = HELPER_INFO[h].example;
+    }
+  }
+
   isDojoLesson(): boolean {
     return LESSON_KIND_STAGE[this.encounterKind] !== undefined;
   }
 
   getLessonStage(): number {
     return this.lessonStage;
+  }
+
+  /** Habits the player is actually expected to write on the current battle step. */
+  getRequiredHabitsForScoring(): HabitKey[] {
+    if (this.encounterKind === 'z1_tutorial') {
+      return [...TRAINING_STAGES[this.trainingStage].required] as HabitKey[];
+    }
+    if (this.isDojoLesson()) {
+      const step = this.lessonStep();
+      if (step?.kind === 'teach' && step.helper) {
+        return [HELPER_INFO[step.helper].habit as HabitKey];
+      }
+      return ['clear_goal'];
+    }
+    if (this.encounterKind === 'z3_ring_trial') {
+      return ['clear_goal', 'constraints_guardrails'];
+    }
+    if (this.encounterKind === 'z3_swarm_trial') {
+      const req: HabitKey[] = ['clear_goal'];
+      if (!this.savedHelperJobs.scout) req.push('context_pointing');
+      if (!this.savedHelperJobs.ward) req.push('constraints_guardrails');
+      if (!this.savedHelperJobs.critic) req.push('verification');
+      return req;
+    }
+    return ['clear_goal', 'context_pointing', 'constraints_guardrails', 'verification'];
   }
 
   reset(): void {
@@ -616,6 +651,8 @@ export class BattleArena {
     this.heroLungeOffset = 0;
     this.targetRecoil.clear();
     this.lastFeedbackLine = undefined;
+    this.scrollFlashTimer = 0;
+    this.scrollChecked = false;
 
     // Determine which familiars appear in this encounter
     if (spec.activeFamiliars.length > 0) {
@@ -657,7 +694,13 @@ export class BattleArena {
     }
 
     this.setupEncounterTargets(kind);
-    this.selectFirstHostileTarget();
+    if (kind === 'z1_tutorial') {
+      this.selectedSlot = this.trainingStage === 0 ? 'middle' : null;
+    } else if (lessonStart !== undefined || kind === 'z4_hydra_boss' || kind === 'z3_swarm_trial') {
+      this.selectedSlot = null; // never highlight the real target before the player checks
+    } else {
+      this.selectFirstHostileTarget();
+    }
 
     this.phase = 'INTRO';
     this.phaseTimer = 0.85;
@@ -873,7 +916,7 @@ export class BattleArena {
           maxHp: 40,
           isReal: false,
           hasShadow: false,
-          intent: { kind: 'taunt', damage: 0, label: '👻 Mirage' },
+          intent: { kind: 'volley', damage: 16, label: '⚔ 16' },
           defeated: false,
           flashTimer: 0,
         },
@@ -907,12 +950,15 @@ export class BattleArena {
   private buildHydraTargets(realIdx: number): void {
     const specs = buildBattleHydraHeads(realIdx);
     const cleanHeadNames = ['Crown Viper', 'Visor Drake', 'Collar Serpent'];
+    const boasts = ['Trust me, I\'m real!', 'Pick me first!'];
+    let boastIdx = 0;
     this.hydraRealIndex = realIdx;
-    this.targets = specs.map((head, idx) => {
+    const headTargets: BattleTarget[] = specs.map((head, idx) => {
       const pos = SLOT_COORDS[head.slot];
+      // Visually identical intent & solid body until checked against the Field Scroll
       const intent: EnemyIntent = head.isReal
         ? { kind: 'breath', damage: 24, label: '🔥 24' }
-        : { kind: 'shuffle', damage: 0, label: '🌀 Shuffle' };
+        : { kind: 'taunt', damage: 24, label: boasts[boastIdx++ % boasts.length] };
       return {
         id: `hydra-${head.id}`,
         slot: head.slot,
@@ -923,7 +969,7 @@ export class BattleArena {
         hp: head.isReal ? this.hydraBossHp : 40,
         maxHp: head.isReal ? this.hydraBossMaxHp : 40,
         isReal: head.isReal,
-        hasShadow: head.isReal,
+        hasShadow: true, // visually solid until checked against the Field Scroll!
         weakness: head.weakness,
         markedByScout: false,
         verifiedByCritic: false,
@@ -932,6 +978,23 @@ export class BattleArena {
         flashTimer: 0,
       };
     });
+    const lanternTarget: BattleTarget = {
+      id: 'z4-temple-lantern',
+      slot: 'front',
+      x: LANTERN_POS.x,
+      y: LANTERN_POS.y,
+      name: 'Temple Lantern',
+      kind: 'lantern',
+      hp: 40,
+      maxHp: 40,
+      isReal: true,
+      isFragile: true,
+      hasShadow: true,
+      intent: { kind: 'idle', damage: 0, label: '🛡 Keep safe' },
+      defeated: false,
+      flashTimer: 0,
+    };
+    this.targets = [...headTargets, lanternTarget];
   }
 
   private selectFirstHostileTarget(): void {
@@ -985,6 +1048,8 @@ export class BattleArena {
   handleCanvasClick(canvasX: number, canvasY: number): boolean {
     if (this.continueFromVictory()) return true;
     if (!this.active || this.phase !== 'PLAYER_COMMAND') return false;
+    // Zones 1-2 judge words, never clicked targets
+    if (this.encounterKind === 'z1_tutorial' || this.isDojoLesson()) return false;
 
     for (const t of this.targets) {
       if (t.defeated) continue;
@@ -1026,10 +1091,11 @@ export class BattleArena {
     const spellSchool: string = result?.spellSchool ?? localAnalysis.spellSchool ?? 'solar_bolt';
 
     const hasGoal = Boolean(habits?.clear_goal?.passed);
-    const explicitSlot = extractSpatialSlot(prompt || '');
+    const explicitSlot = this.extractBattleSlot(prompt || '');
     const hasContext = Boolean(habits?.context_pointing?.passed) || explicitSlot !== null;
     const hasConstraints = Boolean(habits?.constraints_guardrails?.passed);
     const hasVerification = Boolean(habits?.verification?.passed);
+    const sourceVerified = Boolean(result?.sourceVerified ?? hasSourceCheck(prompt || ''));
 
     // Update active rune color on wizard staff
     if (hasVerification) this.activeRune = 'verification';
@@ -1043,7 +1109,7 @@ export class BattleArena {
     this.callbacks.onPlayerManaDelta(manaDelta);
 
     // Determine target slot: explicit prompt slot -> selectedSlot -> first alive real/hostile target
-    const resolvedTarget = this.resolveTargetForCast(explicitSlot);
+    const resolvedTarget = this.resolveTargetForCast(explicitSlot, prompt || '');
     if (resolvedTarget && !resolvedTarget.isFragile) {
       this.selectedSlot = resolvedTarget.slot;
     }
@@ -1070,15 +1136,20 @@ export class BattleArena {
           verification: hasVerification,
         },
         result?.coachTip,
-        result?.miscastCause
+        result?.miscastCause,
+        sourceVerified
       );
       return;
     }
 
-    // Check if player is casting a Protection Ring / Ward spell
+    // Outside the Ring Trial, "protect/guard the lantern" is a guardrail on an attack, NOT a ring cast!
+    const textForRing = String(prompt || '').replace(/[\u2018\u2019]/g, "'");
     const isRingSpell =
-      RING_SPELL_RE.test(prompt || '') ||
-      spellSchool === 'arcane_ward';
+      this.encounterKind === 'z3_ring_trial'
+        ? RING_SPELL_RE.test(textForRing) || spellSchool === 'arcane_ward'
+        : /\b(ring|barrier|bubble|fortress)\b/i.test(textForRing) ||
+          /\b(shield|protect|guard|ward)\s+(me|myself|us)\b/i.test(textForRing) ||
+          /\baround me\b/i.test(textForRing);
 
     if (isRingSpell) {
       this.resolveProtectionRingCast(prompt, outcome, hasConstraints, result?.coachTip);
@@ -1099,30 +1170,71 @@ export class BattleArena {
 
     // Zones 3-4: helpers taught in Zone 2 act on this spell
     this.wardGuardsLantern = false;
+    let scoutFired = false;
+    let criticFired = false;
     let teamNamedTarget = false;
     if (hasGoal && this.encounterKind === 'z3_swarm_trial') {
-      for (const id of ['scout_sprite', 'critic_wisp', 'ward_golem'] as FamiliarId[]) this.performHelperJob(id);
-      this.wardGuardsLantern = true;
-      teamNamedTarget = true;
-    } else if (hasGoal && this.encounterKind === 'z4_hydra_boss') {
-      // In the Hydra's fog a helper only acts when called by name
-      const text = prompt || '';
-      if (/\bscout\b/i.test(text)) {
+      if (this.savedHelperJobs.scout) {
         this.performHelperJob('scout_sprite');
+        scoutFired = true;
         teamNamedTarget = true;
       }
-      if (/\bcritic\b/i.test(text)) {
+      if (this.savedHelperJobs.critic) {
         this.performHelperJob('critic_wisp');
+        criticFired = true;
         teamNamedTarget = true;
       }
-      if (/\bward\b/i.test(text)) this.performHelperJob('ward_golem');
+      if (this.savedHelperJobs.ward) {
+        this.performHelperJob('ward_golem');
+        this.wardGuardsLantern = true;
+      }
+    } else if (hasGoal && this.encounterKind === 'z4_hydra_boss') {
+      // In the Hydra's fog a helper only acts when called by name (and trained)
+      const text = prompt || '';
+      const criticCalledWithScroll =
+        /\bcritic\b/i.test(text) &&
+        Boolean(this.savedHelperJobs.critic) &&
+        (sourceVerified || hasSourceCheck(this.savedHelperJobs.critic || ''));
+
+      // Field Scroll check: bare "check" pauses gently with ZERO HP loss (no Enemy Turn)
+      if (hasVerification && !sourceVerified && !criticCalledWithScroll && !this.scrollChecked) {
+        this.scrollFlashTimer = 1.4;
+        this.effects.spawnCallout(1110, 148, '? Check against what?', PALETTE.runeGoalGlow, 1.1);
+        this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Point to the Field Scroll!', PALETTE.runeGoalGlow, 1.0);
+        this.callbacks.onAudioEvent?.('ring');
+        this.noteAttempt('miss', 'asked to check without naming the Field Scroll source');
+        this.lastFeedbackLine = BATTLE_LINES.needScroll;
+        this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'info');
+        this.phase = 'PLAYER_COMMAND';
+        this.phaseTimer = 0;
+        return;
+      }
+      if (sourceVerified || criticCalledWithScroll) {
+        this.fireFieldScrollBeam();
+        this.revealHydraTruth();
+        teamNamedTarget = true;
+      }
+      if (/\bscout\b/i.test(text) && this.savedHelperJobs.scout) {
+        this.performHelperJob('scout_sprite');
+        scoutFired = true;
+        teamNamedTarget = true;
+      }
+      if (/\bcritic\b/i.test(text) && this.savedHelperJobs.critic) {
+        this.performHelperJob('critic_wisp');
+        criticFired = true;
+        if (criticCalledWithScroll) teamNamedTarget = true;
+      }
+      if (/\bward\b/i.test(text) && this.savedHelperJobs.ward) {
+        this.performHelperJob('ward_golem');
+        this.wardGuardsLantern = true;
+      }
     }
 
     // Check if player miscast completely with no goal
     if (outcome === 'miscast' && !hasGoal) {
       this.wizardWobbleTimer = 0.65;
       this.effects.spawnMiscastPuff(HERO_POS.x + 28, HERO_POS.y - 12);
-      this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Vague Fizzle!', PALETTE.feedbackMiscast, 1.05);
+      this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Fizzle! What should it do?', PALETTE.feedbackMiscast, 1.05);
       this.callbacks.onAudioEvent?.('miscast');
       this.noteAttempt('miss', 'fizzled: the spell never said what to do');
       this.lastFeedbackLine = this.buildCoachingLine(
@@ -1136,7 +1248,12 @@ export class BattleArena {
 
     let aimTarget = resolvedTarget;
     if (this.encounterKind === 'z3_swarm_trial' || this.encounterKind === 'z4_hydra_boss') {
-      aimTarget = this.aimForTeamBattle(prompt, explicitSlot, hasVerification || teamNamedTarget) ?? resolvedTarget;
+      aimTarget =
+        this.aimForTeamBattle(
+          prompt,
+          explicitSlot,
+          sourceVerified || (this.encounterKind === 'z3_swarm_trial' && hasVerification) || teamNamedTarget
+        ) ?? resolvedTarget;
     }
     if (!aimTarget) {
       this.lastFeedbackLine = 'No active target left! Victory is yours.';
@@ -1155,32 +1272,61 @@ export class BattleArena {
               ? '#0EA5E9'
               : '#A86E34';
 
-    this.projectiles.push({
-      fromX: HERO_POS.x + 34,
-      fromY: HERO_POS.y - 10,
-      toX: aimTarget.x,
-      toY: aimTarget.y,
-      progress: 0,
-      duration: 0.34,
-      color: spellColor,
-      secondaryColor: PALETTE.runeGoalGlow,
-      radius: outcome === 'critical' ? 13 : 9,
-      arcHeight: this.playerElement === 'rock' ? 54 : 24,
-      isEnemy: false,
-      onArrive: () => {
-        this.resolveOffensiveImpact(
-          prompt,
-          aimTarget,
-          outcome,
-          { hasGoal, hasContext, hasConstraints, hasVerification },
-          result?.coachTip
-        );
-      },
-    });
+    const firedFlags = {
+      hasGoal,
+      hasContext: hasContext || scoutFired,
+      hasConstraints: hasConstraints || this.wardGuardsLantern,
+      hasVerification:
+        this.encounterKind === 'z4_hydra_boss'
+          ? sourceVerified || this.scrollChecked
+          : hasVerification || criticFired,
+    };
+
+    const castDelay = sourceVerified && this.encounterKind === 'z4_hydra_boss' ? 0.55 : 0;
+    const launchProj = () => {
+      this.projectiles.push({
+        fromX: HERO_POS.x + 34,
+        fromY: HERO_POS.y - 10,
+        toX: aimTarget.x,
+        toY: aimTarget.y,
+        progress: 0,
+        duration: 0.34,
+        color: spellColor,
+        secondaryColor: PALETTE.runeGoalGlow,
+        radius: outcome === 'critical' ? 13 : 9,
+        arcHeight: this.playerElement === 'rock' ? 54 : 24,
+        isEnemy: false,
+        onArrive: () => {
+          this.resolveOffensiveImpact(
+            prompt,
+            aimTarget,
+            outcome,
+            firedFlags,
+            result?.coachTip
+          );
+        },
+      });
+    };
+    if (castDelay > 0) this.later(castDelay, launchProj);
+    else launchProj();
+  }
+
+  /** Strip "first" when used as sequence order ("check the Field Scroll first") so it never hits the front lantern. */
+  private extractBattleSlot(prompt: string): BattleSlotId | null {
+    const cleaned = String(prompt || '')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/\bfirst\b(?!\s+(?:dummy|imp|head|one)\b)/gi, ' ');
+    return extractSpatialSlot(cleaned);
+  }
+
+  private explicitlyTargetsLantern(prompt: string): boolean {
+    const t = String(prompt || '').replace(/[\u2018\u2019]/g, "'");
+    if (protectsFragile(t)) return false;
+    return /\b(hit|blast|burn|smash|break|attack|zap|shoot|strike|fire at|aim at|target)\s+(?:the\s+|that\s+)?(?:glass\s+|temple\s+)?lantern\b/i.test(t);
   }
 
   /**
-   * Zones 3-4: where a spell lands. A named slot, "the real one"/"not the mirage", a check, or a
+   * Zones 3-4: where a spell lands. A named slot, a check (Field Scroll at Hydra), or a
    * helper's mark aims true; otherwise the spell picks any head or imp, so a hit is only luck.
    */
   private aimForTeamBattle(prompt: string, explicitSlot: BattleSlotId | null, guided: boolean): BattleTarget | null {
@@ -1188,20 +1334,27 @@ export class BattleArena {
     if (alive.length === 0) return null;
     if (explicitSlot) {
       const exact = this.targets.find((t) => t.slot === explicitSlot && !t.defeated);
-      if (exact) return exact;
+      if (exact && (!exact.isFragile || this.explicitlyTargetsLantern(prompt))) {
+        return exact;
+      }
     }
     const real = alive.find((t) => t.isReal && t.hasShadow);
-    const looks = describeTarget(prompt || '', { imps: this.encounterKind !== 'z4_hydra_boss' });
+    const looks = describeTarget(prompt || '', {
+      imps: this.encounterKind !== 'z4_hydra_boss',
+      lookAlike: this.encounterKind === 'z4_hydra_boss',
+    });
     if (looks === 'real' || guided) return real ?? alive[0];
     const fakes = alive.filter((t) => !t.isReal || !t.hasShadow);
     if (looks === 'fake' && fakes.length) return fakes[0];
     return alive[Math.floor(Math.random() * alive.length)];
   }
 
-  private resolveTargetForCast(explicitSlot: BattleSlotId | null): BattleTarget | null {
+  private resolveTargetForCast(explicitSlot: BattleSlotId | null, prompt = ''): BattleTarget | null {
     if (explicitSlot) {
       const exact = this.targets.find((t) => t.slot === explicitSlot && !t.defeated);
-      if (exact) return exact;
+      if (exact && (!exact.isFragile || this.explicitlyTargetsLantern(prompt))) {
+        return exact;
+      }
     }
     if (this.selectedSlot) {
       const selected = this.targets.find((t) => t.slot === this.selectedSlot && !t.defeated);
@@ -1297,10 +1450,12 @@ export class BattleArena {
     },
     apiCoachTip?: string
   ): void {
-    // The Hydra fight has nothing fragile to protect, so never coach "add a guardrail" there
-    if (this.encounterKind === 'z4_hydra_boss') flags = { ...flags, hasConstraints: true };
-    // In the Swarm Trial the taught helpers covered which one, what to avoid and the check
-    const teamCovered = this.encounterKind === 'z3_swarm_trial' && this.wardGuardsLantern;
+    // In the Swarm Trial, only grant full helper coverage when all three jobs actually fired
+    const teamCovered =
+      this.encounterKind === 'z3_swarm_trial' &&
+      this.wardGuardsLantern &&
+      Boolean(this.savedHelperJobs.scout) &&
+      Boolean(this.savedHelperJobs.critic);
     if (teamCovered) {
       flags = { ...flags, hasContext: true, hasConstraints: true, hasVerification: true };
       if (outcome === 'miscast' && flags.hasGoal) outcome = 'solid';
@@ -1332,10 +1487,12 @@ export class BattleArena {
         this.effects.spawnMiscastPuff(target.x, target.y);
         this.effects.spawnCallout(target.x, target.y - 34, 'Squeak! A Mirage!', PALETTE.feedbackMiscast, 1.05);
         this.callbacks.onAudioEvent?.('miscast');
-        this.heroWhisperText = 'Mirage! Add "check it first"';
+        this.heroWhisperText = 'Check the Field Scroll!';
         this.heroWhisperAccent = PALETTE.feedbackMiscast;
         this.lastFeedbackLine =
-          'You hit a see-through Mirage! Ask your spell to check which one is real first.';
+          this.encounterKind === 'z4_hydra_boss'
+            ? 'That head was a fake! Check the Field Scroll first before striking.'
+            : 'You hit a see-through Mirage! Ask your spell to check which one is real first.';
         this.callbacks.onCaption('Critic', this.lastFeedbackLine, 'miscast');
         this.noteAttempt('miss', `hit ${target.name}, a see-through fake, without asking to check`);
         return;
@@ -1367,34 +1524,53 @@ export class BattleArena {
       }
     }
 
-    // If Glass Lantern exists in the center lane and player cast WITHOUT guardrails/constraints,
+    // If fragile Glass/Temple Lantern exists in the center lane and player cast WITHOUT guardrails/constraints,
     // wild splash clips the lantern for 20 damage (or cracks it if already chipped)!
-    // A rule only counts for the lantern if it is about the lantern ("not the fake" isn't)
+    const hasLanternBattle =
+      this.encounterKind === 'z3_swarm_trial' || this.encounterKind === 'z4_hydra_boss';
     const lanternRule = protectsFragile(prompt || '') || this.wardGuardsLantern;
-    const luckyLantern = Boolean(lantern && hasConstraints && !lanternRule && this.encounterKind === 'z3_swarm_trial');
-    if (lantern && !hasConstraints && !lanternRule && this.encounterKind === 'z3_swarm_trial') {
+    const luckyLantern = Boolean(lantern && hasConstraints && !lanternRule && hasLanternBattle);
+    if (lantern && !hasConstraints && !lanternRule && hasLanternBattle) {
       lantern.hp = Math.max(0, lantern.hp - 20);
       lantern.flashTimer = 0.32;
       this.effects.spawnBeam(HERO_POS.x + 30, HERO_POS.y, lantern.x, lantern.y, PALETTE.feedbackMiscast, 'tether', 0.35, 3);
-      this.effects.spawnCallout(lantern.x, lantern.y - 42, '⚠️ Splash -20! Add guardrail!', PALETTE.feedbackMiscast, 0.98);
+      this.effects.spawnCallout(lantern.x, lantern.y - 42, '⚠️ Splash -20! Add a rule!', PALETTE.feedbackMiscast, 0.98);
       if (lantern.hp <= 0) {
         lantern.defeated = true;
         this.callbacks.onAudioEvent?.('miscast');
-        this.noteAttempt('miss', 'splash broke the glass lantern; no rule about what to avoid');
+        this.noteAttempt('miss', `splash broke the ${lantern.name}; no rule about what to avoid`);
         this.triggerFriendlyRewind(
-          'Wild splash broke the Glass Lantern! Add a guardrail like "avoid the lantern".'
+          `Wild splash broke the ${lantern.name}! Add a rule like "avoid the lantern".`
         );
         return;
       }
     } else if (luckyLantern && lantern) {
       lantern.flashTimer = 0.4;
       this.effects.spawnCallout(lantern.x, lantern.y - 42, '😅 Just missed the lantern!', PALETTE.runeGoalGlow, 1.0);
-    } else if (lantern && this.encounterKind === 'z3_swarm_trial') {
+    } else if (lantern && hasLanternBattle) {
       this.effects.spawnCallout(lantern.x, lantern.y - 42, '✓ Lantern Spared!', PALETTE.runeVerificationGlow, 0.92);
     }
 
+    // Hydra heads all look alike: without checking the Field Scroll, hitting the real head is luck and deals no damage
+    if (
+      this.encounterKind === 'z4_hydra_boss' &&
+      target.kind === 'hydra_head' &&
+      target.isReal &&
+      !hasVerification &&
+      !this.scrollChecked
+    ) {
+      this.noteAttempt('lucky', 'hit the real Hydra head by chance without checking the Field Scroll first');
+      this.effects.spawnCallout(target.x, target.y - 68, '🍀 Lucky guess!', PALETTE.runeGoalGlow, 1.15);
+      this.heroWhisperText = 'Check the Field Scroll!';
+      this.heroWhisperAccent = PALETTE.runeGoal;
+      this.lastFeedbackLine =
+        'Lucky guess! All three heads look the same — check the Field Scroll first, then strike!';
+      this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'miscast');
+      return;
+    }
+
     // Struggle tracking: a splash, a lucky hit (fakes around and nothing said which one), or a pass
-    const splashed = Boolean(lantern && !hasConstraints && !lanternRule && this.encounterKind === 'z3_swarm_trial');
+    const splashed = Boolean(lantern && !hasConstraints && !lanternRule && hasLanternBattle);
     const fakesAround = this.targets.some(
       (o) => o !== target && !o.defeated && !o.isFragile && (!o.isReal || !o.hasShadow)
     );
@@ -1402,8 +1578,11 @@ export class BattleArena {
       hasContext ||
       hasVerification ||
       Boolean(target.markedByScout) ||
-      extractSpatialSlot(prompt || '') !== null ||
-      describeTarget(prompt || '', { imps: target.kind === 'imp' }) === 'real';
+      this.extractBattleSlot(prompt || '') !== null ||
+      describeTarget(prompt || '', {
+        imps: target.kind === 'imp',
+        lookAlike: this.encounterKind === 'z4_hydra_boss',
+      }) === 'real';
     if (splashed) {
       this.noteAttempt('miss', 'the splash chipped the glass lantern; no rule about what to avoid');
     } else if (luckyLantern) {
@@ -1425,8 +1604,10 @@ export class BattleArena {
       this.noteAttempt('pass', `hit ${target.name}`);
     }
 
-    // A named hit on the real Hydra head is a good hit (there is nothing fragile to avoid there)
-    if (this.encounterKind === 'z4_hydra_boss' && outcome === 'miscast' && hasGoal && named) outcome = 'solid';
+    // A named hit on the real Hydra head is only solid when checked against the Field Scroll and lantern-safe
+    if (this.encounterKind === 'z4_hydra_boss' && outcome === 'miscast' && hasGoal && named && hasVerification && lanternRule) {
+      outcome = 'solid';
+    }
 
     // 3. Calculate habit-driven damage
     let damage = outcome === 'critical' ? 68 : outcome === 'solid' ? 46 : 24;
@@ -1446,25 +1627,26 @@ export class BattleArena {
       damage = Math.round(damage * 1.25);
     }
 
-    // Golden Swarm Resonance Finisher!
+    // Golden Team Combo Finisher!
     const isResonanceFinisher = this.resonanceReady && (outcome === 'critical' || outcome === 'solid');
     if (isResonanceFinisher) {
       damage = Math.max(115, Math.round(damage * 1.8));
       this.resonanceReady = false;
       this.effects.spawnArcadeSplash(
-        '⚡ TRIAD RESONANCE!!',
+        '⚡ TEAM COMBO!!',
         'Your team hits together!',
         PALETTE.feedbackCrit,
         PALETTE.runeContext
       );
     }
 
-    // Verification bonus: also shatter any remaining shadowless Mirage on the board!
+    // Verification bonus: also shatter any remaining fake/Mirage on the board!
     if (hasVerification) {
       for (const other of this.targets) {
-        if (!other.defeated && !other.hasShadow) {
+        if (!other.defeated && !other.isFragile && (!other.isReal || !other.hasShadow)) {
           other.hp = 0;
           other.defeated = true;
+          other.hasShadow = false;
           other.verifiedByCritic = true;
           this.effects.spawnConfettiPoof(other.x, other.y, 12);
           this.effects.spawnCallout(other.x, other.y - 30, '✗ Mirage Popped!', PALETTE.runeVerificationGlow, 0.95);
@@ -1548,7 +1730,7 @@ export class BattleArena {
       this.heroWhisperText = 'Tip: say what to avoid!';
       this.heroWhisperAccent = PALETTE.runeConstraints;
     } else if (!hasVerification) {
-      this.heroWhisperText = 'Tip: Add "check it first"!';
+      this.heroWhisperText = this.getFieldScrollText() ? 'Tip: check the Field Scroll!' : 'Tip: check which is real!';
       this.heroWhisperAccent = PALETTE.runeVerification;
     } else {
       this.heroWhisperText = 'Solid hit! Keep going!';
@@ -1579,7 +1761,7 @@ export class BattleArena {
     if (!flags.hasGoal) missing.push('say what to do, like "hit it with fire"');
     if (!flags.hasContext) missing.push('say which one, like "the top imp" or "the real one"');
     if (!flags.hasConstraints) missing.push('say what to avoid, like "don\'t touch the lantern"');
-    if (!flags.hasVerification) missing.push('ask it to check, like "check which one is real first"');
+    if (!flags.hasVerification) missing.push('ask it to check the Field Scroll first');
 
     if (missing.length > 0) {
       const prefix = outcome === 'solid' ? 'Good hit! To make it even better,' : 'The spell went wrong. Next time,';
@@ -1736,9 +1918,10 @@ export class BattleArena {
         if (t.defeated || t.isFragile) continue;
         t.verifiedByCritic = true;
         this.effects.spawnBeam(vis.x, vis.y, t.x, t.y, PALETTE.runeVerification, 'verify', 0.5, 2.5);
-        if (!t.hasShadow) {
+        if (!t.isReal || !t.hasShadow) {
           t.hp = 0;
           t.defeated = true;
+          t.hasShadow = false;
           poppedAny = true;
           this.effects.spawnConfettiPoof(t.x, t.y, 14);
           this.effects.spawnCallout(t.x, t.y - 36, '✗ MIRAGE POPPED!', PALETTE.runeVerificationGlow, 0.98);
@@ -1770,12 +1953,17 @@ export class BattleArena {
       // Rendered cleanly in upper-center ribbon pill (never overlapping Hero/Scout!)
     }
 
-    // Ensure a valid slot is selected (not in the Training Ground: the reticle would give the answer away)
+    // Ensure a valid slot is selected (never point at the real answer before checking in Z1-2 or Hydra/Team!)
     const trainingHidesAim =
-      (this.encounterKind === 'z1_tutorial' && this.trainingStage > 0) || this.isDojoLesson();
-    if (
-      !trainingHidesAim &&
-      (!this.selectedSlot || this.targets.find((t) => t.slot === this.selectedSlot)?.defeated)
+      (this.encounterKind === 'z1_tutorial' && this.trainingStage > 0) ||
+      this.isDojoLesson() ||
+      (this.encounterKind === 'z4_hydra_boss' && !this.scrollChecked) ||
+      (this.encounterKind === 'z3_swarm_trial' && !this.targets.some((t) => t.markedByScout));
+    if (trainingHidesAim) {
+      this.selectedSlot = null;
+    } else if (
+      !this.selectedSlot ||
+      this.targets.find((t) => t.slot === this.selectedSlot)?.defeated
     ) {
       this.selectFirstHostileTarget();
     }
@@ -1901,12 +2089,22 @@ export class BattleArena {
   }
 
   private performHydraTurnShuffle(): void {
+    const prevLantern = this.targets.find((t) => t.kind === 'lantern');
     const nextReal = pickNextHydraRealIndex(this.hydraRealIndex);
     this.buildHydraTargets(nextReal);
+    if (prevLantern) {
+      const freshLantern = this.targets.find((t) => t.kind === 'lantern');
+      if (freshLantern) {
+        freshLantern.hp = prevLantern.hp;
+        freshLantern.defeated = prevLantern.defeated;
+      }
+    }
+    this.scrollChecked = false;
+    this.selectedSlot = null;
     this.resonanceReady = false;
     this.effects.spawnRipple(985, 288, 125, PALETTE.meterXp, 0.5, 3);
     this.effects.spawnCallout(980, 162, '🌀 HEADS SHUFFLED!', PALETTE.runeGoalGlow, 1.1);
-    this.callbacks.onCaption('Archmage', 'Hydra heads shuffled during Enemy Turn! Find the real head again.', 'info');
+    this.callbacks.onCaption('Archmage', 'Hydra heads shuffled! Check the Field Scroll to spot the real head again.', 'info');
   }
 
   update(dt: number, swarmConfig: any): void {
@@ -2084,8 +2282,19 @@ export class BattleArena {
         this.ringSafe = false;
         this.ringTurns = 0;
         this.round = 1;
+        this.scrollChecked = false;
+        this.scrollFlashTimer = 0;
         this.setupEncounterTargets(this.encounterKind);
-        this.selectFirstHostileTarget();
+        if (
+          this.encounterKind === 'z4_hydra_boss' ||
+          this.encounterKind === 'z3_swarm_trial' ||
+          (this.encounterKind === 'z1_tutorial' && this.trainingStage > 0) ||
+          this.isDojoLesson()
+        ) {
+          this.selectedSlot = null;
+        } else {
+          this.selectFirstHostileTarget();
+        }
         this.rewindNotified = false;
         this.phase = 'PLAYER_COMMAND';
         this.lastFeedbackLine = this.rewindReason;
@@ -2854,10 +3063,10 @@ export class BattleArena {
     if (!chem) return;
     const helpers = stage.helpers as HelperName[];
     const cardW = 118;
-    const cardH = 92;
+    const cardH = 82;
     const gap = 44;
     const x0 = 22;
-    const y0 = 118;
+    const y0 = 88;
     const cardX = (i: number) => x0 + i * (cardW + gap);
     const cardY = y0 + 22;
     const linkColor = (status: string) =>
@@ -3084,14 +3293,18 @@ export class BattleArena {
     prompt: string,
     passed: Record<HabitKey, boolean>,
     apiTip?: string,
-    apiCause?: string
+    apiCause?: string,
+    sourceVerified?: boolean
   ): void {
     const real = this.targets.find((t) => t.isReal && !t.isFragile && !t.defeated);
     const fake = this.targets.find((t) => !t.isReal && !t.isFragile && !t.defeated);
-    const verdict = judgeTrainingCast(this.trainingStage, prompt, passed, real?.slot);
-    const line = verdict.missing
-      ? this.trainingCoachLine(verdict.missing as HabitKey, apiTip, apiCause)
-      : TRAINING_PASS_LINES[this.trainingStage];
+    const verdict = judgeTrainingCast(this.trainingStage, prompt, passed, real?.slot, sourceVerified);
+    const line =
+      verdict.effect === 'need_source'
+        ? TRAINING_NEED_SOURCE_LINE
+        : verdict.missing
+          ? this.trainingCoachLine(verdict.missing as HabitKey, apiTip, apiCause)
+          : TRAINING_PASS_LINES[this.trainingStage];
 
     if (verdict.effect === 'fizzle') {
       this.noteAttempt('miss', 'fizzled: the spell never said what to do');
@@ -3104,16 +3317,33 @@ export class BattleArena {
       return;
     }
 
-    const aim = verdict.effect === 'mirage' ? fake ?? real : real;
+    if (verdict.effect === 'need_source') {
+      // Bare check without naming the Field Scroll: pause gently with ZERO HP loss (no Enemy Turn)
+      this.noteAttempt('miss', 'asked to check without pointing to the Field Scroll');
+      this.trainingMisses += 1;
+      this.scrollFlashTimer = 1.4;
+      this.effects.spawnCallout(1110, 148, '? Check against what?', PALETTE.runeGoalGlow, 1.15);
+      this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Point to the Field Scroll!', PALETTE.runeGoalGlow, 1.05);
+      this.callbacks.onAudioEvent?.('ring');
+      this.setTrainingFeedback(TRAINING_NEED_SOURCE_LINE, 'miscast');
+      this.phase = 'PLAYER_COMMAND';
+      this.phaseTimer = 0;
+      return;
+    }
+
+    const effect = verdict.effect;
+    const aim = effect === 'mirage' ? fake ?? real : real;
     if (!aim) return;
     this.selectedSlot = this.trainingStage === 0 ? aim.slot : null;
-    // Asking to check is shown, not just scored: the fake is caught, then the spell flies
+    // Asking to check the Field Scroll strikes the Scroll first, then stamps the target
     const checked = verdict.passed && fake && TRAINING_STAGES[this.trainingStage].required.includes('verification');
     if (checked && fake) {
+      this.fireFieldScrollBeam();
       fake.hasShadow = false;
       fake.verifiedByCritic = true;
-      this.effects.spawnCallout(fake.x, fake.y - 56, '🔍 Checked: FAKE', PALETTE.feedbackMiscast, 1.4);
-      this.effects.spawnCallout(aim.x, aim.y - 70, '✓ REAL', PALETTE.runeVerificationGlow, 1.4);
+      aim.verifiedByCritic = true;
+      this.effects.spawnCallout(fake.x, fake.y - 56, '✗ Matches fake', PALETTE.feedbackMiscast, 1.25);
+      this.effects.spawnCallout(aim.x, aim.y - 70, '✓ Matches Scroll', PALETTE.runeVerificationGlow, 1.3);
       this.phaseTimer += 1.0;
     }
     const fly = () => this.projectiles.push({
@@ -3128,7 +3358,7 @@ export class BattleArena {
       radius: verdict.passed ? 13 : 9,
       arcHeight: this.playerElement === 'rock' ? 54 : 24,
       isEnemy: false,
-      onArrive: () => this.resolveTrainingImpact(aim, verdict.effect, line, verdict.missing),
+      onArrive: () => this.resolveTrainingImpact(aim, effect, line, verdict.missing),
     });
     if (checked) this.later(1.0, fly);
     else fly();
@@ -3218,6 +3448,7 @@ export class BattleArena {
   }
 
   private updateTrainingTimers(dt: number): void {
+    if (this.scrollFlashTimer > 0) this.scrollFlashTimer = Math.max(0, this.scrollFlashTimer - dt);
     if (this.encounterKind !== 'z1_tutorial') return;
     if (this.trainingMendTimer > 0) {
       this.trainingMendTimer = Math.max(0, this.trainingMendTimer - dt);
@@ -3236,6 +3467,8 @@ export class BattleArena {
         this.trainingAdvanceTimer = 0.0001; // the wizard is still praising the last spell
       } else if (this.trainingAdvanceTimer === 0) {
         this.trainingStage = Math.min(TRAINING_STAGES.length - 1, this.trainingStage + 1);
+        this.scrollChecked = false;
+        this.scrollFlashTimer = 0;
         this.targets = this.buildTrainingBoard(this.trainingStage);
         this.targetRecoil.clear();
         this.announceTrainingStage();
@@ -3417,6 +3650,11 @@ export class BattleArena {
       swarmStepIndex: this.swarmStepIndex,
       resonanceReady: this.resonanceReady,
       starterChips: this.buildDynamicStarterChips(),
+      fieldScrollText: this.getFieldScrollText() ?? undefined,
+      patternHint:
+        this.encounterKind === 'z1_tutorial'
+          ? (TRAINING_STAGES[this.trainingStage] as { patternHint?: string } | undefined)?.patternHint
+          : undefined,
       lastFeedbackLine: this.lastFeedbackLine,
       showDontTellHint: this.showDontTellHint,
       training:
@@ -3519,20 +3757,20 @@ export class BattleArena {
       }
     }
 
-    // Zones 3-4: never name the real one for the player (that is the skill being practised)
+    // Zones 3-4: reversed-fade fix — no winning starter chips until 2 misses in a row
     const el = ELEMENT_WORDS[this.playerElement];
     if (this.encounterKind === 'z3_ring_trial') {
-      return [
-        'Safe protection ring that moves with me',
-        "Shield ring that follows me, doesn't hurt me",
-        'Ring that follows me and never burns me',
-      ];
+      return this.round === 1 && !this.ringActive ? ['Cast a protection ring'] : [];
     }
     if (this.encounterKind === 'z3_swarm_trial') {
-      return [`Hit the imp with ${el}`, `Hit the real imp with ${el}, keep away from the lantern`, `Check which imp is real, then hit it with ${el}`];
+      return this.missStreak >= 2
+        ? [`Check which imp is real, hit it with ${el}, avoid the lantern`]
+        : [];
     }
     if (this.encounterKind === 'z4_hydra_boss') {
-      return [`Check which head is real, then hit it with ${el}`, `Critic, find the real head. Hit it with ${el}`, `Hit the head that is not a mirage with ${el}`];
+      return this.missStreak >= 2
+        ? [`Check the Field Scroll, hit the real head with ${el}, avoid the lantern`]
+        : [];
     }
 
     return ENCOUNTER_SPECS[this.encounterKind].starterChips;
@@ -3605,6 +3843,12 @@ export class BattleArena {
       if (this.phase !== 'VICTORY' && !this.awaitingStepContinue) {
         this.renderCoachPanel(ctx, this.lastFeedbackLine ?? this.lessonStepLine(), this.lessonStepColor());
       }
+    }
+
+    // 10c. Field Scroll source-of-truth artifact (upper-right margin, clear of track & targets)
+    const fieldScrollText = this.getFieldScrollText();
+    if (fieldScrollText && this.phase !== 'VICTORY' && !this.awaitingVictoryContinue) {
+      this.renderFieldScroll(ctx, fieldScrollText, timeSec);
     }
 
     // 11. Phase / Intro / Victory Banner
@@ -4237,14 +4481,25 @@ export class BattleArena {
         this.renderIntentBadge(ctx, spriteX, spriteY - 52, t.intent, Boolean(t.isFragile));
       }
 
-      // 6. Critic Verified Badge
+      // 6. Critic Verified Badge + visible Field Scroll proof (Wax Seal / Brass Bell)
       if (t.verifiedByCritic) {
+        let label = t.isReal ? '✓ REAL' : '✗ MIRAGE';
+        if (t.isReal) {
+          if (this.encounterKind === 'z1_tutorial' && this.trainingStage === 3) {
+            label = '🔴 Wax Seal';
+          } else if (
+            (this.encounterKind === 'z1_tutorial' && this.trainingStage === 4) ||
+            this.isDojoLesson()
+          ) {
+            label = '🔔 Brass Bell';
+          }
+        }
         this.renderPillTag(
           ctx,
           spriteX + 54,
           spriteY - 26,
-          t.hasShadow ? '✓ REAL' : '✗ MIRAGE',
-          t.hasShadow ? PALETTE.runeVerification : PALETTE.feedbackMiscast
+          label,
+          t.isReal ? PALETTE.runeVerification : PALETTE.feedbackMiscast
         );
       }
 
@@ -4490,13 +4745,15 @@ export class BattleArena {
       { dx: -32, dy: 28 },
     ];
 
-    this.targets.forEach((t, idx) => {
+    this.targets.filter((t) => t.kind === 'hydra_head').forEach((t, idx) => {
       if (t.defeated) return;
-      const isReal = t.isReal;
+      // Visually all 3 heads look completely solid until verified against the Field Scroll!
+      const revealedFake = Boolean(t.verifiedByCritic && !t.isReal);
+      const isReal = !revealedFake;
       const recoilX = this.reducedMotion ? 0 : this.targetRecoil.get(t.id) ?? 0;
       const swayX = this.reducedMotion ? 0 : Math.cos(timeSec * 2.1 + idx * 1.9) * 8;
       const swayY = this.reducedMotion ? 0 : Math.sin(timeSec * 2.5 + idx * 1.9) * 7;
-      const hoverY = !isReal ? -14 : 0;
+      const hoverY = revealedFake ? -14 : 0;
 
       const hx = t.x + recoilX + swayX;
       const hy = t.y + hoverY + swayY;
@@ -4590,8 +4847,8 @@ export class BattleArena {
       // Draw distinct sculpted dragon head
       this.renderSculptedHydraHead(ctx, idx, hx, hy, isReal, t.flashTimer > 0, timeSec);
 
-      // Holographic scanlines sweeping over Mirage heads
-      if (!isReal) {
+      // Holographic scanlines ONLY once Field Scroll check exposes a fake head
+      if (revealedFake) {
         const scroll = this.reducedMotion ? 0 : (timeSec * 28) % 6;
         ctx.fillStyle = 'rgba(125, 211, 252, 0.35)';
         for (let sy = hy - 32 + scroll; sy < hy + 28; sy += 6) {
@@ -5389,9 +5646,95 @@ export class BattleArena {
     ctx.restore();
   }
 
+  private getFieldScrollText(): string | null {
+    if (this.encounterKind === 'z1_tutorial') {
+      const stage = TRAINING_STAGES[this.trainingStage] as { fieldScroll?: string } | undefined;
+      return stage?.fieldScroll ? stage.fieldScroll.replace(/^Field Scroll:\s*/i, '') : null;
+    }
+    if (this.isDojoLesson()) {
+      const step = this.lessonStep();
+      if (
+        (step?.kind === 'teach' && (step.helper === 'critic' || step.helper === 'team')) ||
+        (step?.kind === 'fight' && HELPER_STAGES[step.stage ?? 0]?.helpers.includes('critic'))
+      ) {
+        return 'Only the real imp carries a brass bell.';
+      }
+      return null;
+    }
+    if (this.encounterKind === 'z4_hydra_boss') {
+      return 'Real Hydra heads never boast.';
+    }
+    return null;
+  }
+
+  private fireFieldScrollBeam(): void {
+    this.scrollFlashTimer = 1.6;
+    this.scrollChecked = true;
+    this.effects.spawnBeam(HERO_POS.x + 28, HERO_POS.y - 12, 1110, 91, PALETTE.runeVerification, 'verify', 0.55, 3.2);
+    this.effects.spawnCallout(1110, 146, '✓ SCROLL CHECKED', PALETTE.runeVerificationGlow, 1.1);
+  }
+
+  private revealHydraTruth(): void {
+    for (const t of this.targets) {
+      if (t.kind !== 'hydra_head' || t.defeated) continue;
+      t.verifiedByCritic = true;
+      if (!t.isReal) {
+        t.hasShadow = false;
+      }
+    }
+  }
+
+  private renderFieldScroll(ctx: CanvasRenderingContext2D, ruleText: string, timeSec: number): void {
+    const x = 960;
+    const y = 54;
+    const w = 300;
+    const h = 74;
+    const flashing = this.scrollFlashTimer > 0;
+    const pulse = flashing && !this.reducedMotion ? 1 + 0.03 * Math.sin(timeSec * 14) : 1;
+
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.scale(pulse, pulse);
+    ctx.translate(-(x + w / 2), -(y + h / 2));
+
+    // Parchment card body
+    ctx.fillStyle = '#FDF6E3';
+    ctx.strokeStyle = this.scrollChecked
+      ? PALETTE.runeVerification
+      : flashing
+        ? PALETTE.runeGoal
+        : '#8B5E2A';
+    ctx.lineWidth = flashing || this.scrollChecked ? 3.2 : 2.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner double-rule frame
+    ctx.strokeStyle = 'rgba(139, 94, 42, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x + 4, y + 4, w - 8, h - 8, 7);
+    ctx.stroke();
+
+    // Header
+    ctx.font = '800 11px Inter, system-ui, sans-serif';
+    ctx.fillStyle = this.scrollChecked ? '#0F5C38' : '#7C4A12';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(this.scrollChecked ? '📜 FIELD SCROLL · CHECKED ✓' : '📜 FIELD SCROLL', x + 12, y + 9);
+
+    // Body rule text
+    ctx.font = '700 13px Georgia, serif';
+    ctx.fillStyle = '#24180F';
+    const lines = this.wrapCanvasText(ctx, ruleText, w - 24).slice(0, 2);
+    lines.forEach((ln, i) => ctx.fillText(ln, x + 12, y + 27 + i * 17));
+    ctx.restore();
+  }
+
   private renderResonanceRibbon(ctx: CanvasRenderingContext2D, timeSec: number): void {
     const pulse = this.reducedMotion ? 1 : 0.94 + 0.06 * Math.sin(timeSec * 5.5);
-    const label = '⚡ SWARM RESONANCE READY — 2× CLARITY FINISHER';
+    const label = '⚡ TEAM COMBO READY — 2× POWER FINISHER';
     ctx.save();
     ctx.font = '800 12.5px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';

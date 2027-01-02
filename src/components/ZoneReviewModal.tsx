@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Sparkles,
   Volume2,
@@ -11,8 +11,11 @@ import {
   Gamepad2,
   Briefcase,
 } from "lucide-react";
+import { STAGE_TRANSFER_BRIDGES } from "../../shared/examples.js";
+import { HABIT_FEEDBACK_META } from "../../shared/mistakeReview.js";
 import type { HabitKey } from "../../shared/types";
-import type { ZoneId } from "../game/types";
+import type { AudienceMode, CastModePreference } from "../hooks/useSettings";
+import type { MistakeRecord, ZoneId } from "../game/types";
 
 export interface ZoneReviewCastEntry {
   zoneId: ZoneId;
@@ -27,6 +30,7 @@ export interface ZoneCompletedPayload {
   zoneId: ZoneId;
   zoneName: string;
   casts: ZoneReviewCastEntry[];
+  mistakes?: MistakeRecord[];
 }
 
 export interface ZoneCoachResult {
@@ -41,12 +45,13 @@ export interface ZoneCoachResult {
 export interface ZoneReviewModalProps {
   payload: ZoneCompletedPayload | null;
   byokApiKey: string;
+  castMode: CastModePreference;
+  audienceMode: AudienceMode;
+  staticOffline?: boolean;
   voiceCoachEnabled: boolean;
   onSpeakSummary: (text: string) => void;
   onCancelVoice: () => void;
   onDismiss: () => void;
-  /** The zone the player is in now: the offer fades soon after they move on. */
-  currentZoneId?: number;
 }
 
 const ARCHMAGE_THINKING_LINES = [
@@ -61,10 +66,10 @@ type HabitTag = "goal" | "context" | "guard" | "check";
 type TaggedPrompt = Array<string | [string, HabitTag]>;
 
 const HABIT_STYLE: Record<HabitTag, { label: string; color: string; bg: string }> = {
-  goal: { label: "Goal", color: "#8a5a0b", bg: "rgba(217, 155, 38, 0.20)" },
-  context: { label: "Context", color: "#1d6690", bg: "rgba(46, 139, 192, 0.16)" },
-  guard: { label: "Guardrail", color: "#9b3658", bg: "rgba(200, 90, 124, 0.16)" },
-  check: { label: "Check", color: "#1d7148", bg: "rgba(46, 158, 107, 0.17)" },
+  goal: { label: "What", color: "#8a5a0b", bg: "rgba(217, 155, 38, 0.20)" },
+  context: { label: "Which", color: "#1d6690", bg: "rgba(46, 139, 192, 0.16)" },
+  guard: { label: "Avoid", color: "#9b3658", bg: "rgba(200, 90, 124, 0.16)" },
+  check: { label: "Scroll", color: "#1d7148", bg: "rgba(46, 158, 107, 0.17)" },
 };
 
 function HabitPrompt({ parts }: { parts: TaggedPrompt }) {
@@ -112,87 +117,29 @@ function HabitLegend() {
   );
 }
 
-interface StageTransferBridge {
-  stageLabel: string;
-  habitRule: string;
-  inGamePrompt: TaggedPrompt;
-  inGameWhy: string;
-  realWorldPrompt: TaggedPrompt;
-  realWorldWhy: string;
-  fallbackTip: string;
-  fallbackSpoken: string;
-}
-
-const STAGE_TRANSFER_BRIDGES: Record<ZoneId, StageTransferBridge> = {
-  1: {
-    stageLabel: "Stage 1 · The Four Habits",
-    habitRule: "Say what you want, which one, what to avoid, and ask it to check.",
-    inGamePrompt: [["Hit the dummy with fire", "goal"], ", ", ["the solid one", "context"], ", ", ["don't touch the lanterns", "guard"], ", ", ["check it's the real one first", "check"], "."],
-    inGameWhy: "One spell with all four habits: the real dummy, nothing broken, mirage skipped.",
-    realWorldPrompt: [["Summarize Q3 sales in 3 bullets", "goal"], " ", ["from the attached PDF", "context"], ". ", ["Don't change any figures", "guard"], ". ", ["Quote the page number for each", "check"], "."],
-    realWorldWhy: "Works in Gemini, Copilot, ChatGPT, or Claude—no vague guesses.",
-    fallbackTip:
-      "Next stage, split big jobs across Scout, Ward, and Critic instead of one giant spell.",
-    fallbackSpoken:
-      "Zone 1 clear! State your goal, name your source, and verify before you act.",
-  },
-  2: {
-    stageLabel: "Stage 2 · Helpers & Team Sync",
-    habitRule: "Give each AI helper one clear job, plus shared rules so they don't collide.",
-    inGamePrompt: [["Scout, find the imp", "context"], ". ", ["Ward, protect the lantern", "guard"], ". ", ["Critic, check it's real first", "check"], ". ", ["Team, share what you find", "guard"], ". ", ["Hit it with fire", "goal"], "."],
-    inGameWhy: "One job each, and a team rule, turned three helpers into one strike.",
-    realWorldPrompt: [["Step 1: pull the key facts from this doc", "context"], ". ", ["Step 2: flag anything risky", "guard"], ". ", ["Step 3: draft the reply", "goal"], " and ", ["check it against the facts", "check"], "."],
-    realWorldWhy: "Separates research, review, and writing for sharper results.",
-    fallbackTip:
-      "In the Ruins, add explicit safety rules so your spells never splash fragile allies.",
-    fallbackSpoken:
-      "Summoning Circle complete! Split big AI tasks into clear roles: spot, shield, and verify.",
-  },
-  3: {
-    stageLabel: "Stage 3 · Safety Guardrails & Scope",
-    habitRule: "Tell AI what NOT to touch before it takes action.",
-    inGamePrompt: [["Strike", "goal"], " ", ["only the top imp", "context"], ". ", ["Avoid the Glass Lantern", "guard"], "."],
-    inGameWhy: "Clear boundaries protect fragile allies and stop costly side effects.",
-    realWorldPrompt: [["Rewrite", "goal"], " ", ["this client email", "context"], " ", ["in a calm tone", "goal"], ". ", ["Do not change prices, dates, or legal terms", "guard"], "."],
-    realWorldWhy: "Protects sensitive numbers, names, and policies in daily work.",
-    fallbackTip:
-      "For the Hydra, check which head is real first, then strike only that one.",
-    fallbackSpoken:
-      "Ruins cleared! Always set clear guardrails before letting AI edit or act.",
-  },
-  4: {
-    stageLabel: "Stage 4 · Hallucination Verification",
-    habitRule: "Never trust a loud answer without evidence. Verify, bound, then act.",
-    inGamePrompt: [["Check which head is real", "check"], ", ", ["strike", "goal"], " ", ["only the real Hydra head", "context"], ", ", ["skip mirages", "guard"], "."],
-    inGameWhy: "Exposed the one real head and ignored confident illusions.",
-    realWorldPrompt: [["List 3 sources", "goal"], " ", ["for this claim", "context"], ". ", ["Don't invent any", "guard"], ". ", ["Mark any quote you cannot verify as [UNVERIFIED]", "check"], "."],
-    realWorldWhy: "Catches fabricated citations and bad math before you share them.",
-    fallbackTip:
-      "Carry these 4 habits into every AI chat: what, which one, what to avoid, and check.",
-    fallbackSpoken:
-      "Hydra tamed! Always verify AI claims with evidence before you trust or share.",
-  },
-};
-
-function buildLocalFallbackCoach(payload: ZoneCompletedPayload): ZoneCoachResult {
+function buildLocalFallbackCoach(
+  payload: ZoneCompletedPayload,
+  audienceMode: AudienceMode
+): ZoneCoachResult {
   const count = payload.casts.length;
   const crits = payload.casts.filter((c) => c.outcome === "critical").length;
-  const bridge = STAGE_TRANSFER_BRIDGES[payload.zoneId] ?? STAGE_TRANSFER_BRIDGES[1];
+  const bridges = STAGE_TRANSFER_BRIDGES[audienceMode] ?? STAGE_TRANSFER_BRIDGES.school;
+  const bridge = bridges[payload.zoneId] ?? bridges[1];
 
   return {
     engine: "local-fallback",
     praise:
       crits > 0
-        ? `You cleared ${payload.zoneName} with ${crits} Critical Clarity ${crits === 1 ? "cast" : "casts"}. Your instructions were crisp and easy to follow.`
-        : `You cleared ${payload.zoneName} in ${Math.max(1, count)} ${count === 1 ? "cast" : "casts"}. You tested, adjusted, and landed the win.`,
+        ? `You cleared ${payload.zoneName} with ${crits} standout ${crits === 1 ? "spell" : "spells"}. Your instructions were clear and easy to follow.`
+        : `You cleared ${payload.zoneName} in ${Math.max(1, count)} ${count === 1 ? "try" : "tries"}. You tested, adjusted, and finished the stage.`,
     nextTip: bridge.fallbackTip,
-    strengthTag: crits > 0 ? "Clear Spellcraft" : "Steady Problem-Solver",
+    strengthTag: crits > 0 ? "Clear Instructions" : "Steady Problem-Solver",
     growthTag:
       payload.zoneId === 1
-        ? "Delegate Roles"
+        ? "Give Clear Roles"
         : payload.zoneId === 2
           ? "Add Safety Rules"
-          : "Verify Every Claim",
+          : "Check the Source",
     spokenSummary: bridge.fallbackSpoken,
   };
 }
@@ -200,33 +147,31 @@ function buildLocalFallbackCoach(payload: ZoneCompletedPayload): ZoneCoachResult
 export function ZoneReviewModal({
   payload,
   byokApiKey,
+  castMode,
+  audienceMode,
+  staticOffline = false,
   voiceCoachEnabled,
   onSpeakSummary,
   onCancelVoice,
   onDismiss,
-  currentZoneId,
 }: ZoneReviewModalProps) {
   const [optedIn, setOptedIn] = useState(false);
-  // Once the player has moved on to the next zone, the unanswered offer fades after a few seconds
-  const dismissRef = useRef(onDismiss);
-  dismissRef.current = onDismiss;
-  useEffect(() => {
-    if (!payload || optedIn || currentZoneId === undefined || currentZoneId === payload.zoneId) return;
-    const t = window.setTimeout(() => dismissRef.current(), 8000);
-    return () => window.clearTimeout(t);
-  }, [payload, optedIn, currentZoneId]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ZoneCoachResult | null>(null);
   const [thinkingStep, setThinkingStep] = useState(0);
-  // Review requested as soon as the zone ends (while the player reads the
-  // banner), so it's usually ready by the time they open it.
-  const prefetchRef = useRef<Promise<ZoneCoachResult> | null>(null);
 
   const fetchCoachReview = useCallback(
     async (p: ZoneCompletedPayload): Promise<ZoneCoachResult> => {
-      const fallback = buildLocalFallbackCoach(p);
+      const fallback = buildLocalFallbackCoach(p, audienceMode);
+      // Privacy fix: never call /api/zone-coach in Offline / Forced Simulator mode
+      if (castMode === "simulator" || staticOffline) {
+        return fallback;
+      }
       try {
-        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          "x-cast-mode": castMode,
+        };
         if (byokApiKey.trim()) headers["x-gemini-api-key"] = byokApiKey.trim();
         const res = await fetch("/api/zone-coach", {
           method: "POST",
@@ -247,16 +192,15 @@ export function ZoneReviewModal({
         return fallback;
       }
     },
-    [byokApiKey]
+    [audienceMode, byokApiKey, castMode, staticOffline]
   );
 
-  // Reset state whenever a new zone completion arrives, and start the review early
+  // Reset state whenever a new zone completion arrives (no automatic network prefetch)
   useEffect(() => {
     setOptedIn(false);
     setLoading(false);
     setResult(null);
     setThinkingStep(0);
-    prefetchRef.current = payload ? fetchCoachReview(payload) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payload?.zoneId, payload?.zoneName]);
 
@@ -288,7 +232,7 @@ export function ZoneReviewModal({
     if (!payload) return;
     setOptedIn(true);
     setLoading(true);
-    const parsed = await (prefetchRef.current ?? fetchCoachReview(payload));
+    const parsed = await fetchCoachReview(payload);
     setResult(parsed);
     setLoading(false);
     if (voiceCoachEnabled && parsed.spokenSummary) {
@@ -298,7 +242,8 @@ export function ZoneReviewModal({
 
   if (!payload) return null;
 
-  const bridge = STAGE_TRANSFER_BRIDGES[payload.zoneId] ?? STAGE_TRANSFER_BRIDGES[1];
+  const bridges = STAGE_TRANSFER_BRIDGES[audienceMode] ?? STAGE_TRANSFER_BRIDGES.school;
+  const bridge = bridges[payload.zoneId] ?? bridges[1];
 
   // Phase A: Non-blocking top-center opt-in prompt
   if (!optedIn) {
@@ -329,7 +274,7 @@ export function ZoneReviewModal({
             className="gg-btn gg-btn-sm"
             onClick={handleClose}
           >
-            <span>Skip &rarr; Next Zone</span>
+            <span>Close</span>
           </button>
         </div>
       </aside>
@@ -391,7 +336,7 @@ export function ZoneReviewModal({
 
           {/* 2-Column In-Game vs Real-World Transfer Bridge */}
           <section
-            aria-label="In the Game versus At Work or School"
+            aria-label={audienceMode === "work" ? "In the Game versus At Work" : "In the Game versus At School"}
             style={{
               display: "flex",
               flexDirection: "column",
@@ -518,7 +463,7 @@ export function ZoneReviewModal({
                   }}
                 >
                   <Briefcase size={13} aria-hidden="true" />
-                  At Work / School
+                  {audienceMode === "work" ? "At Work" : "At School"}
                 </span>
                 <p
                   style={{
@@ -578,6 +523,65 @@ export function ZoneReviewModal({
                 </section>
               </div>
             </>
+          )}
+
+          {payload.mistakes && payload.mistakes.length > 0 && (
+            <section
+              aria-label="Mistake Spotlight"
+              style={{
+                padding: "10px 13px",
+                borderRadius: 6,
+                border: "1.5px solid rgba(180, 83, 9, 0.45)",
+                background: "rgba(255, 247, 237, 0.9)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <strong
+                style={{
+                  fontSize: 12,
+                  fontWeight: 800,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.04em",
+                  color: "#9a3412",
+                }}
+              >
+                Mistake Spotlight
+              </strong>
+              {payload.mistakes
+                .filter((m, idx, arr) => arr.findIndex((x) => x.missingHabit === m.missingHabit) === idx)
+                .slice(0, 2)
+                .map((m) => {
+                  const meta = (HABIT_FEEDBACK_META as Record<
+                    HabitKey,
+                    { shape: string; missingTitle: string }
+                  >)[m.missingHabit];
+                  return (
+                    <div
+                      key={m.id}
+                      style={{
+                        fontSize: 12.5,
+                        lineHeight: 1.4,
+                        color: "#431407",
+                        padding: "6px 8px",
+                        borderRadius: 4,
+                        background: "rgba(254, 215, 170, 0.35)",
+                      }}
+                    >
+                      <div>
+                        <strong>You tried:</strong> &ldquo;{m.prompt}&rdquo; &rarr;{" "}
+                        <strong style={{ color: "#9a3412" }}>
+                          {meta.shape} {meta.missingTitle}
+                        </strong>
+                      </div>
+                      <div>
+                        <strong>Fix:</strong> {m.fixHint}
+                      </div>
+                    </div>
+                  );
+                })}
+            </section>
           )}
 
           <footer className="gg-chronicle-footer">

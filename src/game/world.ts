@@ -203,26 +203,16 @@ function buildCobblestonesForPolyline(
   return stones;
 }
 
-const ZONE1_COBBLES: CobbleStone[] = [
-  ...buildCobblestonesForPolyline(
-    [
-      [220, 380],
-      [610, 380],
-      [820, 350],
-      [1110, 355],
-    ],
-    24,
-    1
-  ),
-  ...buildCobblestonesForPolyline(
-    [
-      [610, 380],
-      [820, 470],
-    ],
-    22,
-    97
-  ),
-];
+const ZONE1_COBBLES: CobbleStone[] = buildCobblestonesForPolyline(
+  [
+    [220, 380],
+    [610, 380],
+    [820, 350],
+    [1110, 355],
+  ],
+  24,
+  1
+);
 
 const ZONE3_COBBLES: CobbleStone[] = buildCobblestonesForPolyline(
   [

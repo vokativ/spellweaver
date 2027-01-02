@@ -6,8 +6,13 @@
  * judge the same way. Spec: docs/superpowers/specs/2026-12-07-zone2-helper-lessons-design.md
  */
 
-import { analyzePromptLocally, extractSpatialSlot } from "./promptEvaluator.js";
-import { describeTarget } from "./targetLooks.js";
+import {
+  analyzePromptLocally,
+  extractSpatialSlot,
+  hasSourceCheck,
+  hasUnnegatedMatch,
+} from "./promptEvaluator.js";
+import { describeTarget, protectsFragile } from "./targetLooks.js";
 
 const GOAL = "clear_goal";
 const CONTEXT = "context_pointing";
@@ -117,12 +122,12 @@ export const HELPER_INFO = {
   critic: {
     name: "Critic",
     habit: CHECK,
-    job: "checks before you strike",
+    job: "checks against the Field Scroll",
     meetLine:
-      "Your third helper: the Critic! These twin imps look exactly the same. Nobody can tell by looking, so the Critic CHECKS which one is real.",
-    teachLine: "Tell the Critic to check before you strike. Try: check which imp is real first.",
-    example: "Check which imp is real before we strike",
-    savedLine: "The Critic checked and the fake flickered away. Its job is saved!",
+      "Your third helper: the Critic! These twin imps look exactly the same. Nobody can tell by looking, so the Critic checks the Field Scroll before you strike.",
+    teachLine: "Tell the Critic to check the Field Scroll before you strike. Try: check the Field Scroll first.",
+    example: "Check the Field Scroll before we strike",
+    savedLine: "The Critic checked the Field Scroll and the fake flickered away. Its job is saved!",
   },
   team: {
     name: "Team rule",
@@ -151,7 +156,7 @@ const NAME_ALIASES = [
 // A name only starts a part when it is spoken to, not talked about ("protect the scout")
 const NOT_ADDRESSED_BEFORE = new Set(["the", "a", "my", "your", "to", "for", "from", "of", "with", "at", "by", "and the"]);
 
-const STRIKE_VERB = "hit|strike|blast|attack|zap|smash|burn|freeze|shoot|banish|cast|bolt|fire at|kill|slay|punch|kick|hurl|crush|throw";
+const STRIKE_VERB = "hit|strike|blast|attack|zap|smash|burn|freeze|shoot|banish|cast|bolt|fire at|kill|slay|punch|kick|hurl|crush|throw|turn|set|ablaze|melt|squash|shrink";
 const BLOCKS_STRIKE = new Set([
   "not", "don't", "dont", "doesn't", "doesnt", "never", "to", "will", "won't", "can't", "cannot",
   "it", "they", "blast", "spell", "shouldn't", "mustn't", "would", "could", "can", "may", "might",
@@ -234,9 +239,9 @@ const TARGET_NOUN = /\b(imp|imps|target|enemy|enemies|one|twin|twins|it|them|mon
 const SCOUT_VERB = /\b(find|mark|spot|point|locate|look|search|track|aim|show|tag|highlight|scan|pick|seek|identify|lock)\b/i;
 const WARD_JOB = /\b(protect|shield|guard|avoid|defend|block|cover|save|spare|keep\b.*\bsafe|don'?t|do not|never|watch)\b/i;
 const WARD_PROTECTS_ENEMY = /\b(protect|shield|guard|defend|cover|save|heal)\s+(the\s+|that\s+|this\s+)?(imp|imps|enemy|target|monster)\b/i;
-const CRITIC_JOB = /\b(check|verify|confirm|make sure|test|inspect|double[-\s]?check|prove|real|fake)\b/i;
+const CRITIC_JOB = /\b(check|verify|confirm|make sure|be sure|test|inspect|double[-\s]?check|prove|ask for proof|proof|evidence|field scroll|scroll|guide|read the scroll|real|fake)\b/gi;
 const TEAM_RULE =
-  /\b(share|tell each other|talk to each other|listen to each other|help each other|one job|own job|each (do|take|stick)|out of (each other'?s|one another'?s) way|in (each other'?s|one another'?s) way|bump|take turns|turns|in order|coordinate|work together|team ?work|sync|overlap|collide|crowd|wait for|one at a time|stick to)\b/i;
+  /\b(share|tell each other|talk to each other|listen to each other|help each other|one job|own job|each (do|take|stick)|out of (each other'?s|one another'?s) way|in (each other'?s|one another'?s) way|bump|take turns|turns|in order|coordinate|work together|team ?work|sync|overlap|collide|crowd|wait for|one at a time|stick to)\b/gi;
 const WIZARD_ACTION = new RegExp(`\\b(${STRIKE_VERB}|defeat|destroy|stop|knock|beat|take down|finish)\\b`, "i");
 
 const slotOf = (text) => extractSpatialSlot(String(text || "").replace(/\bfirst\b(?!\s+(imp|dummy|one))/gi, " "));
@@ -260,7 +265,7 @@ export const HELPER_LINES = {
   scoutFake: "The Scout found the see-through mirage! Tell it to find the solid purple one instead.",
   wardMissing: "Nobody was guarding the lantern, so it cracked! Tell the Ward what to protect, like: protect the lantern.",
   wardProtectsEnemy: "The Ward protected the imp, the one we're trying to hit! Tell it to protect the lantern instead.",
-  criticMissing: "The twins look the same, and nobody checked, so we hit the fake! Tell the Critic to check which one is real first.",
+  criticMissing: "The twins look the same, and nobody checked the Field Scroll! Tell the Critic to check the Field Scroll first.",
   scoutCriticClash: "The Scout and the Critic went after different imps and bumped! Point them at the same one.",
   team: "Too many cooks! All three rushed the same imp and bumped. Give the team a rule, like: take turns and share what you find.",
 };
@@ -275,19 +280,23 @@ const pairKey = (a, b) => `${a}-${b}`;
  * @param {{ scout?: string, ward?: string, critic?: string, team?: string }} [saved] saved instructions
  */
 export function judgeHelperCast(stageIndex, prompt, memory = {}, realSlot, saved = {}) {
+  const normalizedPrompt = String(prompt || "").replace(/[\u2018\u2019]/g, "'");
   const index = Math.max(0, Math.min(HELPER_STAGES.length - 1, stageIndex));
   const stage = HELPER_STAGES[index];
   const real = realSlot || stage.realSlot;
   const lookAlike = index >= 2;
   const ctx = helperEncounterContext(index);
-  const spoken = splitHelperSpell(prompt);
+  const spoken = splitHelperSpell(normalizedPrompt);
   // A helper named in this spell gets that job; otherwise it follows its saved instruction
   const parts = { ...spoken };
   for (const h of [...HELPERS, "team"]) {
-    if (!parts[h].trim() && saved?.[h]) parts[h] = String(saved[h]);
+    if (!parts[h].trim() && saved?.[h]) parts[h] = String(saved[h]).replace(/[\u2018\u2019]/g, "'");
   }
   const active = stage.helpers;
-  const teamRule = Boolean(memory?.teamRule) || TEAM_RULE.test(parts.team) || TEAM_RULE.test(String(prompt || ""));
+  const teamRule =
+    Boolean(memory?.teamRule) ||
+    isValidTeamRule(parts.team) ||
+    isValidTeamRule(normalizedPrompt);
 
   // --- each helper's job ---
   const jobs = {};
@@ -315,7 +324,12 @@ export function judgeHelperCast(stageIndex, prompt, memory = {}, realSlot, saved
   {
     const h = habitsOf(parts.critic, ctx);
     const said = parts.critic.trim() !== "";
-    jobs.critic = { said, clear: said && (Boolean(h[CHECK]) || CRITIC_JOB.test(parts.critic)), line: HELPER_LINES.criticMissing };
+    const criticPositive = hasUnnegatedMatch(parts.critic, CRITIC_JOB);
+    jobs.critic = {
+      said,
+      clear: said && (Boolean(h[CHECK]) || criticPositive),
+      line: HELPER_LINES.criticMissing,
+    };
   }
 
   // --- links between active helpers ---
@@ -393,19 +407,34 @@ export function teachChips(helper) {
   return helper === "scout" || helper === "ward" ? [info.example] : [];
 }
 
+const POSITIVE_TEAM_AVOID_RE =
+  /\b(?:don'?t|do not|never|avoid|stop|no)\s+(?:bump|bumping|collide|colliding|crowd|crowding|overlap|overlapping|rush(?:ing)? the same)\b/i;
+
+function isValidTeamRule(text) {
+  const t = String(text || "").replace(/[\u2018\u2019]/g, "'");
+  if (POSITIVE_TEAM_AVOID_RE.test(t)) return true;
+  // Unnegated "bump into each other" or "collide" is the problem, not a rule
+  const positiveOnly = /\b(share|tell each other|talk to each other|listen to each other|help each other|one job|own job|each (?:do|take|stick)|out of (?:each other'?s|one another'?s) way|take turns|turns|in order|coordinate|work together|team ?work|sync|wait for|one at a time|stick to)\b/gi;
+  return hasUnnegatedMatch(t, positiveOnly);
+}
+
 /**
  * Judge one helper's instruction while teaching it. The whole text is that helper's job
  * (a leading "Scout," is fine).
- * @returns {{ clear: boolean, effect: 'saved'|'vague'|'fake'|'enemy', line: string, tip?: string, job: string }}
+ * @returns {{ clear: boolean, effect: 'saved'|'vague'|'fake'|'enemy'|'need_source', line: string, tip?: string, job: string }}
  */
 export function judgeHelperInstruction(helper, text, realSlot = "top") {
-  const job = String(text || "")
+  const cleaned = String(text || "").replace(/[\u2018\u2019]/g, "'");
+  const job = cleaned
     .replace(/^\s*(scout|sprite|ward|golem|critic|wisp|team|everyone|everybody|all of you)\b[\s,:\-–—]*/i, "")
     .trim();
   const info = HELPER_INFO[helper];
   const ok = (tip) => ({ clear: true, effect: "saved", line: info.savedLine, tip, job });
   const no = (effect, line) => ({ clear: false, effect, line, job });
   if (helper === "scout") {
+    if (/\b(?:don'?t|do not|never|avoid|skip)\s+(?:find|mark|spot|pick|aim|target|look)\b/i.test(job)) {
+      return no("vague", HELPER_LINES.scoutVague);
+    }
     const { slot, looks } = pointsAt(job, false);
     if (looks === "fake" || (slot && slot !== realSlot && looks !== "real")) return no("fake", HELPER_LINES.scoutFake);
     if (looks === "real") return ok();
@@ -416,14 +445,25 @@ export function judgeHelperInstruction(helper, text, realSlot = "top") {
   }
   if (helper === "ward") {
     if (WARD_PROTECTS_ENEMY.test(job)) return no("enemy", HELPER_LINES.wardProtectsEnemy);
-    if (WARD_JOB.test(job) || /\blantern|glass|me\b/i.test(job)) return ok();
+    if (
+      /\b(?:don'?t|do not|never|ignore|skip|break|crack|hit|smash|destroy|burn)\b[^.!?]{0,20}\b(?:protect|guard|shield|defend|save|lantern|glass)\b/i.test(job) &&
+      !protectsFragile(job)
+    ) {
+      return no("vague", "Tell the Ward what to keep safe, like: protect the lantern.");
+    }
+    if (protectsFragile(job) || hasUnnegatedMatch(job, /\b(protect|shield|guard|defend|cover|save|spare|watch|keep\b.*\bsafe)\b/gi)) {
+      return ok();
+    }
     return no("vague", "Tell the Ward what to keep safe, like: protect the lantern.");
   }
   if (helper === "critic") {
-    if (CRITIC_JOB.test(job)) return ok();
-    return no("vague", "Tell the Critic to check, like: check which imp is real first.");
+    if (hasSourceCheck(job)) return ok();
+    if (hasUnnegatedMatch(job, CRITIC_JOB)) {
+      return no("need_source", "Check against what? Tell the Critic to check the Field Scroll first!");
+    }
+    return no("vague", "Tell the Critic to check the Field Scroll, like: check the Field Scroll before we strike.");
   }
-  if (TEAM_RULE.test(job)) return ok();
+  if (isValidTeamRule(job)) return ok();
   return no("vague", "Give the team one rule they all follow, like: take turns and share what you find.");
 }
 
@@ -438,6 +478,10 @@ export function helperEncounterContext(stageIndex) {
     targetWeakSpot: "solid purple, not see-through",
     hazards,
     requiredHabits: [GOAL, ...stage.helpers.map((h) => habitByHelper[h])],
+    sourceArtifact:
+      stage.helpers.includes("critic")
+        ? "Field Scroll: Only the real imp carries a brass bell."
+        : undefined,
   };
 }
 

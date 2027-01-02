@@ -15,10 +15,12 @@ import {
   AlertCircle,
   Loader2,
   Trash2,
+  RotateCcw,
 } from "lucide-react";
 import { PlaytestPanel } from "./PlaytestPanel";
 import type {
   AppSettings,
+  AudienceMode,
   CastModePreference,
   ToggleableSettingKey,
 } from "../hooks/useSettings";
@@ -29,8 +31,11 @@ export interface SettingsModalProps {
   settings: AppSettings;
   byokApiKey: string;
   serverKeyConfigured: boolean;
+  staticOffline?: boolean;
   onToggleSetting: (key: ToggleableSettingKey) => void;
   onUpdateCastMode: (mode: CastModePreference) => void;
+  onUpdateAudienceMode: (mode: AudienceMode) => void;
+  onResetProgress: () => void;
   onSaveByokKey: (key: string) => void;
   onClearByokKey: () => void;
 }
@@ -46,8 +51,11 @@ export function SettingsModal({
   settings,
   byokApiKey,
   serverKeyConfigured,
+  staticOffline = false,
   onToggleSetting,
   onUpdateCastMode,
+  onUpdateAudienceMode,
+  onResetProgress,
   onSaveByokKey,
   onClearByokKey,
 }: SettingsModalProps) {
@@ -80,6 +88,20 @@ export function SettingsModal({
   };
 
   const handleTestKey = async () => {
+    if (staticOffline) {
+      setTestResult({
+        status: "fallback",
+        message: "This hosted page is Offline Mode only (no server). Run Spellweaver locally or self-host to use a Gemini key.",
+      });
+      return;
+    }
+    if (settings.castMode === "simulator") {
+      setTestResult({
+        status: "fallback",
+        message: "Switch from Always Offline to Auto or Live AI Only to test a key.",
+      });
+      return;
+    }
     const keyToTest = draftKey.trim() || byokApiKey;
     if (draftKey.trim() !== byokApiKey) {
       onSaveByokKey(draftKey);
@@ -159,10 +181,10 @@ export function SettingsModal({
         <div className="gg-modal-header">
           <div>
             <h2 id="gg-settings-title" className="gg-modal-title">
-              Grimoire Settings
+              Settings
             </h2>
             <p className="gg-modal-subtitle">
-              Classroom accessibility controls &amp; optional Bring-Your-Own Gemini API key.
+              Sound, reading comfort, example style, and teacher options.
             </p>
           </div>
           <button
@@ -176,17 +198,45 @@ export function SettingsModal({
         </div>
 
         {/* Classroom & Accessibility Section */}
-        <section className="gg-section-card" aria-label="Classroom and accessibility settings">
+        <section className="gg-section-card" aria-label="Classroom and reading settings">
           <h3 className="gg-section-title">
             <School size={18} color="#38BDF8" />
-            Classroom &amp; Accessibility
+            Classroom &amp; Reading
           </h3>
 
           <div className="gg-toggle-row">
             <div className="gg-toggle-info">
-              <span className="gg-toggle-label">Classroom Silent Mode</span>
+              <span className="gg-toggle-label">Examples for</span>
               <span className="gg-toggle-desc">
-                Fully pauses enemies (0.0x) while typing spells and highlights Quick-Cast chips — ideal for shared classrooms without mics.
+                Swaps real-world examples after each stage and on the final badge. (Same game, same rules.)
+              </span>
+            </div>
+            <div className="gg-segmented" role="radiogroup" aria-label="Examples for">
+              {(
+                [
+                  { id: "school", label: "School" },
+                  { id: "work", label: "Work" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.audienceMode === opt.id}
+                  className={`gg-segmented-btn ${settings.audienceMode === opt.id ? "is-active" : ""}`}
+                  onClick={() => onUpdateAudienceMode(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="gg-toggle-row">
+            <div className="gg-toggle-info">
+              <span className="gg-toggle-label">Quiet Classroom Mode</span>
+              <span className="gg-toggle-desc">
+                Turns off microphone listening so students type every spell calmly.
               </span>
             </div>
             <button
@@ -202,10 +252,10 @@ export function SettingsModal({
             <div className="gg-toggle-info">
               <span className="gg-toggle-label">
                 <Eye size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                Reduced Motion
+                Less Motion
               </span>
               <span className="gg-toggle-desc">
-                Disables camera shake and pulsing animations while keeping high-contrast Rune highlights crisp.
+                Turns off screen shake and pulsing animations while keeping highlights easy to read.
               </span>
             </div>
             <button
@@ -221,10 +271,10 @@ export function SettingsModal({
             <div className="gg-toggle-info">
               <span className="gg-toggle-label">
                 <VolumeX size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                Mute All Audio
+                Mute All Sound
               </span>
               <span className="gg-toggle-desc">
-                Silences music, SFX, and voice hints. Visual rings stay active.
+                Turns off music, sound effects, and voice hints.
               </span>
             </div>
             <button
@@ -240,10 +290,10 @@ export function SettingsModal({
             <div className="gg-toggle-info">
               <span className="gg-toggle-label">
                 <Music size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                Adaptive Background Music
+                Background Music
               </span>
               <span className="gg-toggle-desc">
-                Dynamic medieval woodland soundtrack that ducks gently during Bullet Time.
+                Calm music that gets quieter while you think and write.
               </span>
             </div>
             <button
@@ -259,10 +309,10 @@ export function SettingsModal({
             <div className="gg-toggle-info">
               <span className="gg-toggle-label">
                 <MessageSquare size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                Archmage Voice Hints
+                Read Hints Aloud
               </span>
               <span className="gg-toggle-desc">
-                Spoken Archmage wizard narration &amp; coaching tips (turn off to opt out of Gemini TTS voice; auto-pauses when mic opens).
+                Reads story lines and coaching hints out loud (pauses when you use the mic).
               </span>
             </div>
             <button
@@ -278,10 +328,10 @@ export function SettingsModal({
             <div className="gg-toggle-info">
               <span className="gg-toggle-label">
                 <Subtitles size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                Captions Always On
+                Always Show Captions
               </span>
               <span className="gg-toggle-desc">
-                Shows the multi-line Archmage &amp; Familiar coaching strip above the spell bar at all times.
+                Keeps the written hint box on screen at all times.
               </span>
             </div>
             <button
@@ -295,183 +345,225 @@ export function SettingsModal({
 
           <div className="gg-toggle-row">
             <div className="gg-toggle-info">
-              <span className="gg-toggle-label">Show Quick-Cast Builder Chips</span>
+              <span className="gg-toggle-label">Reset Progress (Shared Computer)</span>
               <span className="gg-toggle-desc">
-                Displays 1-click starter phrase chips below the spell bar for younger learners or fast keyboard play.
+                Clears saved stages, helper lessons, and any class link code on this browser.
               </span>
             </div>
             <button
               type="button"
-              role="switch"
-              aria-checked={settings.showQuickCastChips}
-              className={`gg-switch ${settings.showQuickCastChips ? "is-on" : ""}`}
-              onClick={() => onToggleSetting("showQuickCastChips")}
-            />
-          </div>
-        </section>
-
-        {/* Advanced Settings (BYOK) */}
-        <section className="gg-section-card" aria-label="Advanced Settings BYOK">
-          <h3 className="gg-section-title">
-            <KeyRound size={18} color="#FBBF24" />
-            Advanced Settings — Gemini API (BYOK)
-          </h3>
-
-          <p className="gg-toggle-desc" style={{ margin: 0 }}>
-            Works out of the box in instant <strong>Simulator Mode</strong> with zero API key. To
-            score spells live with <code>gemini-decision-1</code> (0 output tokens), paste your own
-            Gemini API key below. Stored only in your browser&apos;s <code>localStorage</code> and
-            never logged by the server.
-            {serverKeyConfigured ? " (A server key is also configured.)" : ""}
-          </p>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <label htmlFor="gg-byok-input" className="gg-toggle-label" style={{ fontSize: 14 }}>
-              GEMINI_API_KEY
-            </label>
-            <div className="gg-input-group">
-              <input
-                id="gg-byok-input"
-                type={showKey ? "text" : "password"}
-                className="gg-text-input"
-                placeholder="AIza..."
-                value={draftKey}
-                onChange={(e) => setDraftKey(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <button
-                type="button"
-                className="gg-btn"
-                onClick={() => setShowKey((s) => !s)}
-              >
-                {showKey ? "Hide" : "Show"}
-              </button>
-              <button
-                type="button"
-                className="gg-btn gg-btn-primary"
-                onClick={handleSaveKey}
-              >
-                Save Key
-              </button>
-              <button
-                type="button"
-                className="gg-btn gg-btn-danger"
-                onClick={handleClearKey}
-                disabled={!draftKey && !byokApiKey}
-                title="Clear saved key"
-              >
-                <Trash2 size={15} />
-                Clear Key
-              </button>
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span className="gg-toggle-label" style={{ fontSize: 14 }}>
-                Spell Evaluation Mode
-              </span>
-              <div className="gg-segmented" role="radiogroup" aria-label="Spell evaluation mode">
-                {(
-                  [
-                    { id: "auto", label: "Auto (Live Gemini)" },
-                    { id: "simulator", label: "Force Simulator (Opt-Out)" },
-                    { id: "live", label: "Live Gemini Only" },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={settings.castMode === opt.id}
-                    className={`gg-segmented-btn ${settings.castMode === opt.id ? "is-active" : ""}`}
-                    onClick={() => onUpdateCastMode(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="gg-btn"
-              onClick={handleTestKey}
-              disabled={testResult.status === "testing"}
+              className="gg-btn gg-btn-danger"
+              onClick={onResetProgress}
             >
-              {testResult.status === "testing" ? (
-                <Loader2 size={16} className="gg-spin" />
-              ) : (
-                <ShieldCheck size={16} color="#34D399" />
-              )}
-              Test Key
+              <RotateCcw size={15} />
+              Reset Progress
             </button>
           </div>
-
-          {testResult.message && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "9px 12px",
-                borderRadius: 8,
-                fontSize: 13,
-                background:
-                  testResult.status === "ok"
-                    ? "rgba(52, 211, 153, 0.14)"
-                    : testResult.status === "error"
-                      ? "rgba(251, 113, 133, 0.14)"
-                      : "rgba(56, 189, 248, 0.14)",
-                border: `1px solid ${
-                  testResult.status === "ok"
-                    ? "#34D399"
-                    : testResult.status === "error"
-                      ? "#FB7185"
-                      : "#38BDF8"
-                }`,
-              }}
-              role="status"
-            >
-              {testResult.status === "ok" ? (
-                <CheckCircle2 size={16} color="#34D399" />
-              ) : (
-                <AlertCircle size={16} color="#FBBF24" />
-              )}
-              <span>{testResult.message}</span>
-            </div>
-          )}
-
-          <div className="gg-toggle-row">
-            <div className="gg-toggle-info">
-              <span className="gg-toggle-label">
-                <Sparkles size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                AI Coaching Tips (Gemini)
-              </span>
-              <span className="gg-toggle-desc">
-                Generates warm 1–2 sentence wizard coaching tips on miscast &amp; solid spells (turn off to opt out and use instant built-in templates).
-              </span>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.enableAiTips}
-              className={`gg-switch ${settings.enableAiTips ? "is-on" : ""}`}
-              onClick={() => onToggleSetting("enableAiTips")}
-            />
-          </div>
         </section>
 
-        <PlaytestPanel />
+        {/* Collapsed Teacher & Developer Options */}
+        <details className="gg-section-card" style={{ padding: "12px 14px" }}>
+          <summary
+            style={{
+              cursor: "pointer",
+              fontWeight: 700,
+              fontSize: 15,
+              color: "#FBBF24",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <KeyRound size={17} color="#FBBF24" />
+            Teacher &amp; Developer Options (Optional Live AI Key &amp; Playtest Log)
+          </summary>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
+            {staticOffline ? (
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(251, 191, 36, 0.45)",
+                  background: "rgba(251, 191, 36, 0.1)",
+                  fontSize: 13.5,
+                  lineHeight: 1.48,
+                  color: "#FEF3C7",
+                }}
+              >
+                This hosted page runs in <strong>Offline Mode only</strong> &mdash; there is no
+                backend server here, so Gemini API keys can&rsquo;t be used on this site. Typed
+                spells stay on your device. For Live AI Mode in adult workshops (18+), run
+                Spellweaver locally or host the server using the{" "}
+                <a
+                  href="../setup-guide.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "#FDE68A", textDecoration: "underline" }}
+                >
+                  Setup Guide
+                </a>
+                .
+              </div>
+            ) : (
+              <>
+                <p className="gg-toggle-desc" style={{ margin: 0 }}>
+                  Spellweaver works in Offline Mode without any API key. For adult workshops or
+                  teacher-run demos (18+), you can add a Gemini key here. Saved only in this
+                  browser.
+                  {serverKeyConfigured ? " (A server key is already set.)" : ""}
+                </p>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <label htmlFor="gg-byok-input" className="gg-toggle-label" style={{ fontSize: 14 }}>
+                    Optional Gemini API Key
+                  </label>
+                  <div className="gg-input-group">
+                    <input
+                      id="gg-byok-input"
+                      type={showKey ? "text" : "password"}
+                      className="gg-text-input"
+                      placeholder="AIza..."
+                      value={draftKey}
+                      onChange={(e) => setDraftKey(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <button
+                      type="button"
+                      className="gg-btn"
+                      onClick={() => setShowKey((s) => !s)}
+                    >
+                      {showKey ? "Hide" : "Show"}
+                    </button>
+                    <button
+                      type="button"
+                      className="gg-btn gg-btn-primary"
+                      onClick={handleSaveKey}
+                    >
+                      Save Key
+                    </button>
+                    <button
+                      type="button"
+                      className="gg-btn gg-btn-danger"
+                      onClick={handleClearKey}
+                      disabled={!draftKey && !byokApiKey}
+                      title="Clear saved key"
+                    >
+                      <Trash2 size={15} />
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <span className="gg-toggle-label" style={{ fontSize: 14 }}>
+                      How Spells Are Checked
+                    </span>
+                    <div className="gg-segmented" role="radiogroup" aria-label="How spells are checked">
+                      {(
+                        [
+                          { id: "auto", label: "Auto" },
+                          { id: "simulator", label: "Always Offline" },
+                          { id: "live", label: "Live AI Only" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={settings.castMode === opt.id}
+                          className={`gg-segmented-btn ${settings.castMode === opt.id ? "is-active" : ""}`}
+                          onClick={() => onUpdateCastMode(opt.id)}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="gg-btn"
+                    onClick={handleTestKey}
+                    disabled={testResult.status === "testing"}
+                  >
+                    {testResult.status === "testing" ? (
+                      <Loader2 size={16} className="gg-spin" />
+                    ) : (
+                      <ShieldCheck size={16} color="#34D399" />
+                    )}
+                    Test Key
+                  </button>
+                </div>
+
+                {testResult.message && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "9px 12px",
+                      borderRadius: 8,
+                      fontSize: 13,
+                      background:
+                        testResult.status === "ok"
+                          ? "rgba(52, 211, 153, 0.14)"
+                          : testResult.status === "error"
+                            ? "rgba(251, 113, 133, 0.14)"
+                            : "rgba(56, 189, 248, 0.14)",
+                      border: `1px solid ${
+                        testResult.status === "ok"
+                          ? "#34D399"
+                          : testResult.status === "error"
+                            ? "#FB7185"
+                            : "#38BDF8"
+                      }`,
+                    }}
+                    role="status"
+                  >
+                    {testResult.status === "ok" ? (
+                      <CheckCircle2 size={16} color="#34D399" />
+                    ) : (
+                      <AlertCircle size={16} color="#FBBF24" />
+                    )}
+                    <span>{testResult.message}</span>
+                  </div>
+                )}
+
+                <div className="gg-toggle-row">
+                  <div className="gg-toggle-info">
+                    <span className="gg-toggle-label">
+                      <Sparkles size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
+                      Live AI Hints
+                    </span>
+                    <span className="gg-toggle-desc">
+                      Writes a custom 1-sentence hint when Live AI is active (turn off for instant built-in hints).
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.enableAiTips}
+                    className={`gg-switch ${settings.enableAiTips ? "is-on" : ""}`}
+                    onClick={() => onToggleSetting("enableAiTips")}
+                  />
+                </div>
+              </>
+            )}
+
+            <PlaytestPanel />
+          </div>
+        </details>
 
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button type="button" className="gg-btn gg-btn-primary" onClick={onClose}>
