@@ -72,7 +72,7 @@ test("passing grade threshold requires >=75% overall and >=60% on each habit unl
   assert.equal(lowOverallCleared.passedViaReview, true);
 });
 
-test("buildMistakeReviewQueue prioritizes real mistakes, synthesizes drills, and caps at 3", () => {
+test("buildMistakeReviewQueue prioritizes real mistakes, synthesizes drills, and covers all 4 weak habits", () => {
   const mistakes = [
     {
       id: "m1",
@@ -108,10 +108,28 @@ test("buildMistakeReviewQueue prioritizes real mistakes, synthesizes drills, and
     },
   ];
 
+  // With 2 weak habits, optional extra mistakes keep the queue compact (3 items)
   const q = buildMistakeReviewQueue(mistakes, ["constraints_guardrails", "verification"], "water");
-  assert.equal(q.length, MAX_REVIEW_ITEMS);
+  assert.equal(q.length, 3);
   assert.equal(q[0].id, "m1");
   assert.equal(q[1].id, "m4");
+
+  // With all 4 habits at 50%, one review round includes all 4 habits so clearing it genuinely passes
+  const allLow = {
+    clear_goal: 50,
+    context_pointing: 50,
+    constraints_guardrails: 50,
+    verification: 50,
+  };
+  const pre = evaluatePassingGrade(allLow, [], false);
+  assert.equal(pre.passed, false);
+  assert.equal(pre.weakHabits.length, 4);
+  const fullQueue = buildMistakeReviewQueue([], pre.weakHabits, "fire", allLow);
+  assert.equal(fullQueue.length, MAX_REVIEW_ITEMS);
+  const fixedHabits = fullQueue.map((it) => it.missingHabit);
+  const after = evaluatePassingGrade(allLow, fixedHabits, true);
+  assert.equal(after.passed, true);
+  assert.deepEqual(after.weakHabits, []);
 
   // Synthesize drill when weak habit has no recorded mistake
   const synth = buildMistakeReviewQueue([], ["verification"], "water");
@@ -138,6 +156,41 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
       "Check which head is real, hit it with fire, and avoid the Temple Lantern"
     ).passed,
     false
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Hit the fake head with fire then check the Field Scroll"
+    ).passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Hit the real head with fire then check the Field Scroll"
+    ).passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Check the Field Scroll and protect the lantern"
+    ).passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Check the textbook first, hit the real head with fire"
+    ).passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Hit the real head with fire after checking the Field Scroll"
+    ).passed,
+    true
   );
   assert.equal(
     evaluateMistakeFix(

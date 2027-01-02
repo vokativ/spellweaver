@@ -65,14 +65,30 @@ function normalizeQuotes(text) {
 const VERIFY_PHRASES_RE =
   /\b(verify|check|confirm|double[- ]check|validate|test|make sure|be sure|inspect|prove|ask for proof|show proof|proof|evidence|quote|cite|read the scroll|check the scroll|look at the scroll|use the scroll|using the scroll|look(?:ing)?\s+(?:it\s+)?up|see what the (?:field )?scroll says|what the (?:field )?scroll says|verify as per|as per|according to|tell me if|report if|is it real|real or fake|fact[- ]check|shadow check|check its shadow|find out|figure out|work out|tell (?:them |which )?apart|which (?:one )?is (?:the )?(?:real|fake|true)|find which|see which|find the (?:real|true|right) one|real (?:one )?(?:versus|vs\.?|or) (?:the )?fake)\b/gi;
 
-const SOURCE_ARTIFACT_RE =
-  /\b(field scroll|scroll|guide|textbook|book|notes|handout|flyer|policy|contract|spreadsheet|rule ?sheet|sheet|pdf|source|original doc(?:ument)?|page number|page \d+|exact line)\b/gi;
+const SCROLL_ARTIFACT_PATTERN = "(?:field\\s+scroll|scroll)";
+const GENERAL_ARTIFACT_PATTERN =
+  "(?:field\\s+scroll|scroll|guide|textbook|book|notes|handout|flyer|policy|contract|spreadsheet|rule\\s?sheet|sheet|pdf|source|original\\s+doc(?:ument)?|page\\s+number|page\\s+\\d+|exact\\s+line)";
 
-const SOURCE_READ_ACTION_RE =
-  /\b(verify|check|confirm|double[- ]check|validate|test|read|look at|looking at|look(?:ing)?\s+(?:it\s+)?up|see what .{0,16} says|open|consult|compare|match|quote|cite|as per|per the|according to|against|using|use|follow|check against|show proof|ask for proof|proof|evidence)\b/gi;
+const SOURCE_ACTION_LEAD =
+  "(?:verify|verifying|check|checking|confirm|confirming|double[- ]check(?:ing)?|validate|validating|read|reading|look(?:ing)?\\s+at|look(?:ing)?\\s+(?:it\\s+)?up\\s+(?:in|on|from)|see(?:ing)?\\s+what|open(?:ing)?|consult(?:ing)?|compare|comparing|match(?:ing)?|quote|quoting|cite|citing|follow(?:ing)?|use|using|peek(?:ing)?\\s+(?:at|in|into)|glance\\s+at|refer(?:ring)?\\s+to|reference|go(?:ing)?\\s+by|as\\s+per|per|according\\s+to|proof\\s+from|evidence\\s+from|show\\s+proof\\s+from|ask\\s+for\\s+proof\\s+from)";
+const SOURCE_FILLER_TOKENS =
+  "(?:the|a|an|this|that|our|your|my|it|them|which|one|is|are|real|fake|true|truth|rule|rules|answer|clue|hint|in|on|with|against|from|by|reading|checking|using|of|to|for)";
 
-const SOURCE_REJECT_RE =
-  /\b(?:leave|skip|ignore|never read|don't read|do not read|without reading|without checking|don't check|do not check|don't use|do not use|don't touch|do not touch|avoid)\b(?:(?!\b(?:and|but|then|so|check|verify|confirm|read|look|open|consult|quote|cite)\b)[^,.!?;\n]){0,35}\b(?:field scroll|scroll|guide|pdf|source|notes|textbook|book)\b/i;
+function buildSourceCheckRegexes(sourceArtifact = "") {
+  const requiresScroll =
+    typeof sourceArtifact === "string" && /\bscroll\b/i.test(sourceArtifact);
+  const artifact = requiresScroll ? SCROLL_ARTIFACT_PATTERN : GENERAL_ARTIFACT_PATTERN;
+  return {
+    actionThenArtifact: new RegExp(
+      `\\b${SOURCE_ACTION_LEAD}(?:\\s+${SOURCE_FILLER_TOKENS}){0,6}\\s+${artifact}\\b`,
+      "gi"
+    ),
+    artifactThenAction: new RegExp(
+      `\\b${artifact}\\s+(?:check|verify|verification|says|say|tells|shows|proves|confirms)\\b`,
+      "gi"
+    ),
+  };
+}
 
 const NEGATOR_TOKEN_RE = /^(don't|dont|never|without|skip|skipping|no|not|refuse|ignore|stop|avoid|leave)$/i;
 const POSITIVE_NEGATOR_FOLLOW_RE = /^(forget|forgetting|skip|skipping|miss|missing|fail|hesitate)$/i;
@@ -105,6 +121,7 @@ function isNegatedAt(text, matchIndex) {
   let negating = false;
   let verbSeen = false;
   let objSeen = false;
+  let lastWasOr = false;
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
     const next = tokens[i + 1] || "";
@@ -117,19 +134,25 @@ function isNegatedAt(text, matchIndex) {
         negating = false;
         verbSeen = false;
         objSeen = false;
+        lastWasOr = false;
         i += 1;
         continue;
       }
       negating = true;
       verbSeen = false;
       objSeen = false;
+      lastWasOr = false;
       continue;
     }
     if (!negating) continue;
     if (tok === "or" || tok === "nor") {
-      // "don't touch the lantern or the scroll" / "never read or check" -> keep negating
+      // "don't touch the lantern or check the Field Scroll" / "never read or check" -> keep negating
+      lastWasOr = true;
+      verbSeen = false;
+      objSeen = false;
       continue;
     }
+    lastWasOr = false;
     if (!verbSeen && OBJECT_VERB_RE.test(tok)) {
       verbSeen = true;
       objSeen = false;
@@ -141,18 +164,18 @@ function isNegatedAt(text, matchIndex) {
       }
       // In unpunctuated speech ("don't touch the lantern check the field scroll"),
       // once a negated verb+object finishes without "or", a new check verb ends negation.
-      if (objSeen && /^(check|verify|confirm|read|look|quote|cite|prove|use|using)$/.test(tok)) {
+      if (objSeen && !lastWasOr && /^(check|verify|confirm|read|look|quote|cite|prove|use|using)$/.test(tok)) {
         negating = false;
         verbSeen = false;
         objSeen = false;
         continue;
       }
-      if (objSeen) {
-        const atText = text.slice(matchIndex).toLowerCase();
-        if (/^(check|verify|confirm|read|look at|quote|cite|ask for proof|prove|use|using)\b/.test(atText)) {
-          negating = false;
-        }
-      }
+    }
+  }
+  if (negating && verbSeen && objSeen && !lastWasOr) {
+    const atText = text.slice(matchIndex).toLowerCase();
+    if (/^(check|verify|confirm|read|look at|look up|quote|cite|ask for proof|prove|use|using|see what)\b/.test(atText)) {
+      negating = false;
     }
   }
   return negating;
@@ -179,32 +202,28 @@ function collectUnnegatedMatches(text, regex, habit) {
 }
 
 /**
- * Returns true when the prompt positively asks to verify against an external
- * source artifact IN THE SAME CLAUSE (e.g. "check the Field Scroll", "read the scroll",
- * "look at the scroll", "quote the page number so I can check the PDF").
+ * Return unnegated spans where a reading/checking action is grammatically bound
+ * to an external source artifact (and to the Field Scroll specifically when
+ * `sourceArtifact` references a scroll).
  */
-export function hasSourceCheck(text) {
+export function findSourceCheckSpans(text, sourceArtifact = "") {
   const src = normalizeQuotes(text);
-  if (!src.trim()) return false;
-  if (SOURCE_REJECT_RE.test(src) && !/\b(?:don't|do not|never)\s+forget\b/i.test(src)) {
-    // Allow if another clause positively checks the source (e.g. "don't skip the scroll, check the scroll")
-  }
-  const clauses = src
-    .split(/[.!?;]+|,\s*(?:(?:and|but|then)\s+)?(?=(?:check|verify|confirm|read|look at|open|consult|quote|cite|use|using|leave|skip|ignore|avoid|don't|do not|never|hit|strike|blast|zap)\b)/i)
-    .map((c) => c.trim())
-    .filter(Boolean);
-  for (const clause of clauses) {
-    if (SOURCE_REJECT_RE.test(clause) && !/\b(?:don't|do not|never)\s+forget\b/i.test(clause)) {
-      continue;
-    }
-    if (
-      hasUnnegatedMatch(clause, SOURCE_ARTIFACT_RE) &&
-      hasUnnegatedMatch(clause, SOURCE_READ_ACTION_RE)
-    ) {
-      return true;
-    }
-  }
-  return false;
+  if (!src.trim()) return [];
+  const { actionThenArtifact, artifactThenAction } = buildSourceCheckRegexes(sourceArtifact);
+  return [
+    ...collectUnnegatedMatches(src, actionThenArtifact, "verification"),
+    ...collectUnnegatedMatches(src, artifactThenAction, "verification"),
+  ].sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Returns true when the prompt positively asks to verify against an external
+ * source artifact with a grammatically bound action (e.g. "check the Field Scroll",
+ * "read the scroll", "look it up in the Field Scroll", "quote the page number").
+ * Pass `sourceArtifact` (e.g. "Field Scroll") to require that specific artifact.
+ */
+export function hasSourceCheck(text, sourceArtifact = "") {
+  return findSourceCheckSpans(text, sourceArtifact).length > 0;
 }
 
 const VERIFY_TARGET_RE =
@@ -456,8 +475,8 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
     VERIFY_TARGET_RE,
     "verification"
   );
-  const sourceSpans = collectUnnegatedMatches(trimmed, SOURCE_ARTIFACT_RE, "verification");
-  const sourceVerified = hasSourceCheck(trimmed);
+  const sourceSpans = findSourceCheckSpans(trimmed, encounter.sourceArtifact || "");
+  const sourceVerified = sourceSpans.length > 0;
   const hasBareCheck = verifySpans.length > 0;
   const verificationKind = sourceVerified
     ? "source_grounded_check"

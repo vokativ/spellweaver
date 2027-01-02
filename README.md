@@ -37,7 +37,7 @@ Open [`docs/index.html`](docs/index.html) or jump straight to the page written f
 
 Along the way, learners also:
 - **Coordinate three helpers** in Stage 2 (**Scout** finds the right one, **Ward** guards fragile things, **Critic** checks the Field Scroll), then rely on them in Stages 3 and 4.
-- **Learn from mistakes like Duolingo** — Every slip shows what was missing right in battle with a 1-click **Edit & Retry** button. To pass outright, learners reach **`≥ 75%` overall and `≥ 60%` on every habit**; if they finish below passing, a quick **Fix My Mistakes** round lets them mend up to 3 slipped spells and unlock their **Practice Badge (PNG)**.
+- **Learn from mistakes like Duolingo** — Every slip shows what was missing right in battle with a 1-click **Edit & Retry** button. To pass outright, learners reach **`≥ 75%` overall and `≥ 60%` on every habit**; if they finish below passing, a quick **Fix My Mistakes** round lets them mend up to 4 slipped spells and unlock their **Practice Badge (PNG)**.
 - **Switch between School & Work examples** on the welcome screen (no age collected; teachers can also add `?for=school` or `?for=work` to the link).
 
 ---

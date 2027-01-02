@@ -5,6 +5,7 @@ import {
   evaluatePromptLocally,
   evaluateFamiliarSwarmLocally,
   buildDeterministicCoachTip,
+  hasSourceCheck,
 } from "../shared/promptEvaluator.js";
 
 const HABITS = ["clear_goal", "context_pointing", "constraints_guardrails", "verification"];
@@ -150,4 +151,21 @@ test("curly apostrophes, unpunctuated speech, and clause-scoped negations behave
 
   // Negated goal should fail clear_goal
   assert.equal(evaluatePromptLocally("don't hit the dummy").habits.clear_goal.passed, false);
+});
+
+test("hasSourceCheck binds action to source, preserves 'or' negation, and enforces Field Scroll", () => {
+  // Reject unrelated action/artifact, wrong artifact when Field Scroll is required, and 'or'-scoped negations
+  assert.equal(hasSourceCheck("Check the Hydra and hit it near the Field Scroll", "Field Scroll"), false);
+  assert.equal(hasSourceCheck("Check the textbook first", "Field Scroll"), false);
+  assert.equal(hasSourceCheck("Check the textbook first"), true);
+  assert.equal(hasSourceCheck("Don\u2019t touch the lantern or check the Field Scroll", "Field Scroll"), false);
+  assert.equal(hasSourceCheck("Don't touch the lantern or check the Field Scroll", "Field Scroll"), false);
+  assert.equal(hasSourceCheck("hit the dummy using fire, don't touch the lantern or the scroll", "Field Scroll"), false);
+
+  // Accept unpunctuated speech transition and real natural Field Scroll phrasings
+  assert.equal(hasSourceCheck("hit the dummy with fire don't touch the lantern check the field scroll", "Field Scroll"), true);
+  assert.equal(hasSourceCheck("Verify by reading the scroll", "Field Scroll"), true);
+  assert.equal(hasSourceCheck("Verify as per scroll", "Field Scroll"), true);
+  assert.equal(hasSourceCheck("Look it up in the Field Scroll", "Field Scroll"), true);
+  assert.equal(hasSourceCheck("See what the Field Scroll says", "Field Scroll"), true);
 });

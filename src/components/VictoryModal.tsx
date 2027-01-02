@@ -280,12 +280,32 @@ export function VictoryModal({
       setFixText("");
       setFixFeedback(null);
     } else {
+      const nextResolved = Array.from(
+        new Set([
+          ...resolvedReviewHabits,
+          ...snapshotQueue
+            .filter((it) => completedIds.includes(it.id))
+            .map((it) => it.missingHabit),
+        ])
+      );
+      const finalGrade = evaluatePassingGrade(habits, nextResolved, true);
       setReviewMode(false);
       setFixFeedback(null);
       setFixText("");
-      onSpeakCoachLine?.(MISTAKE_REVIEW_LINES.allCleared);
+      onSpeakCoachLine?.(
+        finalGrade.passed
+          ? MISTAKE_REVIEW_LINES.allCleared
+          : MISTAKE_REVIEW_LINES.fixed
+      );
     }
-  }, [reviewIdx, snapshotQueue.length, onSpeakCoachLine]);
+  }, [
+    reviewIdx,
+    snapshotQueue,
+    completedIds,
+    resolvedReviewHabits,
+    habits,
+    onSpeakCoachLine,
+  ]);
 
   const handleDownloadBadge = useCallback(async () => {
     setDownloading(true);
@@ -794,7 +814,11 @@ export function VictoryModal({
                   className="gg-btn gg-btn-primary"
                   onClick={handleAdvanceReview}
                 >
-                  {isLastItem ? "Claim Passing Badge →" : "Next Mistake →"}
+                  {isLastItem
+                    ? grade.passed
+                      ? "Claim Passing Badge →"
+                      : "Continue Review →"
+                    : "Next Mistake →"}
                 </button>
               ) : (
                 <button

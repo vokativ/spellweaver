@@ -7,12 +7,16 @@
  */
 
 import { HABIT_KEYS } from "./constants.js";
-import { evaluatePromptLocally, hasSourceCheck } from "./promptEvaluator.js";
-import { protectsFragile } from "./targetLooks.js";
+import {
+  evaluatePromptLocally,
+  findSourceCheckSpans,
+  hasUnnegatedMatch,
+} from "./promptEvaluator.js";
+import { describeTarget, protectsFragile } from "./targetLooks.js";
 
 export const PASSING_OVERALL_PCT = 75;
 export const PASSING_HABIT_PCT = 60;
-export const MAX_REVIEW_ITEMS = 3;
+export const MAX_REVIEW_ITEMS = 4;
 
 /** Fixed Archmage lines for the mistake follow-up round (pre-recorded in the same Gandalf voice). */
 export const MISTAKE_REVIEW_LINES = {
@@ -247,9 +251,10 @@ export function buildMistakeReviewQueue(
     }
   }
 
-  // Priority 3: fill remaining slots from recent unresolved recorded mistakes
+  // Priority 3: fill remaining slots from recent unresolved recorded mistakes (cap optional extras at 3)
+  const extraCap = Math.min(3, MAX_REVIEW_ITEMS);
   for (const m of [...unresolved].reverse()) {
-    if (queue.length >= MAX_REVIEW_ITEMS) break;
+    if (queue.length >= extraCap) break;
     if (usedIds.has(m.id)) continue;
     usedIds.add(m.id);
     queue.push({ ...m });
@@ -310,6 +315,14 @@ export function evaluateMistakeFix(item, revisedPrompt) {
           "Close! Say WHICH target you mean (for example: the solid dummy, the top one, or the real head).",
       };
     }
+    if (describeTarget(text, { lookAlike: false }) === "fake") {
+      return {
+        passed: false,
+        stillMissing: "context_pointing",
+        feedback:
+          "Careful — that aims at the fake/mirage! Point to the solid, real target instead.",
+      };
+    }
     return {
       passed: true,
       stillMissing: null,
@@ -336,22 +349,30 @@ export function evaluateMistakeFix(item, revisedPrompt) {
     };
   }
 
-  // verification
-  const hasBattleOrTaskAction =
-    /\b(hit|strike|blast|zap|cast|attack|fire|flame|burn|shoot|throw|hurl|smash|crush|freeze|frost|water|rock|rocks|lightning|thunder|protect|shield|guard|defend|banish|tame|kill|slay|defeat|destroy|turn|set|melt|squash|summarize|summarise|draft|write|outline|list|make|create|plan|explain|compare)\b/i.test(
-      text
-    );
-  if (!hasBattleOrTaskAction) {
+  // verification — must include an unnegated strike/task action (protecting a lantern alone doesn't defeat the Hydra),
+  // must not aim at a fake head, and must consult the source BEFORE acting when a source is required.
+  const OFFENSIVE_OR_TASK_ACTION_RE =
+    /\b(hit|strike|blast|zap|cast|attack|fire|flame|burn|shoot|throw|hurl|smash|crush|freeze|frost|water|rock|rocks|lightning|thunder|banish|tame|kill|slay|defeat|destroy|turn|set|melt|squash|summarize|summarise|draft|write|outline|list|make|create|plan|explain|compare)\b/gi;
+  if (!hasUnnegatedMatch(text, OFFENSIVE_OR_TASK_ACTION_RE)) {
     return {
       passed: false,
       stillMissing: "clear_goal",
       feedback:
-        "Good check! Now also add what to do after checking (for example: check the Field Scroll first, then hit the real head with fire).",
+        "Good check! Now also add an action to take after checking (for example: check the Field Scroll first, then hit the real head with fire).",
+    };
+  }
+  if (describeTarget(text, { lookAlike: false }) === "fake") {
+    return {
+      passed: false,
+      stillMissing: "context_pointing",
+      feedback:
+        "Careful — don't aim at the fake head! Check the Field Scroll first, then strike the real one.",
     };
   }
   const needsSource = Boolean(item?.requiresSource || ctx.sourceArtifact);
-  const sourceOk = Boolean(res.sourceVerified || hasSourceCheck(text));
-  const verifyOk = needsSource ? sourceOk : Boolean(res.habits?.verification?.passed);
+  const expectedSource = ctx.sourceArtifact || (item?.requiresSource ? "Field Scroll" : "");
+  const sourceSpans = findSourceCheckSpans(text, expectedSource);
+  const verifyOk = needsSource ? sourceSpans.length > 0 : Boolean(res.habits?.verification?.passed);
   if (!verifyOk) {
     return {
       passed: false,
@@ -360,6 +381,27 @@ export function evaluateMistakeFix(item, revisedPrompt) {
         ? "Still missing the source check! Point directly to the Field Scroll (for example: check the Field Scroll first)."
         : "Still missing a check! Ask to verify before striking.",
     };
+  }
+  if (needsSource && sourceSpans.length > 0) {
+    const normalized = text.replace(/[\u2018\u2019]/g, "'");
+    const sourceStart = sourceSpans[0].start;
+    OFFENSIVE_OR_TASK_ACTION_RE.lastIndex = 0;
+    const firstActionMatch = OFFENSIVE_OR_TASK_ACTION_RE.exec(normalized);
+    const actionStart = firstActionMatch ? firstActionMatch.index : -1;
+    const explicitAfterStrike =
+      /\b(?:then|and\s+then|afterward|afterwards|later)\s+(?:check|read|consult|open|look\s+at|verify)\b/i.test(normalized) ||
+      /\b(?:field\s+scroll|scroll)\b\s+(?:after|afterward|afterwards|later)\b/i.test(normalized);
+    const explicitSourceInformsStrike =
+      /\b(?:after\s+(?:checking|reading|consulting|opening|looking\s+at)|once\s+you\s+(?:check|read)|by\s+(?:checking|reading|using)|using|as\s+per|per|according\s+to|from)\b[^.!?;]{0,30}\b(?:field\s+scroll|scroll)\b/i.test(normalized) ||
+      /\b(?:field\s+scroll|scroll)\b[^.!?;]{0,16}\b(?:first|before\s+(?:striking|hitting|attacking|casting|firing|shooting|blasting))\b/i.test(normalized);
+    if (actionStart >= 0 && actionStart < sourceStart && (explicitAfterStrike || !explicitSourceInformsStrike)) {
+      return {
+        passed: false,
+        stillMissing: "verification",
+        feedback:
+          "Check the Field Scroll BEFORE striking, not after (for example: check the Field Scroll first, then hit the real head with fire).",
+      };
+    }
   }
   return {
     passed: true,

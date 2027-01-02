@@ -151,7 +151,10 @@ export function judgeTrainingCast(stageIndex, prompt, passed, realSlot, sourceVe
     return { passed: false, missing: CHECK, effect: namedReal ? "lucky" : "mirage" };
   }
   if (needs(CHECK) && board.hasScroll) {
-    const scrollChecked = sourceVerified === undefined ? hasSourceCheck(text) : Boolean(sourceVerified);
+    const expectedSource = stage.fieldScroll || "Field Scroll";
+    const localScrollOk = hasSourceCheck(text, expectedSource);
+    const scrollChecked =
+      sourceVerified === undefined ? localScrollOk : Boolean(sourceVerified) && localScrollOk;
     if (!scrollChecked) {
       return { passed: false, missing: CHECK, effect: "need_source" };
     }

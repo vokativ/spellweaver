@@ -457,7 +457,7 @@ export function judgeHelperInstruction(helper, text, realSlot = "top") {
     return no("vague", "Tell the Ward what to keep safe, like: protect the lantern.");
   }
   if (helper === "critic") {
-    if (hasSourceCheck(job)) return ok();
+    if (hasSourceCheck(job, "Field Scroll")) return ok();
     if (hasUnnegatedMatch(job, CRITIC_JOB)) {
       return no("need_source", "Check against what? Tell the Critic to check the Field Scroll first!");
     }

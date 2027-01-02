@@ -1095,7 +1095,14 @@ export class BattleArena {
     const hasContext = Boolean(habits?.context_pointing?.passed) || explicitSlot !== null;
     const hasConstraints = Boolean(habits?.constraints_guardrails?.passed);
     const hasVerification = Boolean(habits?.verification?.passed);
-    const sourceVerified = Boolean(result?.sourceVerified ?? hasSourceCheck(prompt || ''));
+    const needsFieldScroll =
+      (this.encounterKind === 'z1_tutorial' && this.trainingStage >= 3) ||
+      this.encounterKind === 'z4_hydra_boss';
+    const expectedSource = needsFieldScroll ? 'Field Scroll' : '';
+    const localSourceVerified = hasSourceCheck(prompt || '', expectedSource);
+    const sourceVerified = needsFieldScroll
+      ? localSourceVerified && result?.sourceVerified !== false
+      : Boolean(result?.sourceVerified ?? localSourceVerified);
 
     // Update active rune color on wizard staff
     if (hasVerification) this.activeRune = 'verification';
@@ -1168,6 +1175,37 @@ export class BattleArena {
       return;
     }
 
+    // In the Hydra's fog a helper only acts when called by name (and trained)
+    const hydraText = prompt || '';
+    const hydraCriticCalledWithScroll =
+      this.encounterKind === 'z4_hydra_boss' &&
+      /\bcritic\b/i.test(hydraText) &&
+      Boolean(this.savedHelperJobs.critic) &&
+      (sourceVerified || hasSourceCheck(this.savedHelperJobs.critic || '', 'Field Scroll'));
+    const isBareCheckCommand =
+      hasVerification ||
+      /^\s*(?:check|verify|confirm|inspect|double[- ]?check)\s*[.!?]*\s*$/i.test(hydraText);
+
+    // Field Scroll check: bare "check" (even 1 word) pauses gently with ZERO HP loss (no Enemy Turn)
+    if (
+      this.encounterKind === 'z4_hydra_boss' &&
+      isBareCheckCommand &&
+      !sourceVerified &&
+      !hydraCriticCalledWithScroll &&
+      !this.scrollChecked
+    ) {
+      this.scrollFlashTimer = 1.4;
+      this.effects.spawnCallout(1110, 148, '? Check against what?', PALETTE.runeGoalGlow, 1.1);
+      this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Point to the Field Scroll!', PALETTE.runeGoalGlow, 1.0);
+      this.callbacks.onAudioEvent?.('ring');
+      this.noteAttempt('miss', 'asked to check without naming the Field Scroll source');
+      this.lastFeedbackLine = BATTLE_LINES.needScroll;
+      this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'info');
+      this.phase = 'PLAYER_COMMAND';
+      this.phaseTimer = 0;
+      return;
+    }
+
     // Zones 3-4: helpers taught in Zone 2 act on this spell
     this.wardGuardsLantern = false;
     let scoutFired = false;
@@ -1189,26 +1227,8 @@ export class BattleArena {
         this.wardGuardsLantern = true;
       }
     } else if (hasGoal && this.encounterKind === 'z4_hydra_boss') {
-      // In the Hydra's fog a helper only acts when called by name (and trained)
-      const text = prompt || '';
-      const criticCalledWithScroll =
-        /\bcritic\b/i.test(text) &&
-        Boolean(this.savedHelperJobs.critic) &&
-        (sourceVerified || hasSourceCheck(this.savedHelperJobs.critic || ''));
-
-      // Field Scroll check: bare "check" pauses gently with ZERO HP loss (no Enemy Turn)
-      if (hasVerification && !sourceVerified && !criticCalledWithScroll && !this.scrollChecked) {
-        this.scrollFlashTimer = 1.4;
-        this.effects.spawnCallout(1110, 148, '? Check against what?', PALETTE.runeGoalGlow, 1.1);
-        this.effects.spawnCallout(HERO_POS.x + 24, HERO_POS.y - 54, 'Point to the Field Scroll!', PALETTE.runeGoalGlow, 1.0);
-        this.callbacks.onAudioEvent?.('ring');
-        this.noteAttempt('miss', 'asked to check without naming the Field Scroll source');
-        this.lastFeedbackLine = BATTLE_LINES.needScroll;
-        this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'info');
-        this.phase = 'PLAYER_COMMAND';
-        this.phaseTimer = 0;
-        return;
-      }
+      const text = hydraText;
+      const criticCalledWithScroll = hydraCriticCalledWithScroll;
       if (sourceVerified || criticCalledWithScroll) {
         this.fireFieldScrollBeam();
         this.revealHydraTruth();

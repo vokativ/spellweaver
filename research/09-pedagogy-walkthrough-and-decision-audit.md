@@ -1,7 +1,7 @@
 # Spellweaver: Consolidated Pedagogy Review, Live Decision Model Probe, Walkthrough & Plain-English Audit
 
-**Date:** 2027-01-02  
-**Branch:** `t3/review-ai-learning-experience`  
+**Date:** 2027-01-02
+**Branch:** `t3/review-ai-learning-experience`
 **Scope:** Strictly read-only audit of game code, docs, and live `gemini-decision-1` behavior (no runtime code changed yet).
 
 > **Evidence legend:** This report separates **Implemented** (verified in code), **Measured** (observed directly from running tests or live `gemini-decision-1` calls on 2027-01-02), and **Hypothesis** (design judgment to validate in real classrooms with learners).

@@ -273,7 +273,7 @@ test("Hydra: 'first' never targets the lantern, 'protect the lantern' never cast
   }
 });
 
-test("Finale bare check pauses with 0 HP loss", () => {
+test("Training Ground finale bare check pauses with 0 HP loss", () => {
   const { arena, events } = makeArena();
   arena.startEncounter("z1_tutorial", { playerElement: "fire", swarmConfig: {} });
   arena.trainingStage = 4;
@@ -284,6 +284,30 @@ test("Finale bare check pauses with 0 HP loss", () => {
   stepArena(arena, 1.5);
   assert.equal(arena.phase, "PLAYER_COMMAND", "Finale bare check pauses on player command");
   assert.equal(events.damages.length, 0, "Finale bare check costs 0 HP");
+});
+
+test("Hydra single-word 'check' and 'Check it' pause at 0 HP and reject invalid Live sourceVerified claims", () => {
+  for (const bare of ["check", "Check it"]) {
+    const { arena, events } = makeArena();
+    arena.startEncounter("z4_hydra_boss", { playerElement: "fire", swarmConfig: {} });
+    arena.applyCastResult(bare, evaluatePromptLocally(bare), {});
+    stepArena(arena, 1.5);
+    assert.equal(arena.phase, "PLAYER_COMMAND", `${bare} pauses on player command`);
+    assert.equal(events.damages.length, 0, `${bare} costs 0 HP`);
+    assert.equal(arena.scrollChecked, false, `${bare} does not mark scroll checked`);
+  }
+
+  for (const bad of [
+    "Check the textbook first, hit the real head with fire, avoid the Temple Lantern",
+    "Don't touch the lantern or check the Field Scroll, hit the real head with fire",
+  ]) {
+    const { arena } = makeArena();
+    arena.startEncounter("z4_hydra_boss", { playerElement: "fire", swarmConfig: {} });
+    const spoofedLive = { ...evaluatePromptLocally(bad), sourceVerified: true };
+    arena.applyCastResult(bad, spoofedLive, {});
+    stepArena(arena, 1.5);
+    assert.equal(arena.scrollChecked, false, `Hydra must not mark scroll checked for: ${bad}`);
+  }
 });
 
 test("Zone 2 reload resumes lessons instead of soft-locking and restores badge stats", () => {

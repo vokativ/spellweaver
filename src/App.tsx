@@ -9,6 +9,7 @@ import type {
   HealthResponse,
 } from "../shared/types";
 import { GameEngine } from "./game/engine";
+import { isStaticOfflineBuild } from "./game/assetUrl";
 import type {
   BattleSlotId,
   HudSnapshot,
@@ -38,6 +39,7 @@ import { AvatarCreatorModal } from "./components/AvatarCreatorModal";
 
 // Webcam avatar creator is parked: the camera stream closed immediately in play-testing (2026-12-07).
 const AVATAR_CREATOR_ENABLED = false;
+const BUILD_STATIC_OFFLINE = isStaticOfflineBuild();
 
 const AVATAR_STORAGE_KEY = "gg_wizard_avatar_v1";
 
@@ -127,7 +129,7 @@ export default function App() {
   const [zoneReviewPayload, setZoneReviewPayload] =
     useState<ZoneCompletedPayload | null>(null);
   const [victorySummary, setVictorySummary] = useState<VictorySummary | null>(null);
-  const [staticOffline, setStaticOffline] = useState(false);
+  const [staticOffline, setStaticOffline] = useState(BUILD_STATIC_OFFLINE);
 
   const [serverKeyConfigured, setServerKeyConfigured] = useState(false);
   const [lastEngineUsed, setLastEngineUsed] = useState<CastEngine>("simulator");
@@ -165,8 +167,14 @@ export default function App() {
     });
   }, [settings, byokApiKey, serverKeyConfigured]);
 
-  // Discover backend health & server API key availability (cleanly detect static offline hosting)
+  // Discover backend health & server API key availability (skip completely in static offline builds)
   useEffect(() => {
+    if (BUILD_STATIC_OFFLINE) {
+      setStaticOffline(true);
+      setServerKeyConfigured(false);
+      setLastEngineUsed("simulator");
+      return;
+    }
     let active = true;
     fetch("/api/health")
       .then(async (r) => {
@@ -403,7 +411,7 @@ export default function App() {
   }, [voice.isListening, voice.isTypingFocused, litHabits]);
 
   const effectiveEngineMode: "live" | "simulator" = useMemo(() => {
-    if (settings.castMode === "simulator") return "simulator";
+    if (staticOffline || settings.castMode === "simulator") return "simulator";
     // A key is configured but the last live call failed: be honest in the HUD
     if (isErrorFallback(lastFallbackReason)) return "simulator";
     if (settings.castMode === "live") {
@@ -413,7 +421,7 @@ export default function App() {
       return "live";
     }
     return "simulator";
-  }, [settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed, lastFallbackReason]);
+  }, [staticOffline, settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed, lastFallbackReason]);
 
   const handleJumpZone = useCallback((zoneId: ZoneId) => {
     // The end-of-game victory screen must not stay open over the zone you jump to

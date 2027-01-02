@@ -4,6 +4,7 @@
  * spends a key (the server answers with a local hint).
  */
 import { localStuckHint } from '../../shared/stuckHints.js';
+import { isStaticOfflineBuild } from './assetUrl';
 import type { StuckPayload } from './battleArena';
 
 const BYOK_STORAGE_KEY = 'gg_byok_gemini_key';
@@ -20,7 +21,7 @@ function readLocal(key: string): string {
 export async function fetchStuckCoaching(
   payload: StuckPayload,
   zoneId: number,
-  staticOffline = false,
+  staticOffline = isStaticOfflineBuild(),
   serverKeyConfigured = false
 ): Promise<string> {
   const localFallback = () => localStuckHint(payload.attempts);

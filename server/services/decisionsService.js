@@ -166,9 +166,10 @@ export function buildSpellDecisionsPayload(transcript, audio, encounter) {
     "On screen the REAL target looks solid (a straw dummy, or a purple imp); a fake Decoy/Mirage is see-through, pale blue and glitchy. Players (some are 6) often point by looks or by ruling the fake out: 'the purple one', 'the real one', 'not the fake', 'the non-mirage one', 'the one that isn't see-through', 'the real one versus the fake one' all clearly point at the real target.",
   ];
   if (sourceArtifact) {
-    contextParts.push(
-      `EXTERNAL SOURCE ARTIFACT: ${sourceArtifact} (players can refer to it as 'Field Scroll', 'the scroll', 'the guide', 'the PDF', or 'the source').`
-    );
+    const refHint = /\bscroll\b/i.test(sourceArtifact)
+      ? "players must refer to the Field Scroll, e.g. 'Field Scroll' or 'the scroll'"
+      : "players can refer to it as 'Field Scroll', 'the scroll', 'the guide', 'the PDF', or 'the source'";
+    contextParts.push(`EXTERNAL SOURCE ARTIFACT: ${sourceArtifact} (${refHint}).`);
   }
   contextParts.push(`PLAYER SPELL: "${transcript}"`);
   const contextText = contextParts.join("\n");
@@ -322,13 +323,15 @@ export async function evaluateCast({
     const hasScroll = Boolean(
       typeof mergedEncounter.sourceArtifact === "string" && mergedEncounter.sourceArtifact.trim()
     );
+    const requiresScroll = hasScroll && /\bscroll\b/i.test(mergedEncounter.sourceArtifact);
+    const localSourceVerified = hasSourceCheck(transcript, mergedEncounter.sourceArtifact || "");
     const rawVerify = Number(answers.verification?.noul ?? 0.1);
     const askPos = answers.asks_for_check_positive?.noul;
     const srcVerify = answers.source_verification?.noul;
     const srcType = answers.source_type?.choice;
 
     let verificationProb = rawVerify;
-    let sourceVerified = hasSourceCheck(transcript);
+    let sourceVerified = localSourceVerified;
     let verificationKind = sourceVerified
       ? "source_grounded_check"
       : rawVerify >= SPELL_THRESHOLDS.HABIT_PASS
@@ -338,11 +341,13 @@ export async function evaluateCast({
     if (hasScroll && (askPos !== undefined || srcVerify !== undefined || srcType)) {
       const posVal = Number(askPos ?? rawVerify);
       const srcVal = Number(srcVerify ?? 0);
-      if (srcType === "source_grounded_check" || srcVal >= SPELL_THRESHOLDS.HABIT_PASS) {
+      const modelClaimsSource =
+        srcType === "source_grounded_check" || srcVal >= SPELL_THRESHOLDS.HABIT_PASS;
+      if (modelClaimsSource && (!requiresScroll || localSourceVerified)) {
         verificationKind = "source_grounded_check";
         sourceVerified = true;
         verificationProb = Math.max(posVal, srcVal);
-      } else if (srcType === "bare_check" || posVal >= SPELL_THRESHOLDS.HABIT_PASS) {
+      } else if (srcType === "bare_check" || posVal >= SPELL_THRESHOLDS.HABIT_PASS || (modelClaimsSource && requiresScroll && !localSourceVerified)) {
         verificationKind = "bare_check";
         sourceVerified = false;
         verificationProb = Math.max(posVal, SPELL_THRESHOLDS.HABIT_PASS);

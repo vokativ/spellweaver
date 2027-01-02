@@ -1,5 +1,5 @@
 import { enqueueVoiceLine, voiceDecision } from '../../shared/gameRules.js';
-import { assetUrl } from './assetUrl.ts';
+import { assetUrl, isStaticOfflineBuild } from './assetUrl.ts';
 import { playtest } from './playtest.ts';
 // Adaptive Fantasy RPG Soundtrack (Lyria-3.5 BGM + Web Audio Synth Fallback),
 // Procedural Web Audio API SFX & Spoken Archmage Coach.
@@ -39,7 +39,7 @@ export class SoundEffects {
   private voiceCoachEnabled = true;
   private classroomSilentMode = false;
   private castMode: 'auto' | 'simulator' | 'live' = 'auto';
-  private staticOffline = false;
+  private staticOffline = isStaticOfflineBuild();
   private serverKeyConfigured = false;
 
   // Adaptive music engine state (Lyria BGM tracks + WebAudio fallback)

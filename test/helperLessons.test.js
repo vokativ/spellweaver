@@ -208,4 +208,9 @@ test("helper instruction judge blocks negations and requires Field Scroll for Cr
   const scroll = judgeHelperInstruction("critic", "check the Field Scroll before we strike");
   assert.equal(scroll.clear, true);
   assert.equal(scroll.tip, undefined);
+
+  // Unrelated artifact/action and 'or'-scoped negation must fail Critic
+  assert.equal(judgeHelperInstruction("critic", "Check the Hydra and hit it near the Field Scroll").clear, false);
+  assert.equal(judgeHelperInstruction("critic", "Check the textbook first").clear, false);
+  assert.equal(judgeHelperInstruction("critic", "Don\u2019t touch the lantern or check the Field Scroll").clear, false);
 });
