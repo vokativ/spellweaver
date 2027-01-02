@@ -1,22 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Compass,
-  Shield,
-  CheckCircle2,
-} from "lucide-react";
-import { DEFAULT_ENCOUNTER, PRESET_FAMILIAR_CONFIGS } from "../shared/constants.js";
+import { DEFAULT_ENCOUNTER } from "../shared/constants.js";
 import type {
   CastEngine,
   CastResponse,
   EncounterContext,
   FallbackReason,
-  FamiliarEvalResponse,
-  FamiliarId,
-  FamiliarSwarmConfig,
   HabitKey,
   HealthResponse,
 } from "../shared/types";
 import { GameEngine } from "./game/engine";
+import { isStaticOfflineBuild } from "./game/assetUrl";
 import type {
   BattleSlotId,
   HudSnapshot,
@@ -29,7 +22,6 @@ import { useVoiceCaster } from "./hooks/useVoiceCaster";
 import { HudTopBar } from "./components/HudTopBar";
 import { SpellCastBar } from "./components/SpellCastBar";
 import { CaptionToast, type CaptionTone } from "./components/CaptionToast";
-import { ShrineModal } from "./components/ShrineModal";
 import { PlaytestBadge } from "./components/PlaytestPanel";
 import { playtest } from "./game/playtest";
 import { SettingsModal } from "./components/SettingsModal";
@@ -47,6 +39,7 @@ import { AvatarCreatorModal } from "./components/AvatarCreatorModal";
 
 // Webcam avatar creator is parked: the camera stream closed immediately in play-testing (2026-12-07).
 const AVATAR_CREATOR_ENABLED = false;
+const BUILD_STATIC_OFFLINE = isStaticOfflineBuild();
 
 const AVATAR_STORAGE_KEY = "gg_wizard_avatar_v1";
 
@@ -58,33 +51,6 @@ function loadSavedAvatar(): string | null {
     return null;
   }
 }
-
-const INITIAL_FAMILIAR_CONFIG =
-  PRESET_FAMILIAR_CONFIGS.storybook_starter as FamiliarSwarmConfig;
-
-const FAMILIAR_META_UI: Record<
-  FamiliarId,
-  { shape: string; color: string; short: string; icon: React.ReactNode }
-> = {
-  scout_sprite: {
-    shape: "●",
-    color: "#38BDF8",
-    short: "Scout",
-    icon: <Compass size={14} color="#38BDF8" aria-hidden="true" />,
-  },
-  ward_golem: {
-    shape: "⬡",
-    color: "#F472B6",
-    short: "Ward",
-    icon: <Shield size={14} color="#F472B6" aria-hidden="true" />,
-  },
-  critic_wisp: {
-    shape: "▲",
-    color: "#34D399",
-    short: "Critic",
-    icon: <CheckCircle2 size={14} color="#34D399" aria-hidden="true" />,
-  },
-};
 
 function mapCaptionTone(
   tone?: "info" | "crit" | "solid" | "miscast" | "swarm"
@@ -163,9 +129,7 @@ export default function App() {
   const [zoneReviewPayload, setZoneReviewPayload] =
     useState<ZoneCompletedPayload | null>(null);
   const [victorySummary, setVictorySummary] = useState<VictorySummary | null>(null);
-  const [familiarConfig, setFamiliarConfig] = useState<FamiliarSwarmConfig>(
-    INITIAL_FAMILIAR_CONFIG
-  );
+  const [staticOffline, setStaticOffline] = useState(BUILD_STATIC_OFFLINE);
 
   const [serverKeyConfigured, setServerKeyConfigured] = useState(false);
   const [lastEngineUsed, setLastEngineUsed] = useState<CastEngine>("simulator");
@@ -203,20 +167,44 @@ export default function App() {
     });
   }, [settings, byokApiKey, serverKeyConfigured]);
 
-  // Discover backend health & server API key availability
+  // Discover backend health & server API key availability (skip completely in static offline builds)
   useEffect(() => {
+    if (BUILD_STATIC_OFFLINE) {
+      setStaticOffline(true);
+      setServerKeyConfigured(false);
+      setLastEngineUsed("simulator");
+      return;
+    }
     let active = true;
     fetch("/api/health")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: HealthResponse | null) => {
+      .then(async (r) => {
+        if (r.status === 404) return { staticHost: true as const };
+        if (!r.ok) return null;
+        const ct = r.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) return { staticHost: true as const };
+        return (await r.json()) as HealthResponse;
+      })
+      .then((data) => {
         if (!active || !data) return;
+        if ("staticHost" in data) {
+          setStaticOffline(true);
+          setServerKeyConfigured(false);
+          setLastEngineUsed("simulator");
+          return;
+        }
+        if (!data.ok) return;
+        setStaticOffline(false);
         setServerKeyConfigured(Boolean(data.serverKeyConfigured));
         setLastEngineUsed(
           data.defaultMode === "live" ? "gemini-decision-1" : "simulator"
         );
       })
       .catch(() => {
-        // Offline / Vite-only fallback stays in Simulator Mode
+        if (!active) return;
+        // Network error / static host without backend: stay offline safely
+        setStaticOffline(true);
+        setServerKeyConfigured(false);
+        setLastEngineUsed("simulator");
       });
     return () => {
       active = false;
@@ -233,8 +221,7 @@ export default function App() {
         setHud(snapshot);
       },
       onOpenShrine: () => {
-        setFamiliarConfig(engine.getFamiliarConfig());
-        setShrineOpen(true);
+        // Summoning Shrine removed from campaign flow
       },
       onVictory: (summary: VictorySummary) => {
         setVictorySummary(summary);
@@ -316,6 +303,10 @@ export default function App() {
   }, [shrineOpen]);
 
   useEffect(() => {
+    engineRef.current?.setOfflineMode?.(settings.castMode, staticOffline, serverKeyConfigured);
+  }, [settings.castMode, staticOffline, serverKeyConfigured, engineReady]);
+
+  useEffect(() => {
     engineRef.current?.setPaused(
       settingsOpen || storyIntroOpen || avatarCreatorOpen
     );
@@ -373,7 +364,9 @@ export default function App() {
     castMode: settings.castMode,
     enableAiTips: settings.enableAiTips,
     classroomSilentMode: settings.classroomSilentMode,
-    disabled: anyModalOpen || battleInputLocked,
+    staticOffline,
+    serverKeyConfigured,
+    disabled: anyModalOpen || !battleActive || battleInputLocked,
     onFocusChange: handleFocusChange,
     onFocusActivity: handleFocusActivity,
     onMicHot: handleMicHot,
@@ -418,7 +411,7 @@ export default function App() {
   }, [voice.isListening, voice.isTypingFocused, litHabits]);
 
   const effectiveEngineMode: "live" | "simulator" = useMemo(() => {
-    if (settings.castMode === "simulator") return "simulator";
+    if (staticOffline || settings.castMode === "simulator") return "simulator";
     // A key is configured but the last live call failed: be honest in the HUD
     if (isErrorFallback(lastFallbackReason)) return "simulator";
     if (settings.castMode === "live") {
@@ -428,7 +421,7 @@ export default function App() {
       return "live";
     }
     return "simulator";
-  }, [settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed, lastFallbackReason]);
+  }, [staticOffline, settings.castMode, byokApiKey, serverKeyConfigured, lastEngineUsed, lastFallbackReason]);
 
   const handleJumpZone = useCallback((zoneId: ZoneId) => {
     // The end-of-game victory screen must not stay open over the zone you jump to
@@ -445,24 +438,28 @@ export default function App() {
   }, []);
 
   const handleOpenShrine = useCallback(() => {
-    if (engineRef.current) {
-      setFamiliarConfig(engineRef.current.getFamiliarConfig());
-    }
-    setShrineOpen(true);
+    // Summoning Shrine removed from campaign flow
   }, []);
 
-  const handleApplyShrine = useCallback(
-    (nextConfig: FamiliarSwarmConfig, evalResult: FamiliarEvalResponse) => {
-      setFamiliarConfig(nextConfig);
-      engineRef.current?.updateFamiliarConfig(nextConfig, evalResult);
-      showTransientToast(
-        "Shrine",
-        evalResult.coachTip,
-        evalResult.swarmResonanceReady ? "crit" : "solid"
-      );
-    },
-    [showTransientToast]
-  );
+  const handleResetProgress = useCallback(() => {
+    try {
+      for (const k of ["gg_class_code", "gg_wizard_avatar_v1", "gg_settings_v4"]) {
+        window.localStorage.removeItem(k);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    clearByokApiKey();
+    setAvatarDataUrl(null);
+    setVictorySummary(null);
+    setZoneReviewPayload(null);
+    setDojoIntroSeen(false);
+    setStoryChapter(1);
+    setStoryIntroOpen(true);
+    engineRef.current?.clearProgress?.();
+    setSettingsOpen(false);
+    showTransientToast("Progress Reset", "This shared browser is ready for a fresh player.", "solid");
+  }, [clearByokApiKey, showTransientToast]);
 
   const handleCompleteStoryIntro = useCallback(() => {
     voice.stopLevelMeter();
@@ -598,13 +595,8 @@ export default function App() {
 
       {/* Single-Row 40px Top HUD Bar + Tactical Battle Header */}
       <HudTopBar
-        resolve={hud?.resolve ?? 5}
-        maxResolve={hud?.maxResolve ?? 5}
-        mana={hud?.mana ?? 100}
-        maxMana={hud?.maxMana ?? 100}
-        level={hud?.level ?? 1}
-        xp={hud?.xp ?? 0}
-        xpToNext={hud?.xpToNextLevel ?? 100}
+        resolve={hud?.resolve ?? 100}
+        maxResolve={hud?.maxResolve ?? 100}
         zoneId={zoneId}
         boss={
           hud?.boss?.active
@@ -621,14 +613,13 @@ export default function App() {
         }
         battle={battleState}
         engineMode={effectiveEngineMode}
+        staticOffline={staticOffline}
         engineNote={isErrorFallback(lastFallbackReason) ? describeFallback(lastFallbackReason) : undefined}
         muted={settings.muteSfx}
         musicEnabled={settings.musicEnabled}
         voiceEnabled={settings.voiceCoachEnabled}
         avatarDataUrl={avatarDataUrl}
-        spiritAnimal={settings.spiritAnimal}
         onOpenAvatarCreator={AVATAR_CREATOR_ENABLED ? () => setAvatarCreatorOpen(true) : undefined}
-        onOpenShrine={handleOpenShrine}
         onJumpZone={handleJumpZone}
         onToggleMusic={() => {
           // a muted game shows music as off, so clicking turns it on
@@ -663,35 +654,7 @@ export default function App() {
         </button>
       )}
 
-      {/* Bottom-Left Familiar Dock: exploration only, hidden when compact or in battle */}
-      {!battleActive && hud && hud.familiars.length > 0 && isCastExpanded && zoneId <= 2 && (
-        <div className="gg-familiar-dock" aria-label="Familiar Squad Status">
-          {hud.familiars.map((fam) => {
-            const meta = FAMILIAR_META_UI[fam.id];
-            const isMisbehaving = fam.state === "MISBEHAVING";
-            return (
-              <button
-                key={fam.id}
-                type="button"
-                className={`gg-familiar-chip ${!fam.unlocked ? "is-locked" : ""} ${
-                  isMisbehaving ? "is-misbehaving" : ""
-                }`}
-                onClick={handleOpenShrine}
-                title={`${fam.name}: ${fam.statusText} (Click for Shrine)`}
-              >
-                <span style={{ color: meta.color }}>{meta.shape}</span>
-                {meta.icon}
-                <span>{meta.short}</span>
-                <span className="gg-familiar-state">
-                  {fam.unlocked ? fam.statusText : "Locked"}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Bottom Stack: Caption Toast (exploration) + Adaptive Spell Cast Bar */}
+      {/* Bottom Stack: Caption Toast (exploration) + Spell Bar (battle only) */}
       <div
         className={`gg-bottom-stack ${
           battleActive || isCastExpanded ? "" : "is-compact"
@@ -711,51 +674,60 @@ export default function App() {
           />
         )}
 
-        <SpellCastBar
-          inputRef={voice.inputRef}
-          transcript={voice.transcript}
-          onTranscriptChange={voice.setTranscript}
-          zoneId={zoneId}
-          isListening={voice.isListening}
-          isMicHot={voice.isMicHot}
-          listeningMode={voice.listeningMode}
-          focusBudgetPct={hud?.focusBudgetPct ?? 100}
-          isTypingFocused={voice.isTypingFocused}
-          onTypingFocusChange={voice.setIsTypingFocused}
-          isSubmitting={voice.isSubmitting}
-          speechSupported={voice.speechSupported}
-          micStatusMessage={voice.micStatusMessage}
-          localAnalysis={voice.localAnalysis}
-          shakingHabits={voice.shakingHabits}
-          encounter={activeEncounter}
-          familiars={hud?.familiars ?? []}
-          battle={battleState}
-          showQuickCastChips={settings.showQuickCastChips}
-          classroomSilentMode={settings.classroomSilentMode}
-          onToggleMic={voice.toggleMicButton}
-          onFocusType={voice.focusTextInput}
-          onOpenShrine={handleOpenShrine}
-          onSelectBattleSlot={handleSelectBattleSlot}
-          onAppendChip={voice.appendChip}
-          onSubmit={() => {
-            void voice.submitCast(voice.transcript, "text");
-            voice.blurTextInput();
-          }}
-        />
+        {battleActive && (
+          <SpellCastBar
+            inputRef={voice.inputRef}
+            transcript={voice.transcript}
+            onTranscriptChange={voice.setTranscript}
+            zoneId={zoneId}
+            isListening={voice.isListening}
+            isMicHot={voice.isMicHot}
+            listeningMode={voice.listeningMode}
+            focusBudgetPct={hud?.focusBudgetPct ?? 100}
+            isTypingFocused={voice.isTypingFocused}
+            onTypingFocusChange={voice.setIsTypingFocused}
+            isSubmitting={voice.isSubmitting}
+            speechSupported={voice.speechSupported}
+            micStatusMessage={voice.micStatusMessage}
+            localAnalysis={voice.localAnalysis}
+            shakingHabits={voice.shakingHabits}
+            encounter={activeEncounter}
+            familiars={hud?.familiars ?? []}
+            battle={battleState}
+            showQuickCastChips={settings.showQuickCastChips}
+            classroomSilentMode={settings.classroomSilentMode}
+            lastMistake={hud?.lastBattleMistake ?? null}
+            onEditLastMistake={(text) => {
+              voice.setTranscript(text);
+              voice.focusTextInput();
+            }}
+            onToggleMic={voice.toggleMicButton}
+            onFocusType={voice.focusTextInput}
+            onOpenShrine={handleOpenShrine}
+            onSelectBattleSlot={handleSelectBattleSlot}
+            onAppendChip={voice.appendChip}
+            onSubmit={() => {
+              void voice.submitCast(voice.transcript, "text");
+              voice.blurTextInput();
+            }}
+          />
+        )}
       </div>
 
       {/* Opt-In After-Zone Plain-English Coaching Prompt & Scroll (hidden during active tactical battle) */}
       <ZoneReviewModal
         payload={battleActive ? null : zoneReviewPayload}
         byokApiKey={byokApiKey}
+        castMode={settings.castMode}
+        audienceMode={settings.audienceMode}
+        staticOffline={staticOffline}
         voiceCoachEnabled={settings.voiceCoachEnabled}
         onSpeakSummary={handleSpeakStoryNarration}
         onCancelVoice={() => engineRef.current?.cancelVoiceCoach()}
         onDismiss={() => setZoneReviewPayload(null)}
-        currentZoneId={hud?.zoneId}
       />
 
-      {/* Medieval Illuminated-Manuscript Chronicle Scroll (Chapter 1 & Chapter 2) */}
+      {/* First-Time & Chapter 2 Intro */}
       <StoryOnboardingModal
         open={storyIntroOpen}
         chapter={storyChapter}
@@ -765,10 +737,10 @@ export default function App() {
         classroomSilentMode={settings.classroomSilentMode}
         voiceCoachEnabled={settings.voiceCoachEnabled}
         playerElement={settings.playerElement}
-        spiritAnimal={settings.spiritAnimal}
+        audienceMode={settings.audienceMode}
         avatarDataUrl={avatarDataUrl}
         onSelectElement={(el) => updateSetting("playerElement", el)}
-        onSelectAnimal={(animal) => updateSetting("spiritAnimal", animal)}
+        onSelectAudience={(mode) => updateSetting("audienceMode", mode)}
         onOpenAvatarCreator={AVATAR_CREATOR_ENABLED ? () => setAvatarCreatorOpen(true) : undefined}
         onEnableMic={handleEnableMicFromIntro}
         onPlaySilent={handlePlaySilentFromIntro}
@@ -789,17 +761,7 @@ export default function App() {
         onClose={() => setAvatarCreatorOpen(false)}
       />
 
-      {/* Single-Screen Summoning Shrine Console */}
-      <ShrineModal
-        open={shrineOpen}
-        onClose={() => setShrineOpen(false)}
-        config={familiarConfig}
-        byokApiKey={byokApiKey}
-        castMode={settings.castMode}
-        onApplyConfig={handleApplyShrine}
-      />
-
-      {/* Settings & BYOK Modal */}
+      {/* Settings Modal */}
       <PlaytestBadge />
       <SettingsModal
         open={settingsOpen}
@@ -807,13 +769,16 @@ export default function App() {
         settings={settings}
         byokApiKey={byokApiKey}
         serverKeyConfigured={serverKeyConfigured}
+        staticOffline={staticOffline}
         onToggleSetting={toggleSetting}
         onUpdateCastMode={(mode) => updateSetting("castMode", mode)}
+        onUpdateAudienceMode={(mode) => updateSetting("audienceMode", mode)}
+        onResetProgress={handleResetProgress}
         onSaveByokKey={setByokApiKey}
         onClearByokKey={clearByokApiKey}
       />
 
-      {/* Victory & 4-Habit Mastery Modal */}
+      {/* Victory & Four Habits Practice Badge Modal */}
       <VictoryModal
         open={Boolean(victorySummary)}
         onPlayAgain={handlePlayAgain}
@@ -823,7 +788,7 @@ export default function App() {
         criticalCasts={victorySummary?.criticalCasts ?? 0}
         totalCasts={victorySummary?.totalCasts ?? 0}
         playerElement={settings.playerElement}
-        spiritAnimal={settings.spiritAnimal}
+        audienceMode={settings.audienceMode}
         avatarDataUrl={avatarDataUrl}
         castHistory={
           (
@@ -832,6 +797,19 @@ export default function App() {
               | null
           )?.castHistory
         }
+        mistakes={victorySummary?.mistakes ?? []}
+        resolvedReviewHabits={victorySummary?.resolvedReviewHabits ?? []}
+        fixedMistakesCount={victorySummary?.fixedMistakesCount ?? 0}
+        reviewCleared={Boolean(victorySummary?.reviewCleared)}
+        onSpeakCoachLine={handleSpeakStoryNarration}
+        onRecordMistakeFix={(mistakeId, habit, allCleared) => {
+          const next = engineRef.current?.recordMistakeReviewFix?.(
+            mistakeId,
+            habit,
+            allCleared
+          );
+          if (next) setVictorySummary(next);
+        }}
         habits={{
           clear_goal: Math.round(
             (victorySummary?.habitMastery.clear_goal.avgScore ?? 0.85) * 100

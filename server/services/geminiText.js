@@ -23,6 +23,7 @@ export function thinkingLadderFor(model) {
   const LOW = { thinkingLevel: "low" };
   const OFF = { thinkingBudget: 0 };
   if (/flash-lite/.test(m)) return [MINIMAL, LOW, null];
+  if (/helium/.test(m)) return [MINIMAL, OFF, LOW, null]; // bench 2027-01-02: minimal/off clean, low wastes budget thinking
   if (/^gemini-[34](\.\d+)?-flash$/.test(m)) return [LOW, OFF, null]; // zone review: low thinking scored best (25.0 vs 24.7)
   if (/^gemini-4-carbon/.test(m)) return [OFF, LOW, null];
   if (/^gemini-4-/.test(m)) return [LOW, OFF, null]; // hydrogen, neon: no "minimal"

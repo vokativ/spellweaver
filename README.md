@@ -1,333 +1,188 @@
 # Spellweaver
 
-**Teach AI principles that last, not buttons that expire.**
+**Teach AI habits that last, not buttons that expire.**
 
-Spellweaver is a calm, 20-minute browser RPG inspired by *Zelda*, *Heroes of Might and Magic*, and *Slay the Spire*. Players speak or type plain-English spells in turn-based tactical battles—building four universal AI habits and multi-agent teamwork skills that transfer directly to Gemini, Copilot, ChatGPT, Claude, or any future tool.
+Spellweaver is a calm, 20-minute browser game where learners speak or type plain-English spells in turn-based battles. Every spell builds four universal AI habits—**What**, **Which**, **Avoid**, and **Check the Field Scroll**—that transfer to Gemini, Copilot, ChatGPT, Claude, or any future tool.
 
-> **Run it yourself in ~2 minutes.** No account and no API key needed. See the [Quickstart](#quickstart-2-minutes).  
-> **Documentation Site (GitHub Pages):** [https://vokativ.github.io/spellweaver/](https://vokativ.github.io/spellweaver/)
+*Free, open source, no accounts. Runs in Offline Mode with no AI service needed (typed spells stay on your device).*
 
-![Stage 1 Observatory Meadow Training Ground battle with a solid real dummy, a see-through Mirage Dummy, near-hero tip, and 2-row command dock](docs/screenshots/battle-tutorial.png)
+**Website:** [vokativ.github.io/spellweaver](https://vokativ.github.io/spellweaver/) &middot; **Play Offline:** [vokativ.github.io/spellweaver/play/](https://vokativ.github.io/spellweaver/play/)
 
-*Visual cause-and-effect beats slide decks: the real dummy is solid, the Mirage Dummy is see-through and flickers, a short coaching tip appears right beside the hero, and four colored habit gems light up live as you type.*
+![Stage 1 Training Ground battle showing a solid real dummy, a see-through Mirage Dummy, near-hero tip, Duolingo-style Edit & Retry banner, and four labeled habit gems](docs/screenshots/battle-tutorial.png)
 
 ---
 
-## Guides for Every Audience
+## Start Here (Guides & Printable Handouts)
 
-All guides live under [`docs/`](docs/index.html) as zero-build static HTML pages ready for GitHub Pages:
+Open [`docs/index.html`](docs/index.html) or jump straight to the page written for you:
 
-| Audience | Guide | What You'll Find |
+| Who you are | Open this | What you get |
 | :--- | :--- | :--- |
-| **Everyone** | **[Overview Hub](docs/index.html)** | Plain-English explanation of why universal AI principles and visual tactical play work, plus a code overview. |
-| **C-Level Leaders** | **[For Executives](docs/executives.html)** | How safe-sandbox practice cuts operational risk, speeds up real AI adoption, and pays back a 20-minute rollout. |
-| **HR & L&D Teams** | **[For HR & Training](docs/hr-training.html)** | Interactive 25 / 100 / 500-employee cost estimator and a **1-click copy-paste email to IT**. |
-| **Educators** | **[For Teachers](docs/teachers.html)** & **[Lesson Script](docs/teacher-guide.html)** | Why calm turn-based play works in mixed-age classrooms, Silent Mode, zero-login privacy, and a printable 20–30 min script. |
-| **IT & Developers** | **[IT Setup & Self-Hosting Guide](docs/setup-guide.html)** | Local quickstart, Docker/Cloud Run scale-to-zero deploy, Gemini API key steps, and Zero-Cost Simulator Mode. |
-| **Developers** | **[Architecture](docs/architecture.html)** | How a spell travels from the browser to Gemini and back, which model does what, fallbacks, and where cost comes from. |
+| **Teachers & Classrooms** | **[For Teachers](docs/teachers.html)** | Why calm, turn-based play works with mixed ages, silent rooms, and under-18 privacy. |
+| **Teachers (Running a Class)** | **[20–30 Min Lesson Script](docs/teacher-guide.html)** | Prep checklist, copy-ready spells for the board, and 5 wrap-up discussion questions. |
+| **Students / Workshop Desk** | **[1-Page Broadsheet](docs/classroom-sheet.html)** | Printable **School** or **Work** reference sheet with B&W photocopy-friendly patterns. |
+| **Everyone** | **[Overview Hub](docs/index.html)** | Plain-English tour of the game and why visual habits stick better than slide decks. |
+| **HR & Training Teams** | **[For HR & Training](docs/hr-training.html)** | Team rollout cost estimator and a 1-click email to send IT. |
+| **Leaders** | **[For Executives](docs/executives.html)** | Why a 20-minute sandbox reduces risky AI use before staff touch real data. |
+| **IT & Developers** | **[IT Setup Guide](docs/setup-guide.html)** & **[Architecture](docs/architecture.html)** | Local setup, Cloud Run hosting, Docker, optional Gemini API keys, and cost breakdown. |
 
 ---
 
-## Visual Tour: Why Spatial Learning Sticks
+## What Learners Practice
 
-Human memory locks onto space and immediate consequence far faster than bullet points on a slide.
+1. **◆ What** — Say the exact action you want instead of leaving AI to guess.
+2. **● Which** — Point to the right target, background, or source text.
+3. **⬡ Avoid** — Set clear safety rules (and remove personal details *before* pasting).
+4. **▲ Check the Field Scroll** — Point to a real source of truth instead of asking AI *"are you sure?"*, then check the source yourself.
 
-| Sunlit Overworld (Stage 1 Meadow) | Training Ground Battle (Real vs. Mirage) |
+Along the way, learners also:
+- **Coordinate three helpers** in Stage 2 (**Scout** finds the right one, **Ward** guards fragile things, **Critic** checks the Field Scroll), then rely on them in Stages 3 and 4.
+- **Learn from mistakes like Duolingo** — Every slip shows what was missing right in battle with a 1-click **Edit & Retry** button. To pass outright, learners reach **`≥ 75%` overall and `≥ 60%` on every habit**; if they finish below passing, a quick **Fix My Mistakes** round lets them mend up to 4 slipped spells and unlock their **Practice Badge (PNG)**.
+- **Switch between School & Work examples** on the welcome screen (no age collected; teachers can also add `?for=school` or `?for=work` to the link).
+
+---
+
+## Visual Tour
+
+| Stage 1 Meadow (Calm Start) | Stage 1 Training Ground (Learn One Habit at a Time) |
 | :---: | :---: |
 | ![Overworld Meadow](docs/screenshots/overworld-meadow.png) | ![Stage 1 Tactical Battle](docs/screenshots/battle-tutorial.png) |
-| *A welcoming top-down meadow: the Archmage narrates the four habits, then you walk to the training dummy.* | *Five dummies teach one habit at a time; near-hero coaching bubbles and see-through mirages teach verification at a glance.* |
+| *Walk or click the dummy and press `E` to begin — no timers, no surprises.* | *Solid dummy vs. see-through mirage, live habit gems, and **Edit & Retry** mistake feedback.* |
 
-| Multi-Agent Swarm & Guardrails (Stage 3 Ruins) | Hallucination Hydra Boss (Stage 4 Temple) |
+| Stage 3 Team Trial (Helpers & Safety Rules) | Stage 4 Hydra Finale (Check the Field Scroll) |
 | :---: | :---: |
-| ![Stage 3 Swarm Trial](docs/screenshots/battle-swarm-lab.png) | ![Stage 4 Hydra Boss](docs/screenshots/battle-hydra-boss.png) |
-| *Imps roam the ruins; bump into them for the Protection Ring and Swarm Trials. The **Scout**, **Ward**, and **Critic** you taught in Stage 2 find the real imp, guard the lantern, and pop the fakes.* | *Find the real head among the mirages and call your helpers by name, then download a PNG Mastery Badge.* |
+| ![Stage 3 Team Trial](docs/screenshots/battle-swarm-lab.png) | ![Stage 4 Hydra Boss](docs/screenshots/battle-hydra-boss.png) |
+| *Your trained Scout, Ward, and Critic work together while you protect the fragile lantern.* | *All three heads look real—read the **Field Scroll** card at top-right before striking.* |
 
 ---
 
-## Principles Over Tools
+## Try It Free
 
-Software menus change every quarter. Good AI habits last for years. Every spell in Spellweaver practices four universal rules:
+- **Play right now (no install, best on a laptop or Chromebook):** open **[vokativ.github.io/spellweaver/play/](https://vokativ.github.io/spellweaver/play/)** ([School examples](https://vokativ.github.io/spellweaver/play/?for=school) · [Work examples](https://vokativ.github.io/spellweaver/play/?for=work)). This hosted link is always in Offline Mode—no logins, no API key, and typed spells stay on your device (you only need internet to open the page).
+- **Or run it locally (works fully offline once installed):**
+  1. Install **Node.js 22+** from [nodejs.org](https://nodejs.org) (and Git, or download the ZIP on GitHub).
+  2. Download and start Spellweaver:
+     ```bash
+     git clone https://github.com/vokativ/spellweaver.git
+     cd spellweaver
+     npm install
+     npm run dev
+     ```
+  3. Open **http://localhost:5173** in any modern browser. It starts in **Offline Mode** automatically—no login, no API key, $0.
 
-1. **Clear Goal** — State the exact outcome you want instead of leaving the AI to guess.
-2. **Context Pointing** — Point to what is actually in front of you (the real target, the right constraint).
-3. **Constraints & Guardrails** — Set explicit boundaries (e.g., *"moves with me and doesn't hurt me"*, *"don't touch the lanterns"*).
-4. **Verification** — Ask it to check which one is real, so fake **Mirages** and look-alike twins are caught before committing.
-
-In Stage 2, the **Summoning Circle**, players stop asking one AI to do everything. Lesson battles run back to back: they meet three specialized helpers—**Scout** (which one), **Ward** (what to avoid), and **Critic** (check)—teach each one its job in a single spell (it remembers, like custom instructions for an AI agent), and finish by giving the team one shared rule. Those helpers then fight alongside them in Stages 3 and 4, mirroring modern multi-agent enterprise workflows.
+**Don't want to run commands yourself?** Point any AI coding agent (Cursor, Claude Code, Codex, Antigravity, Gemini CLI, Copilot) to this repo and say:
+> *"Clone `https://github.com/vokativ/spellweaver`, run `npm install` and `npm run dev`, and help me open Spellweaver in Offline Mode for my class."*
 
 ---
 
-## Under the Hood: Elements of the Game Code
+## Offline Mode vs. Live AI Mode
 
-Spellweaver is a clean, modular TypeScript + React + Express app with no heavy 3D engine and no database:
+Both versions have the same four stages, habits, and lesson. The main difference is how the game reads a spell.
+
+| | **Offline Mode** | **Live AI Mode (18+, self-hosted)** |
+| :--- | :--- | :--- |
+| **Best for** | Classrooms, and anyone who wants to start now | Adult workshops (18+) |
+| **How it reads spells** | Matches English words and patterns. Clear, direct wording works best. | Gemini also scores the spell, accepting more ways of saying the same thing (some checks still use fixed rules). |
+| **What it can miss** | Unusual wording (*"Hit the dummy with fire"* works; *"Toast the dummy"* fizzles). | AI can misjudge too, and replies can take a few seconds. |
+| **Tips & reviews** | Prewritten, chosen by which habit was missed | Written for the learner's own spells, including stuck hints and stage reviews |
+| **Privacy** | Typed spells stay on the device | Spells go to your server and to Google |
+| **Setup** | Open `/play/` (always offline, cannot use an API key) | Host locally or on Cloud Run and add a Gemini API key ([IT Setup Guide](docs/setup-guide.html)) |
+| **Cost** | Free | About **$0.21** per learner at 2027 rates (~$0.15 without optional portrait) |
+
+*Tip:* If a good spell fizzles offline, try a plainer verb such as *hit*, *protect*, or *check*.
+
+---
+
+## Safety, Under-18 & Privacy
+
+- **Under-18 & Classroom Notice:** Google's [Gemini API terms](https://aistudio.google.com/docs/terms) require API users to be 18+ and restrict apps likely to be accessed by under-18s (and unpaid quota may be reviewed by humans). For learners under 18, use **Offline Mode with keyboard typing**—no key is required and no typed text leaves the device.
+- **Hosted `/play/` link:** Runs strictly in Offline Mode (needs internet to load the page, calls no AI service, and cannot accept an API key). In *Auto* mode on a self-hosted server with a server key or class link, typed spells go to that server for Live scoring; switch to *Always Offline* in Settings to keep typed spells local.
+- **Microphone note:** Optional voice casting uses your browser's `SpeechRecognition` service, which sends audio to the browser vendor. Typing always works and keeps everything on the device.
+- **English only:** Offline Mode currently matches English phrasing.
+- **Shared computers:** Click **Settings → Reset Progress** (or open `/?reset=1`) between classes to wipe saved progress, settings, class code, and any local key.
+
+---
+
+## Cost Summary (2027 Standard Pricing)
+
+All artwork, music, and all **179 pre-recorded wizard voice lines** are bundled in the repo—there are no recurring art or music fees.
+
+| Mode | Per Learner | Class of 30 | Notes |
+| :--- | :--- | :--- | :--- |
+| **Offline Simulator Mode** | **$0** | **$0** | Recommended for under-18 classrooms and zero-data setups. |
+| **Optional Live Gemini (18+)** | **~$0.21 typical** *(~$0.15 without optional photo portrait)* | **~$6.50** | Range ~$0.08 (perfect run) to ~$0.70 (5 tries per step). Full breakdown in [`docs/cost/ESTIMATE.md`](docs/cost/ESTIMATE.md). |
+| **Cloud Run Hosting (optional)** | — | **~$0–$2/mo** | Scales to zero when idle. |
+
+---
+
+<details>
+<summary><strong>For Developers & IT: Scripts, Hosting, Configuration & Code Map</strong></summary>
+
+### Project Layout
 
 ```text
 ├── src/game/
-│   ├── battleArena.ts        # Turn-based tactical arena, 4 painted backdrops, articulated Hydra boss, near-hero tips
-│   ├── sprites.ts & world.ts # Sunlit 2D Canvas overworld, stone paths, hero, dummy, and Familiar sprites
-│   ├── sfx.ts                # Crossfading 4 bundled RPG music tracks + pre-recorded wizard voice playback
-│   └── engine.ts             # Main 60fps game loop, input handling, and zone progression
+│   ├── battleArena.ts        # Turn-based tactical arena, painted backdrops, Hydra boss, Field Scroll beams
+│   ├── sprites.ts & world.ts # Top-down 2D Canvas overworld, hero, dummy, and helper sprites
+│   ├── sfx.ts                # Bundled BGM tracks + pre-recorded wizard voice playback
+│   ├── assetUrl.ts           # Relative BASE_URL resolver for static/GitHub Pages hosting
+│   └── engine.ts             # Main game loop, progression, mistake tracking, save/restore
 ├── src/components/
-│   ├── HudTopBar.tsx         # Slim top status bar, Zone Jump tabs, and Sim/Live badge
-│   ├── SpellCastBar.tsx      # Slay-the-Spire style 2-row command dock (starter cards + 4 live habit gems)
-│   ├── ShrineModal.tsx       # Familiar swarm configuration & Chaos Mode demo
-│   └── VictoryModal.tsx      # Downloadable 900×520 PNG Wizard Mastery Badge export
+│   ├── HudTopBar.tsx         # Top status bar, Teacher ▾ menu (Zone Jump, Mode), Offline/Live badge
+│   ├── SpellCastBar.tsx      # Command dock, labeled 4-habit gems, Field Scroll text, Edit & Retry banner
+│   ├── ZoneReviewModal.tsx   # Opt-in after-zone transfer scroll + Mistake Spotlight
+│   └── VictoryModal.tsx      # Passing gate, Duolingo-style Fix My Mistakes round, PNG Practice Badge
 ├── shared/
-│   └── promptEvaluator.js    # <2ms deterministic 4-habit scorer powering live gems & 100% offline Simulator Mode
+│   ├── promptEvaluator.js    # <2ms local 4-habit & Field Scroll scorer (powers Offline Mode & live gems)
+│   ├── mistakeReview.js      # Passing threshold (>=75% overall, >=60%/habit) & mistake follow-up evaluator
+│   ├── trainingGround.js     # Zone 1 cumulative lessons
+│   ├── helperLessons.js      # Zone 2 Scout / Ward / Critic / Team rule lessons
+│   └── examples.js           # School & Work real-world transfer examples
 ├── server/services/
 │   ├── decisionsService.js   # Optional live Gemini spell & familiar scoring
-│   ├── coachService.js       # Optional plain-English post-zone coaching
-│   ├── ttsService.js         # Optional dynamic wizard voice (with LRU cache)
-│   └── avatarService.js      # 100% opt-in photo-to-wizard portrait (never saved to disk)
-├── server/middleware/rateLimit.js # Dependency-free per-IP rate limiter
-├── scripts/doctor.mjs        # Cross-platform preflight check (npm run doctor)
-├── test/                     # node:test unit + API tests (npm test)
-└── public/
-    ├── assets/battle/        # Bundled painted backgrounds for all 4 zones
-    └── audio/                # Bundled orchestral BGM tracks & pre-recorded Archmage voice clips
+│   ├── coachService.js       # Optional opt-in after-zone coaching
+│   ├── stuckCoachService.js  # Optional stuck hint after repeated misses
+│   ├── ttsService.js         # Single movie-Gandalf voice profile (gemini-3.8-flash-tts, Algenib)
+│   └── avatarService.js      # Opt-in photo-to-wizard portrait (never saved to disk)
+├── public/
+│   ├── assets/battle/        # Bundled painted backgrounds for all 4 zones
+│   └── audio/                # Bundled BGM tracks & 179 pre-recorded Gandalf-style wizard MP3 clips
+└── test/                     # node:test offline unit, API & headless BattleArena/GameEngine campaign tests
 ```
 
----
-
-## Quickstart (2 Minutes)
-
-Works on **macOS, Linux and Windows 10/11** (PowerShell, cmd or Git Bash). Every `npm` script is cross-platform.
-
-### 1. Install the prerequisites
-
-| | macOS | Windows 10/11 | Linux |
-| :--- | :--- | :--- | :--- |
-| **Node.js 22+** (LTS, includes npm) | `brew install node` or [nodejs.org](https://nodejs.org) | `winget install OpenJS.NodeJS.LTS` or [nodejs.org](https://nodejs.org) | your package manager, [nvm](https://github.com/nvm-sh/nvm) (`nvm install 22`) or [nodejs.org](https://nodejs.org) |
-| **Git** (or *Code → Download ZIP* on GitHub) | `xcode-select --install` or `brew install git` | `winget install Git.Git` | `sudo apt install git` (or equivalent) |
-| **Browser** | Chrome or Edge for voice casting. Any modern browser works with the keyboard. | same | same |
-
-After installing Node.js on Windows, **open a new terminal** so `node` and `npm` are on your PATH.
-
-### 2. Get the code, check it and run it
-
-```bash
-git clone https://github.com/vokativ/spellweaver.git
-cd spellweaver
-npm install
-npm run doctor     # cross-platform preflight: Node version, deps, .env, free ports, optional tools
-npm run dev
-```
-
-Open **http://localhost:5173** and play. The API runs on `http://127.0.0.1:3001` and Vite proxies it, so you only need the one URL.
-
-**Check it's working:** open http://127.0.0.1:3001/api/health. You should see `"ok":true` and `"defaultMode":"simulator"` (no key) or `"live"` (key configured).
-
-### 3. (Optional) Turn on Live Gemini mode
-
-The game runs fully offline in **Simulator Mode** by default: $0 cost and no data leaves your machine. For live Gemini scoring and coaching:
-
-1. Get a key at [Google AI Studio](https://aistudio.google.com/apikey).
-2. Create `.env` from the template:
-   - macOS/Linux: `cp .env.example .env`
-   - Windows PowerShell: `Copy-Item .env.example .env`
-   - Windows cmd: `copy .env.example .env`
-3. Set `GEMINI_API_KEY=...` in `.env`, then restart `npm run dev`.
-4. Verify the key and model names with Google: `npm run doctor -- --check-key`
-
-Alternatively, paste a key in-game under **Settings → BYOK** (see [Security & privacy](#security--privacy)).
-
-### 4. Play with a class: two paths
-
-Both paths use the same key from step 3, and students only open a link (no installs, no logins). Full step-by-step for teachers: [setup guide, section 4](docs/setup-guide.html#paths).
-
-| | **A. From your laptop (same Wi-Fi)** | **B. On Google Cloud Run (link works anywhere)** |
-| :--- | :--- | :--- |
-| Start / stop | `npm run classroom` / Ctrl+C | `npm run cloud:start` / `npm run cloud:stop` |
-| You install | Node.js | Node.js + Google Cloud CLI |
-| Each class | Laptop on, awake, on the school Wi-Fi | Nothing |
-| Students speak spells | No, they type (the mic needs https) | Yes |
-| Laptop must stay on | Yes | No |
-| Your key | In `.env` on the laptop | In Secret Manager (deleted by `cloud:stop`) |
-| Main risk | School networks often block devices from reaching each other | One more tool to set up (`npm run cloud:check` says what's missing) |
-
-Either way the server prints a **class link** (`.../?class=CODE`). Only players who opened it use your key; anyone else who finds the address plays offline. On Cloud Run the key and the code live in Secret Manager. A key from AI Studio already sits in a Google Cloud project, so Path B uses that project. **We recommend Path B.** On Path A the game runs on your laptop at a plain `http://` address: school networks often block it, browsers disable the microphone on `http`, and the class ends when the laptop sleeps. Cloud Run serves it at `https://` from Google, on any network, with the laptop off, and hosting usually stays within the free allowance. Path A is fine for a quick try-out.
-
-`npm run classroom` builds the game and runs `npm start`, which binds `0.0.0.0` on port 8080. `CLASS_CODE` in `.env` keeps the same link across restarts: use 8+ random letters and digits (`CLASS_CODE=off` only on a trusted private network; Cloud Run ignores "off" and short codes and keeps its own code between starts).
-
-### All scripts
+### Common Scripts
 
 | Command | What it does |
 | :--- | :--- |
-| `npm run dev` | Dev servers: UI on :5173, API on 127.0.0.1:3001 (runs a quick preflight first) |
-| `npm run build` | Production bundle into `dist/` |
-| `npm start` | Serve `dist/` + API on :8080 |
-| `npm run classroom` | Build, then serve to the school network and print the class link |
-| `npm run cloud:check` | Is gcloud installed, signed in, project and billing ready, key in `.env`? Changes nothing |
-| `npm run cloud:start` | Put the game on Cloud Run with your key in Secret Manager; prints the class link (`-- --project ID`, `--no-key`, `--new-code`) |
-| `npm run cloud:status` | Is it online? Prints the class link again |
-| `npm run cloud:stop` | Take it offline and delete the stored key and class code |
-| `npm run doctor` | Full environment check (add `-- --check-key` to verify your Gemini key online) |
-| `npm test` | Unit + API tests (offline, never uses your key) |
-| `npm run typecheck` | TypeScript check |
-| `npm run check` | typecheck + tests + build, the same as CI |
-| `node scripts/measure-usage.mjs` | Measure real tokens per kind of Gemini call (uses your key, a few cents at most) |
-| `node scripts/estimate-cost.mjs` | Recompute the per-student cost estimate (no API calls) |
-| `node scripts/playtest-report.mjs` | Turn a play-test recording into a readable report: spells, what was recognised, what the game did, likely misfires, cost (see [Play-test recorder](#play-test-recorder)) |
-| `node scripts/generate-wizard-voices.mjs` | Pre-record fixed wizard lines (only new or changed lines; `--dry-run` to preview) |
-| `node scripts/capture-screenshots.mjs` | Retake the docs screenshots (1280×720) from the running game (`npm run dev` first); headless Chrome with a throwaway profile |
+| `npm run dev` | Dev servers: UI on `:5173`, API on `127.0.0.1:3001` |
+| `npm run doctor` | Environment check (add `-- --check-key` to verify your Gemini key online) |
+| `npm run check` | `tsc --noEmit` + `node --test` + `vite build` |
+| `npm run build:static` | Self-contained offline bundle into `dist/` with relative `./` paths (GitHub Pages friendly) |
+| `npm start` / `npm run classroom` | Build and serve `dist/` + API on `:8080` (prints a `/?class=CODE` link when a key is set) |
+| `npm run cloud:check` / `cloud:start` / `cloud:stop` | Deploy/manage on Google Cloud Run with your key in Secret Manager |
+| `node scripts/generate-wizard-voices.mjs` | Re-record fixed wizard lines (`--dry-run` to preview, `--force` to redo all) |
+| `node scripts/capture-screenshots.mjs` | Retake docs screenshots (`npm run dev` first; headless Chrome) |
+| `node scripts/playtest-report.mjs` | Convert a play-test recording (`?playtest=1`) into a readable `.md` report |
+| `node scripts/measure-usage.mjs` / `estimate-cost.mjs` | Re-measure live token usage and regenerate `docs/cost/ESTIMATE.md` |
 
-### Play-test recorder
+### Key Environment Variables (all optional, see [`.env.example`](.env.example))
 
-Watching a real player is the best way to find what confuses them. Turn on **Settings → Play-test recorder** (or open the game with `?playtest=1`; `?playtest=0` turns it off). A **● REC** badge shows in the corner while it records. Optionally type who is playing; it goes into the file name.
+- `GEMINI_API_KEY` — leave empty for $0 Offline Simulator Mode.
+- `PORT` / `HOST` — defaults: `3001`/`127.0.0.1` in dev, `8080`/`0.0.0.0` in prod.
+- `CLASS_CODE` — fixed code for `/?class=CODE` links (`off` disables only on trusted private LANs; ignored on Cloud Run).
+- `SERVER_KEY_ROUTES`, `RATE_LIMIT_PER_MINUTE`, `AVATAR_RATE_LIMIT_PER_HOUR`, `TRUST_PROXY`.
+- Model overrides: `GEMINI_DECISIONS_MODEL`, `GEMINI_TIP_MODEL`, `GEMINI_COACH_MODEL`, `GEMINI_STUCK_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_TTS_FALLBACK_MODEL`, `GEMINI_AVATAR_MODEL`.
 
-It writes down, in order:
+### Troubleshooting
 
-- every spell typed, and where the player was (zone, lesson, what the spell had to do);
-- what the scorer recognised: each habit with its score, the highlighted words, the tip, and any fallback;
-- what the game did next: its pass/miss verdict, every caption, every wizard line and where its voice came from (pre-recorded, Gemini TTS, browser speech, or skipped), lines cut off, battle phases and health, victories, stuck hints;
-- the tokens and model of every Gemini call, including the TTS and the parallel tips that finish after the reply.
+- **Port 3001 already in use:** Run `npm run doctor` or set `PORT=3002` in `.env`.
+- **Mic not working:** Use Chrome or Edge on `http://localhost` or HTTPS (plain-HTTP LAN addresses block the mic). Typing always works.
+- **Key set but HUD shows Offline:** Check Settings isn't on *Always Offline*, then run `npm run doctor -- --check-key`.
+- **GitHub Pages static site:** `.github/workflows/pages.yml` builds `dist/` with `npm run build:static` and publishes `docs/` at `/` plus the offline game at `/play/` on every push to `main`. Enable under **GitHub → Settings → Pages → Source: GitHub Actions**.
+- **Docker:** `docker build -t spellweaver . && docker run -p 8080:8080 spellweaver` (Offline Mode).
+- **BYOK security note:** A key pasted into Settings lives in that browser's `localStorage` and transits the hosting server to Google—only paste a key into an instance you trust.
 
-On a dev server the recording is saved to `playtests/<date>-<name>.jsonl` (git-ignored). The browser keeps a copy too, so **Download log** works on any server. Then:
-
-```bash
-node scripts/playtest-report.mjs                 # newest recording
-node scripts/playtest-report.mjs path/to/file.jsonl
-```
-
-The report (`.md` next to the recording) has a summary per encounter, the API cost of the run, a list of **possible misfires** (the scorer and the game disagreeing, failed or slow calls, the wizard cut off or a line dropped, repeated captions) and the full timeline per spell.
-
-The recording contains what the player typed, so treat it like any classroom notes. It never contains the API key or a photo.
-
----
-
-## Troubleshooting
-
-| Symptom | Fix |
-| :--- | :--- |
-| `Port 3001 is already in use` / `EADDRINUSE` | Another program (or a second Spellweaver) is using the port. `npm run doctor` tells you which. Stop it, or set `PORT=3002` in `.env` (the Vite proxy follows automatically). |
-| `npm install` fails | Check `node -v` is 20+. Delete `node_modules` and retry. **Windows:** use a short path outside OneDrive (e.g. `C:\dev\spellweaver`). |
-| Errors about esbuild/rollup binaries | `node_modules` was copied from another computer or OS. Delete it and run `npm install`. |
-| `npm start` says "no production build found" | Run `npm run build` first. |
-| Mic / voice casting doesn't work | Use Chrome or Edge, allow microphone permission, and open via `http://localhost` (not a LAN IP). Typing always works. |
-| Key is set but the HUD still says **Sim ⚠** | Hover the badge to see why (invalid key, model unavailable, quota exceeded…). Check Settings isn't on *Force Simulator*, then run `npm run doctor -- --check-key`. |
-| A Gemini model was renamed or retired | Override it in `.env`, e.g. `GEMINI_TIP_MODEL=...` (see [Configuration](#configuration)). The game falls back to Simulator Mode meanwhile. |
-| `./infra/*.sh: $'\r': command not found` (Windows) | Your checkout converted line endings. Run `git config core.autocrlf input`, then re-clone. The repo's `.gitattributes` prevents this for fresh clones. |
-
----
-
-## Configuration
-
-Everything is optional. All settings are listed with explanations in [`.env.example`](.env.example).
-
-| Variable | Default | Purpose |
-| :--- | :--- | :--- |
-| `GEMINI_API_KEY` | *(empty → Simulator Mode)* | Server-side Gemini key |
-| `PORT` / `HOST` | dev `3001` / `127.0.0.1`, prod `8080` / `0.0.0.0` | Where the server listens |
-| `SERVER_KEY_ROUTES` | all | Which routes may spend the server key (`cast,familiar-eval,zone-coach,stuck-coach,tts,avatar` or `none`) |
-| `RATE_LIMIT_PER_MINUTE` / `AVATAR_RATE_LIMIT_PER_HOUR` | `120` / `10` | Per-IP limits; class-link players are counted one by one, with a per-address cap of 40× (`0` disables) |
-| `TRUST_PROXY` | off | Set `1` behind Cloud Run/nginx so limits see real client IPs |
-| `PLAYTEST_LOG` | on in dev, off in production | Set `1` to let a production server save play-test recordings to `playtests/` |
-| `GEMINI_DECISIONS_MODEL`, `GEMINI_TIP_MODEL`, `GEMINI_COACH_MODEL`, `GEMINI_STUCK_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_AVATAR_MODEL` | see `.env.example` | Swap models without code changes |
-
----
-
-## Security & privacy
-
-- **Simulator Mode makes no external calls.** Scoring runs locally in `shared/promptEvaluator.js`.
-- **`npm run dev` only listens on `127.0.0.1`**, so a key in your `.env` can't be used by other machines on your network. `npm start` / `npm run classroom` listen on all interfaces on purpose (classrooms). With a server key, only players who opened the **class link** (`/?class=CODE`, printed at start) can spend it; others play offline. `SERVER_KEY_ROUTES` and the rate limits (per player for class-link players) contain it further.
-- **BYOK (paste-a-key in Settings):** the key is stored in that browser's `localStorage` and sent with each request to *the server hosting the game*, which forwards it to Google. Spellweaver never logs it or writes it to disk, but whoever runs the server could, in principle, see it in transit. **Only paste your key into an instance you or someone you trust runs.** Self-hosting is the safest option.
-- Webcam avatar photos are sent to Gemini only when you opt in. They are never logged or saved on the server.
-
----
-
-## Cost Summary (Pilot to Company-Wide)
-
-All painted art, orchestral music and core wizard narration clips are bundled in the repo, so there are **no recurring art or music generation fees**.
-
-| Mode | 25 Learners | 100 Learners | 500 Learners | Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| **Offline Simulator Mode** | **$0** | **$0** | **$0** | Runs locally or on internal hosting. Zero external API calls. |
-| **Live Gemini API** (typical learner) | **~$4–$5** | **~$15–$21** | **~$75–$107** | Measured: ~$0.15–$0.21 per learner for a typical run (~36 spells), $0.04–$0.70 from a perfect run to 5 tries per step. See [cost breakdown](docs/cost/ESTIMATE.md). Set a budget alert in Google Cloud. |
-| **Cloud Run Hosting** | **~$0–$1/mo** | **~$0–$2/mo** | **~$1–$5/mo** | Scale-to-zero (`--min-instances=0`, `512Mi`). `--max-instances` caps servers, **not** API spend. |
-
-### Where the API money goes (per learner)
-
-Every Gemini call logs the tokens it used (one JSON line per call, never the prompt or key), so the estimate is built from measured usage, not guesses. Prices below are Gemini API Standard paid tier, checked 2026-12-07; some double on 2027-01-01, so both are shown.
-
-| Learner | Spells cast | Until 2026-12-31 | From 2027-01-01 |
-| :--- | :--- | :--- | :--- |
-| Perfect (every step right first time) | 20 | $0.043 | $0.075 |
-| Typical (2 tries per step) | 36 | $0.15 | $0.21 |
-| Struggling (5 tries per step) | 84 | $0.41 | $0.70 |
-
-| What a learner triggers | Model | Cost per call |
-| :--- | :--- | :--- |
-| Spell scoring (every cast) | `gemini-decision-1` | ~$0.0001 |
-| 4 short coaching tips written in parallel (every cast) | `gemini-3.5-flash-lite` | ~$0.0001 each |
-| Wizard voice for a generated line (AI tips, hints) | `gemini-3.8-flash-tts` (premium voice; lite is the fallback) | ~$0.0019 (≈ 8 s of audio) |
-| "Stuck" hint after 2 misses in a row | `gemini-3.8-flash` (low thinking) | ~$0.0023 |
-| After-zone review (optional) | `gemini-3.8-flash` | ~$0.0011 |
-| Wizard portrait from a photo (optional, once) | `gemini-3.1-flash-image` | ~$0.067 |
-
-**Generated voice lines are the biggest share for students who struggle;** the optional portrait is the biggest single item. Fixed wizard lines are pre-recorded MP3s and cost nothing. To spend less: turn off AI tips or the wizard voice in Settings, limit `SERVER_KEY_ROUTES` (e.g. drop `avatar`), or use Simulator Mode.
-
-### Voice limits for a whole class (Tier 2)
-
-The wizard's **fixed lines are pre-recorded** and never use your quota. Only *generated* lines (AI tips and "stuck" hints) call the Gemini voice models, and those have a **daily limit per project**:
-
-| Your project's tier | How you get it | Voice requests per day (each voice model) |
-| :--- | :--- | :--- |
-| Free | Just an API key | Very few (enough to try it, not for a class) |
-| Tier 1 | Turn on billing for the key's project | 100 |
-| Tier 2 | $100 paid in total on that billing account (see below) | Much higher (about 10,000 reported; check yours) |
-
-When both voice models hit their daily limit, the game keeps working: the wizard switches to the **browser's own voice** for generated lines until the next day (Pacific time). On Tier 1 that can happen within one class period, so **for a class, use a Tier 2 key** or accept the browser voice for tips.
-
-**How to get Tier 2**, following Google's official [Billing guide](https://aistudio.google.com/docs/billing) ("Set up billing to access the Paid Tier", with screens):
-
-1. On AI Studio's [API keys](https://aistudio.google.com/apikey) page, next to your key's project under **Billing Tier**, click **Set up billing**.
-2. Choose or create a billing account, pick **Prepay** and add at least $5: that is Tier 1.
-3. Bring the prepaid total to **$100**: Tier 2 follows automatically, no waiting period. (Pay-as-you-go instead: $100 paid *and* 3 days since your first payment.)
-4. Check your project's limits (see Google's [Rate limits](https://aistudio.google.com/docs/rate-limits) page); Google says upgrades usually show within 10 minutes.
-
-The prepaid credit is not an extra fee: the game's normal usage is drawn from it (a class of 30 costs about $4.50 a session at today's prices, see the table above). Tier 2 also raises the monthly spend cap from $250 to $2,000. Set a [budget alert](https://docs.cloud.google.com/billing/docs/how-to/budgets) in Google Cloud Billing if you want an email before spending passes a figure you choose.
-
-Already have a Tier 2 key in a different project? Put it in `.env` as `GEMINI_API_KEY`. To re-record the pre-recorded lines with it without swapping keys: `node scripts/generate-wizard-voices.mjs --key-env BACKUP_GEMINI_API_KEY` (any variable name from `.env` works).
-
-Full breakdown: [`docs/cost/ESTIMATE.md`](docs/cost/ESTIMATE.md). To re-measure for your own models and prompts:
-
-```bash
-node scripts/measure-usage.mjs   # ~30 real calls with your key (well under $0.05); writes docs/cost/measured-usage.json
-node scripts/estimate-cost.mjs   # no API calls; combines usage + docs/cost/prices.json + docs/cost/scenarios.json
-```
-
-While `npm run dev` is running, `GET http://localhost:3001/api/usage` shows the tokens used since start (development only; `POST /api/usage/reset` clears it), so you can play a session and see exactly what it cost.
-
-### Deploy to Google Cloud Run (Scale-to-Zero)
-
-Requires the [gcloud CLI](https://docs.cloud.google.com/sdk/docs/install). For teachers (any OS, key included, plain-word errors):
-
-```bash
-gcloud auth login
-npm run cloud:check -- --project your-gcp-project-id
-npm run cloud:start            # prints the class link; the project is remembered
-npm run cloud:stop             # after the course
-```
-
-The setup guide has copy-paste prompts for doing this with an AI helper. The Bash scripts below do the same for developers (macOS/Linux, or Git Bash/WSL):
-
-```bash
-PROJECT_ID=your-gcp-project-id REGION=europe-west1 ./infra/deploy-cloud-run.sh
-```
-
-- **The Bash script's default deploy has no server key** (`npm run cloud:start` includes it unless `--no-key`). Visitors play in Simulator Mode or paste their own key.
-- `DEPLOY_WITH_SERVER_KEY=1` stores the key from `.env` in **Secret Manager**, makes a class code (kept across redeploys; change it with `CLASS_CODE=...`), and prints the class link. Only class-link players use the key, never for avatar images, rate-limited per player.
-- Tear down: `PROJECT_ID=your-gcp-project-id ./infra/teardown.sh` (also deletes the stored key and class code)
-
-**Docker** (any host): `docker build -t spellweaver . && docker run -p 8080:8080 spellweaver` → http://localhost:8080 (Simulator Mode). With `-e GEMINI_API_KEY=...` the server makes a class code: live mode is only for players who open the class link printed in the logs.
-
-See **[docs/setup-guide.html](docs/setup-guide.html)** for the full IT checklist, platform table and AI-assistant preflight prompt.
-
----
-
-## Contributing
-
-Run `npm run check` before opening a PR. CI runs the same checks, plus a real `npm start` smoke test, on **Windows, macOS and Linux** with Node 22 and 24.
+</details>
 
 ## License
 

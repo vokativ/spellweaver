@@ -25,7 +25,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { synthesizeWizardSpeech } from "../server/services/ttsService.js";
+import {
+  synthesizeWizardSpeech,
+  WIZARD_VOICE_NAME,
+  WIZARD_VOICE_PROFILE,
+} from "../server/services/ttsService.js";
 import { ZONE1_NARRATION_LINES, CHAPTER_NARRATION_LINES, BATTLE_LINES } from "../shared/narration.js";
 import {
   TRAINING_STAGES,
@@ -33,8 +37,11 @@ import {
   TRAINING_PASS_LINES,
   TRAINING_LUCKY_LINES,
   TRAINING_LUCKY_GUARD_LINE,
+  TRAINING_NEED_SOURCE_LINE,
 } from "../shared/trainingGround.js";
 import { HELPER_STAGES, HELPER_INFO, HELPER_LINES } from "../shared/helperLessons.js";
+import { STAGE_TRANSFER_BRIDGES } from "../shared/examples.js";
+import { MISTAKE_REVIEW_LINES } from "../shared/mistakeReview.js";
 import { YOUR_TURN_LINE } from "../shared/gameRules.js";
 
 const execFileAsync = promisify(execFile);
@@ -44,6 +51,7 @@ const OUT_DIR = path.join(ROOT_DIR, "public", "audio", "wizard");
 const MANIFEST_PATH = path.join(OUT_DIR, "manifest.json");
 const VOICES_PATH = path.join(OUT_DIR, "voices.json");
 const VOICE_MODEL = process.env.WIZARD_VOICE_MODEL?.trim() || "gemini-3.8-flash-tts";
+const VOICE_STAMP = `${VOICE_MODEL}:${WIZARD_VOICE_NAME}:${WIZARD_VOICE_PROFILE}`;
 // Pause between API calls: the TTS quota is per minute
 const GAP_MS = Number(process.env.WIZARD_VOICE_GAP_MS) || 7000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -56,41 +64,7 @@ export function normalizeManifestKey(text) {
 }
 
 const WIZARD_CLIPS = [
-  // Zone 1: Astral Observatory Tutorial (src/game/engine.ts)
-  {
-    slug: "z1-ring-pinned-general",
-    text: "Your ring stayed pinned! Add a guardrail like 'moves with me, don't hurt me' so it follows you safely.",
-  },
-
-  // Zone 2: Summoning Circle (src/game/engine.ts)
-  {
-    slug: "z2-swarm-sync-ready",
-    text: "Swarm Sync ready! Head east to the Moonlit Courtyard!",
-  },
-
-  // Zone 3: Moonlit Courtyard (src/game/engine.ts)
-  {
-    slug: "z3-decoy-no-shadow",
-    text: "That Decoy was a fake! Ask your spell or the Critic to check, to pop Decoys.",
-  },
-
-  // Zone 4: Hallucination Hydra Boss (src/game/engine.ts & src/game/bossHydra.ts)
-  {
-    slug: "z4-hydra-intro",
-    text: "The Hydra awaits! Find the real head and let your Swarm chain together!",
-  },
-  {
-    slug: "z4-hydra-bounce",
-    text: "A Decoy head bounced your spell! Let Critic verify the real Hydra head or include a Verification check.",
-  },
-  {
-    slug: "z4-heads-shuffled",
-    text: "Heads shuffled! Find the real head again.",
-  },
-  {
-    slug: "z4-hydra-inhaling",
-    text: "Hydra inhaling! Set Ward guardrails!",
-  },
+  // Active Hydra resonance element callouts (src/game/bossHydra.ts)
   {
     slug: "z4-resonance-frost",
     text: "Swarm Resonance open! Strike with Frost!",
@@ -115,7 +89,7 @@ const ELEMENT_WORDS = ["fire", "lightning", "water", "rock"];
  * Lines built while the game runs (with names or numbers in them) stay live, as do AI tips.
  * A few on-screen labels are caught too; recording them costs a fraction of a cent.
  */
-const SOURCE_FILES = ["src/game/battleArena.ts", "src/game/engine.ts"];
+const SOURCE_FILES = ["src/game/battleArena.ts", "src/game/engine.ts", "src/game/bossHydra.ts"];
 function sourceLines() {
   const out = [];
   const re = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
@@ -132,6 +106,9 @@ function sourceLines() {
 }
 
 function gameLines() {
+  const bridgeSpoken = Object.values(STAGE_TRANSFER_BRIDGES).flatMap((byStage) =>
+    Object.values(byStage).map((b) => b.fallbackSpoken)
+  );
   const lines = [
     ...sourceLines(),
     YOUR_TURN_LINE,
@@ -141,11 +118,14 @@ function gameLines() {
     ...Object.values(TRAINING_MISS_LINES),
     ...TRAINING_PASS_LINES,
     ...Object.values(TRAINING_LUCKY_LINES),
+    TRAINING_NEED_SOURCE_LINE,
     ...HELPER_STAGES.flatMap((s) => [s.archmageLine, s.passLine]),
     ...Object.values(HELPER_INFO).flatMap((i) => [i.meetLine, i.teachLine, i.savedLine]),
     ...Object.values(HELPER_LINES),
     TRAINING_LUCKY_GUARD_LINE,
     ...Object.values(BATTLE_LINES),
+    ...bridgeSpoken,
+    ...Object.values(MISTAKE_REVIEW_LINES),
   ];
   const out = new Set();
   for (const line of lines) {
@@ -187,8 +167,8 @@ async function fileIsNonEmpty(filePath) {
   }
 }
 
-/** Is this file already recorded with the voice model we want? */
-const madeWithVoice = (voices, publicUrl) => voices[path.basename(publicUrl)] === VOICE_MODEL;
+/** Is this file already recorded with the exact voice profile we want? */
+const madeWithVoice = (voices, publicUrl) => voices[path.basename(publicUrl)] === VOICE_STAMP;
 
 async function generateOne(clip, apiKey, useMp3, force, previous, voices) {
   const ext = useMp3 ? "mp3" : "wav";
@@ -255,7 +235,7 @@ async function generateOne(clip, apiKey, useMp3, force, previous, voices) {
   }
 
   const stat = await fs.stat(outFile);
-  voices[path.basename(publicUrl)] = VOICE_MODEL;
+  voices[path.basename(publicUrl)] = VOICE_STAMP;
   return { slug: clip.slug, text: clip.text, publicUrl, bytes: stat.size, status: "generated" };
 }
 
@@ -270,7 +250,7 @@ async function main() {
       const url = previous[normalizeManifestKey(c.text)];
       return force || !url || !madeWithVoice(voices, url);
     });
-    console.log(`${ALL_CLIPS.length} lines; ${missing.length} to record with ${VOICE_MODEL}:`);
+    console.log(`${ALL_CLIPS.length} lines; ${missing.length} to record with ${VOICE_STAMP}:`);
     for (const c of missing) console.log(`  ${c.slug}  ${c.text}`);
     return;
   }
@@ -287,7 +267,7 @@ async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
   const useMp3 = await hasFfmpeg();
   console.log(
-    `Preparing ${ALL_CLIPS.length} Archmage voice clips with ${VOICE_MODEL} (${useMp3 ? "64kbps mono MP3 via ffmpeg" : "WAV"})...`
+    `Preparing ${ALL_CLIPS.length} Archmage voice clips with ${VOICE_STAMP} (${useMp3 ? "64kbps mono MP3 via ffmpeg" : "WAV"})...`
   );
 
   const results = [];
@@ -343,7 +323,7 @@ async function main() {
   const keptVoices = Object.fromEntries(Object.entries(voices).filter(([f]) => used.has(f)).sort());
   await fs.writeFile(VOICES_PATH, `${JSON.stringify(keptVoices, null, 2)}\n`, "utf8");
   const stale = Object.values(manifest).filter((u) => !madeWithVoice(keptVoices, u)).length;
-  if (stale) console.warn(`  ${stale} clips are still not recorded with ${VOICE_MODEL}; run again later.`);
+  if (stale) console.warn(`  ${stale} clips are still not recorded with ${VOICE_STAMP}; run again later.`);
   for (const f of await fs.readdir(OUT_DIR)) {
     if (/\.(mp3|wav)$/.test(f) && !used.has(f)) {
       await fs.unlink(path.join(OUT_DIR, f));

@@ -15,6 +15,7 @@ import {
   SPELL_THRESHOLDS,
   XP_REWARDS,
 } from "./constants.js";
+import { protectsFragile } from "./targetLooks.js";
 
 const FAMILIAR_DISPLAY_NAMES = {
   scout_sprite: "Scout Sprite",
@@ -36,7 +37,7 @@ const RECOMMENDED_EXPLAIN_RE =
 // Includes the game's four elements (fire, thunder/lightning, water, rock) and the strike words
 // players really use ("kill it with thunder" is a clear goal, even if the tips never say "kill")
 const ACTION_VERBS_RE =
-  /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|thunder|water|rock|rocks|ice|kill|slay|defeat|destroy|attack|zap|smash|burn|shoot|punch|kick|hurl|crush|knock|shield|ward|protect|block|guard|scan|reveal|dispel|verify|check|confirm|heal|summon|stun|slow|focus|hit|banish|tame|clarify|calm|mark|tag|pop|ping|deflect|aim|launch|send|throw|track|intercept|lock|inspect)\b/gi;
+  /\b(cast|blast|strike|freeze|frost|fire|flame|solar|bolt|beam|spark|lightning|thunder|water|rock|rocks|ice|kill|slay|defeat|destroy|attack|zap|smash|burn|shoot|punch|kick|hurl|crush|knock|shield|ward|protect|block|guard|scan|reveal|dispel|verify|check|confirm|heal|summon|stun|slow|focus|hit|banish|tame|clarify|calm|mark|tag|pop|ping|deflect|aim|launch|send|throw|track|intercept|lock|inspect|turn|set|ablaze|melt|squash|shrink|push|pull|trap|catch|scare|summarize|summarise|draft|write|rewrite|explain|list|compare|make|create|plan|outline|extract)\b/gi;
 
 const OUTCOME_PHRASES_RE =
   /\b(to break|to pop|to dispel|to tame|to clarify|to calm|to shield|to block|so that|until|weakening|stunning|stopping|without harming)\b/gi;
@@ -56,8 +57,178 @@ const SCOPE_LIMIT_RE =
 const PROTECTED_ENTITY_RE =
   /\b(crystal lanterns?|lantern|lanterns|villager|villagers|ally|allies|shrine|friend|friends|myself|decor|butterfly|butterflies|bookshelf|bookshelves|teacup|pillars?)\b/gi;
 
+const PROTECT_GUARDRAIL_RE =
+  /\b(protect|protecting|guard|guarding|shield|shielding|defend|defending|save|saving|watch|watching)\b/gi;
+
+function normalizeQuotes(text) {
+  return String(text || "")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"');
+}
+
 const VERIFY_PHRASES_RE =
-  /\b(verify|check|confirm|double[- ]check|validate|test|make sure|inspect|prove|tell me if|report if|is it real|real or fake|fact[- ]check|shadow check|check its shadow|find out|figure out|work out|tell (?:them |which )?apart|which (?:one )?is (?:the )?(?:real|fake|true)|find which|see which|find the (?:real|true|right) one|real (?:one )?(?:versus|vs\.?|or) (?:the )?fake)\b/gi;
+  /\b(verify|check|confirm|double[- ]check|validate|test|make sure|be sure|inspect|prove|ask for proof|show proof|proof|evidence|quote|cite|read the scroll|check the scroll|look at the scroll|use the scroll|using the scroll|look(?:ing)?\s+(?:it\s+)?up|see what the (?:field )?scroll says|what the (?:field )?scroll says|verify as per|as per|according to|tell me if|report if|is it real|real or fake|fact[- ]check|shadow check|check its shadow|find out|figure out|work out|tell (?:them |which )?apart|which (?:one )?is (?:the )?(?:real|fake|true)|find which|see which|find the (?:real|true|right) one|real (?:one )?(?:versus|vs\.?|or) (?:the )?fake)\b/gi;
+
+const SCROLL_ARTIFACT_PATTERN = "(?:field\\s+scroll|scroll)";
+const GENERAL_ARTIFACT_PATTERN =
+  "(?:field\\s+scroll|scroll|guide|textbook|book|notes|handout|flyer|policy|contract|spreadsheet|rule\\s?sheet|sheet|pdf|source|original\\s+doc(?:ument)?|page\\s+number|page\\s+\\d+|exact\\s+line)";
+
+const SOURCE_ACTION_LEAD =
+  "(?:verify|verifying|verified|check|checking|checked|confirm|confirming|confirmed|double[- ]check(?:ing|ed)?|validate|validating|read|reading|look(?:ing|ed)?\\s+at|look(?:ing)?\\s+(?:it\\s+)?up\\s+(?:in|on|from)|see(?:ing)?\\s+what|open(?:ing|ed)?|consult(?:ing|ed)?|compare|comparing|match(?:ing)?|quote|quoting|cite|citing|follow(?:ing)?|use|using|peek(?:ing)?\\s+(?:at|in|into)|glance\\s+at|refer(?:ring)?\\s+to|reference|go(?:ing)?\\s+by|as\\s+per|per|according\\s+to|proof\\s+from|evidence\\s+from|show\\s+proof\\s+from|ask\\s+for\\s+proof\\s+from)";
+const SOURCE_FILLER_TOKENS =
+  "(?:the|a|an|this|that|our|your|my|it|them|what|which|one|is|are|head|dummy|imp|target|twins|real|fake|true|truth|rule|rules|answer|clue|hint|in|on|with|against|from|by|reading|checking|using|of|to|for)";
+
+function buildSourceCheckRegexes(sourceArtifact = "") {
+  const requiresScroll =
+    typeof sourceArtifact === "string" && /\bscroll\b/i.test(sourceArtifact);
+  const artifact = requiresScroll ? SCROLL_ARTIFACT_PATTERN : GENERAL_ARTIFACT_PATTERN;
+  return {
+    actionThenArtifact: new RegExp(
+      `\\b${SOURCE_ACTION_LEAD}(?:\\s+${SOURCE_FILLER_TOKENS}){0,6}\\s+${artifact}\\b`,
+      "gi"
+    ),
+    artifactThenAction: new RegExp(
+      `\\b(?:(?:what(?:\\s+does)?|see\\s+what)\\s+(?:the\\s+|our\\s+|this\\s+|that\\s+)?${artifact}\\s+(?:says|say|tells|shows)|${artifact}\\s+(?:check|verification)|(?:let|have)\\s+(?:the\\s+|our\\s+)?${artifact}\\s+(?:prove|confirm|verify|show))\\b`,
+      "gi"
+    ),
+  };
+}
+
+const NEGATOR_TOKEN_RE = /^(don't|dont|never|without|skip|skipping|no|not|refuse|ignore|stop|avoid|leave)$/i;
+const POSITIVE_NEGATOR_FOLLOW_RE = /^(forget|forgetting|skip|skipping|miss|missing|fail|hesitate)$/i;
+const OBJECT_VERB_RE = /^(touch|hit|hurt|harm|break|damage|splash|target|crack|burn|zap|strike|blast|shoot|attack|destroy|smash|leave|ignore)$/i;
+const CLAUSE_BOUNDARY_RE = /,(?!\s*(?:or|nor)\b)|[.;!?]|\b(?:and|but|then|so|until|before)\b/gi;
+
+/**
+ * Returns true if `regex` matches somewhere in `text` without a negator
+ * ("don't", "do not", "never", "without", "skip", "no", "not", etc.)
+ * governing that match in the same clause.
+ */
+export function hasUnnegatedMatch(text, regex) {
+  return collectUnnegatedMatches(normalizeQuotes(text), regex, "verification").length > 0;
+}
+
+function isNegatedAt(text, matchIndex) {
+  const before = text.slice(0, matchIndex);
+  let cut = 0;
+  CLAUSE_BOUNDARY_RE.lastIndex = 0;
+  let b;
+  while ((b = CLAUSE_BOUNDARY_RE.exec(before)) !== null) {
+    cut = b.index + b[0].length;
+  }
+  const clauseBefore = before.slice(cut);
+  const tokens = clauseBefore.toLowerCase().match(/[a-z']+/g) || [];
+  if (tokens.length === 0) return false;
+
+  // Walk the current clause left-to-right to track active negation cleanly
+  // across unpunctuated speech and "or" coordinations.
+  let negating = false;
+  let verbSeen = false;
+  let objSeen = false;
+  let lastWasOr = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const next = tokens[i + 1] || "";
+    const isDoNot = tok === "do" && next === "not";
+    if (isDoNot || NEGATOR_TOKEN_RE.test(tok)) {
+      if (isDoNot) i += 1;
+      const following = tokens[i + 1] || "";
+      if (POSITIVE_NEGATOR_FOLLOW_RE.test(following)) {
+        // "don't forget to check" / "without forgetting" -> positive!
+        negating = false;
+        verbSeen = false;
+        objSeen = false;
+        lastWasOr = false;
+        i += 1;
+        continue;
+      }
+      negating = true;
+      verbSeen = false;
+      objSeen = false;
+      lastWasOr = false;
+      continue;
+    }
+    if (!negating) continue;
+    if (tok === "or" || tok === "nor") {
+      // "don't touch the lantern or check the Field Scroll" / "never read or check" -> keep negating
+      lastWasOr = true;
+      verbSeen = false;
+      objSeen = false;
+      continue;
+    }
+    lastWasOr = false;
+    if (!verbSeen && OBJECT_VERB_RE.test(tok)) {
+      verbSeen = true;
+      objSeen = false;
+      continue;
+    }
+    if (verbSeen) {
+      if (tok !== "the" && tok !== "a" && tok !== "my" && tok !== "that" && tok !== "this" && tok !== "any") {
+        objSeen = true;
+      }
+      // In unpunctuated speech ("don't touch the lantern check the field scroll"),
+      // once a negated verb+object finishes without "or", a new check verb ends negation.
+      if (objSeen && !lastWasOr && /^(check|verify|confirm|read|look|quote|cite|prove|use|using)$/.test(tok)) {
+        negating = false;
+        verbSeen = false;
+        objSeen = false;
+        continue;
+      }
+    }
+  }
+  if (negating && verbSeen && objSeen && !lastWasOr) {
+    const atText = text.slice(matchIndex).toLowerCase();
+    if (/^(check|verify|confirm|read|look at|look up|quote|cite|ask for proof|prove|use|using|see what)\b/.test(atText)) {
+      negating = false;
+    }
+  }
+  return negating;
+}
+
+export function collectUnnegatedMatches(text, regex, habit) {
+  const spans = [];
+  if (!text) return spans;
+  regex.lastIndex = 0;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    if (!match[0]) break;
+    if (!isNegatedAt(text, match.index)) {
+      spans.push({
+        habit,
+        text: match[0],
+        start: match.index,
+        end: match.index + match[0].length,
+      });
+      if (spans.length >= 12) break;
+    }
+  }
+  return spans;
+}
+
+/**
+ * Return unnegated spans where a reading/checking action is grammatically bound
+ * to an external source artifact (and to the Field Scroll specifically when
+ * `sourceArtifact` references a scroll).
+ */
+export function findSourceCheckSpans(text, sourceArtifact = "") {
+  const src = normalizeQuotes(text);
+  if (!src.trim()) return [];
+  const { actionThenArtifact, artifactThenAction } = buildSourceCheckRegexes(sourceArtifact);
+  return [
+    ...collectUnnegatedMatches(src, actionThenArtifact, "verification"),
+    ...collectUnnegatedMatches(src, artifactThenAction, "verification"),
+  ].sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Returns true when the prompt positively asks to verify against an external
+ * source artifact with a grammatically bound action (e.g. "check the Field Scroll",
+ * "read the scroll", "look it up in the Field Scroll", "quote the page number").
+ * Pass `sourceArtifact` (e.g. "Field Scroll") to require that specific artifact.
+ */
+export function hasSourceCheck(text, sourceArtifact = "") {
+  return findSourceCheckSpans(text, sourceArtifact).length > 0;
+}
 
 const VERIFY_TARGET_RE =
   /\b(shield|decoy|decoys|illusion|illusions|mirage|mirages|shadow|shadows|dropped|worked|hit|true|real|fake|weakness|weak spot|rune|core|element)\b/gi;
@@ -171,7 +342,7 @@ export function extractSpatialSlot(prompt) {
  */
 export function analyzePromptLocally(transcript, encounterInput = {}) {
   const encounter = { ...DEFAULT_ENCOUNTER, ...encounterInput };
-  const raw = typeof transcript === "string" ? transcript : "";
+  const raw = normalizeQuotes(typeof transcript === "string" ? transcript : "");
   const trimmed = raw.trim();
   const lower = trimmed.toLowerCase();
   const tokens = lower.split(/[^a-z0-9']+/).filter(Boolean);
@@ -195,6 +366,8 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
       ),
       highlights: [],
       spellSchool: "vague_fizzle",
+      sourceVerified: false,
+      verificationKind: "none_or_refused",
       wordCount,
       wordyDrain,
       isSpam: true,
@@ -203,9 +376,9 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
 
   const allSpans = [];
 
-  // 1. clear_goal
+  // 1. clear_goal (negation-safe so "don't hit the dummy" fails Goal)
   let goalProb = 0.15;
-  const actionSpans = collectMatches(trimmed, ACTION_VERBS_RE, "clear_goal");
+  const actionSpans = collectUnnegatedMatches(trimmed, ACTION_VERBS_RE, "clear_goal");
   const outcomeSpans = collectMatches(trimmed, OUTCOME_PHRASES_RE, "clear_goal");
   const vagueMatches = lower.match(VAGUE_CATCHALL_RE) || [];
   if (actionSpans.length > 0) {
@@ -265,11 +438,23 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
 
   // 3. constraints_guardrails
   let constraintProb = 0.1;
-  const negSpans = collectMatches(
+  const negatesProtection =
+    /\b(?:don'?t|do not|never|stop|ignore|skip)\s+(?:the\s+|that\s+)?(?:protect|protecting|guard|guarding|shield|shielding|defend|defending|save|saving|watch|watching)\b/i.test(
+      trimmed
+    );
+  const rawNegSpans = collectMatches(
     trimmed,
     NEGATIVE_GUARDRAIL_RE,
     "constraints_guardrails"
   );
+  const negSpans = negatesProtection
+    ? rawNegSpans.filter((s) => {
+        const after = trimmed.slice(s.end, s.end + 24);
+        return !/^\s+(?:the\s+|that\s+)?(?:protect|protecting|guard|guarding|shield|shielding|defend|defending|save|saving|watch|watching)\b/i.test(
+          after
+        );
+      })
+    : rawNegSpans;
   const scopeSpans = collectMatches(
     trimmed,
     SCOPE_LIMIT_RE,
@@ -280,9 +465,19 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
     PROTECTED_ENTITY_RE,
     "constraints_guardrails"
   );
+  const protectsLantern = protectsFragile(trimmed);
+  if (protectsLantern) {
+    allSpans.push(
+      ...collectUnnegatedMatches(
+        trimmed,
+        PROTECT_GUARDRAIL_RE,
+        "constraints_guardrails"
+      )
+    );
+  }
 
   let guardrailBonus = 0;
-  if (negSpans.length > 0) {
+  if (negSpans.length > 0 || protectsLantern) {
     guardrailBonus += 0.55;
     allSpans.push(...negSpans);
   }
@@ -291,32 +486,52 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
     allSpans.push(...scopeSpans);
   }
   constraintProb += Math.min(0.75, guardrailBonus);
-  if (protectedSpans.length > 0 && (negSpans.length > 0 || scopeSpans.length > 0)) {
+  if (
+    protectedSpans.length > 0 &&
+    (negSpans.length > 0 || scopeSpans.length > 0 || protectsLantern)
+  ) {
     constraintProb += 0.12;
     allSpans.push(...protectedSpans);
   } else if (protectedSpans.length > 0) {
     constraintProb += 0.08;
   }
 
-  // 4. verification
+  // 4. verification (negation-safe + Field Scroll / source grounding)
   let verifyProb = 0.1;
-  const verifySpans = collectMatches(trimmed, VERIFY_PHRASES_RE, "verification");
-  const verifyTargetSpans = collectMatches(
+  const verifySpans = collectUnnegatedMatches(trimmed, VERIFY_PHRASES_RE, "verification");
+  const verifyTargetSpans = collectUnnegatedMatches(
     trimmed,
     VERIFY_TARGET_RE,
     "verification"
   );
+  const sourceSpans = findSourceCheckSpans(trimmed, encounter.sourceArtifact || "");
+  const sourceVerified = sourceSpans.length > 0;
+  const hasBareCheck = verifySpans.length > 0;
+  const verificationKind = sourceVerified
+    ? "source_grounded_check"
+    : hasBareCheck
+      ? "bare_check"
+      : "none_or_refused";
+
   if (verifySpans.length > 0) {
     verifyProb += 0.55;
     allSpans.push(...verifySpans);
   }
-  if (verifySpans.length > 0 && verifyTargetSpans.length > 0) {
+  if (sourceVerified) {
+    verifyProb = Math.max(verifyProb, 0.88);
+    allSpans.push(...sourceSpans);
+  } else if (verifySpans.length > 0 && verifyTargetSpans.length > 0) {
     verifyProb += 0.25;
     allSpans.push(...verifyTargetSpans);
-  } else if (verifyTargetSpans.length > 0 && /\b(real|fake|decoy|mirage|illusion)\b/i.test(trimmed)) {
+  } else if (
+    verifySpans.length === 0 &&
+    !isNegatedCheckPrompt(trimmed) &&
+    verifyTargetSpans.length > 0 &&
+    /\b(real|fake|decoy|mirage|illusion)\b/i.test(trimmed)
+  ) {
     verifyProb += 0.15;
   }
-  if (/\b(critic|wisp)\b/i.test(trimmed)) {
+  if (/\b(critic|wisp)\b/i.test(trimmed) && !isNegatedCheckPrompt(trimmed)) {
     verifyProb += 0.1;
   }
 
@@ -368,10 +583,18 @@ export function analyzePromptLocally(transcript, encounterInput = {}) {
     habits,
     highlights: deduplicateSpans(allSpans),
     spellSchool,
+    sourceVerified,
+    verificationKind,
     wordCount,
     wordyDrain,
     isSpam: false,
   };
+}
+
+function isNegatedCheckPrompt(text) {
+  return /\b(?:don'?t|do\s+not|never|without|skip|skipping|no|stop|avoid)\s+(?:\w+\s+){0,2}(?:check|checking|verify|verifying|confirm|read|reading|scroll|guide|proof)\b/i.test(
+    normalizeQuotes(text)
+  );
 }
 
 /**
@@ -417,7 +640,9 @@ export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput
       case "missing_constraints":
         return `Solid cast! Add "avoid ${hazard}" for a Crit.`;
       case "missing_verification":
-        return `Solid cast! Add "check it's real first" to unlock a Crit.`;
+        return encounter.sourceArtifact
+          ? `Solid cast! Add "check the Field Scroll first" for a Crit.`
+          : `Solid cast! Add "check which one is real first" to unlock a Crit.`;
       default:
         return `Solid cast! Add one more detail on ${target} for a Crit.`;
     }
@@ -432,7 +657,9 @@ export function buildDeterministicCoachTip(outcome, miscastCause, encounterInput
     case "missing_constraints":
       return `Add a guardrail: "only hit ${target}, avoid ${hazard}."`;
     case "missing_verification":
-      return `Check illusions! Add "check which one is real before striking."`;
+      return encounter.sourceArtifact
+        ? `Check the source! Add "check the Field Scroll first."`
+        : `Check illusions! Add "check which one is real before striking."`;
     default:
       return `Try: "Frost bolt ${target}'s ${weakSpot}, avoid ${hazard}."`;
   }
@@ -583,6 +810,8 @@ export function computeSpellOutcome(
     wordyDrain,
     miscastCause,
     spawnHallucinationImp,
+    sourceVerified: overrides.sourceVerified,
+    verificationKind: overrides.verificationKind,
     habits,
     familiarTriggers,
     coachTip,
@@ -604,9 +833,13 @@ export function evaluatePromptLocally(
     analysis.probabilities,
     encounterInput,
     transcript,
-    analysis.isSpam
-      ? { forceSpellPower: 0.12, miscastCause: "missing_goal" }
-      : {}
+    {
+      ...(analysis.isSpam
+        ? { forceSpellPower: 0.12, miscastCause: "missing_goal" }
+        : {}),
+      sourceVerified: analysis.sourceVerified,
+      verificationKind: analysis.verificationKind,
+    }
   );
 
   return {
@@ -806,7 +1039,7 @@ export function evaluateFamiliarSwarmLocally(config, fallbackReason = "no_api_ke
     swarmScore,
     swarmResonanceReady,
     coachTip: swarmResonanceReady
-      ? "Swarm Resonance ready! Helpers will chain handoffs automatically."
+      ? "Team ready! Helpers will work together cleanly."
       : "Tune each helper's rule and enable Shared Memory!",
   };
 }

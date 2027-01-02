@@ -15,7 +15,7 @@ import {
   ScrollText,
   Camera,
 } from "lucide-react";
-import type { PlayerElement, SpiritAnimal } from "../hooks/useSettings";
+import type { AudienceMode, PlayerElement } from "../hooks/useSettings";
 import type { MicPermissionState } from "../hooks/useVoiceCaster";
 
 export interface StoryOnboardingModalProps {
@@ -27,10 +27,10 @@ export interface StoryOnboardingModalProps {
   classroomSilentMode: boolean;
   voiceCoachEnabled: boolean;
   playerElement: PlayerElement;
-  spiritAnimal: SpiritAnimal;
+  audienceMode: AudienceMode;
   avatarDataUrl?: string | null;
   onSelectElement: (element: PlayerElement) => void;
-  onSelectAnimal: (animal: SpiritAnimal) => void;
+  onSelectAudience: (mode: AudienceMode) => void;
   onOpenAvatarCreator?: () => void;
   onEnableMic: () => void;
   onPlaySilent: () => void;
@@ -69,8 +69,8 @@ const FOUR_RUNES_RUBRIC = [
   {
     key: "verification",
     shape: "▲",
-    name: "Check",
-    gloss: "Check it's the real one",
+    name: "Scroll",
+    gloss: "Check the real source",
     color: "#047857",
     icon: <CheckCircle2 size={14} aria-hidden="true" />,
   },
@@ -79,26 +79,26 @@ const FOUR_RUNES_RUBRIC = [
 const COUNCIL_HELPERS = [
   {
     id: "scout_sprite",
-    name: "Scout Sprite",
+    name: "Scout",
     rune: "● Which",
     color: "#0369A1",
-    desc: "Finds the right target (which one). Tell it how to spot the real one.",
+    desc: "Finds the right target. Teach it how to spot the real one.",
     icon: <Compass size={18} aria-hidden="true" />,
   },
   {
     id: "ward_golem",
-    name: "Ward Golem",
+    name: "Ward",
     rune: "⬡ Avoid",
     color: "#9D174D",
-    desc: "Protects what matters (what to avoid). Tell it what to keep safe.",
+    desc: "Protects what matters. Teach it what to keep safe.",
     icon: <Shield size={18} aria-hidden="true" />,
   },
   {
     id: "critic_wisp",
-    name: "Critic Wisp",
-    rune: "▲ Check",
+    name: "Critic",
+    rune: "▲ Scroll",
     color: "#047857",
-    desc: "Checks which one is real before you strike. Ask it to check.",
+    desc: "Checks the Field Scroll before you strike so fakes are caught.",
     icon: <CheckCircle2 size={18} aria-hidden="true" />,
   },
 ];
@@ -110,21 +110,9 @@ const ELEMENT_OPTIONS: Array<{
   accent: string;
 }> = [
   { id: "fire", emoji: "🔥", label: "Fire", accent: "#B45309" },
-  { id: "thunder", emoji: "⚡", label: "Thunder", accent: "#7E22CE" },
+  { id: "thunder", emoji: "⚡", label: "Lightning", accent: "#7E22CE" },
   { id: "water", emoji: "💧", label: "Water", accent: "#0369A1" },
   { id: "rock", emoji: "🪨", label: "Rock", accent: "#57534E" },
-];
-
-const ANIMAL_OPTIONS: Array<{
-  id: SpiritAnimal;
-  emoji: string;
-  label: string;
-}> = [
-  { id: "owl", emoji: "🦉", label: "Owl" },
-  { id: "fox", emoji: "🦊", label: "Fox" },
-  { id: "wolf", emoji: "🐺", label: "Wolf" },
-  { id: "dragon", emoji: "🐉", label: "Dragon" },
-  { id: "cat", emoji: "🐱", label: "Cat" },
 ];
 
 function CornerFlourish({ position }: { position: "tl" | "tr" | "bl" | "br" }) {
@@ -168,10 +156,10 @@ export function StoryOnboardingModal({
   classroomSilentMode,
   voiceCoachEnabled,
   playerElement,
-  spiritAnimal,
+  audienceMode,
   avatarDataUrl,
   onSelectElement,
-  onSelectAnimal,
+  onSelectAudience,
   onOpenAvatarCreator,
   onEnableMic,
   onPlaySilent,
@@ -227,13 +215,13 @@ export function StoryOnboardingModal({
               <span className="gg-chronicle-eyebrow">
                 <ScrollText size={13} aria-hidden="true" />
                 {isChapter1
-                  ? "CHRONICLE I · SPELLWEAVER"
-                  : "CHRONICLE II · SUMMONING CIRCLE"}
+                  ? "STAGE 1 · SPELLWEAVER"
+                  : "STAGE 2 · SUMMONING CIRCLE"}
               </span>
               <h2 id="gg-story-title" className="gg-chronicle-title">
                 {isChapter1
-                  ? "The Summons of the Astral Observatory"
-                  : "The Council of Helpers — Summoning Circle"}
+                  ? "Welcome to Spellweaver"
+                  : "Meet Your Three Helpers"}
               </h2>
             </div>
 
@@ -297,13 +285,10 @@ export function StoryOnboardingModal({
                 <span className="gg-drop-cap" aria-hidden="true">
                   H
                 </span>
-                ear the summons, Apprentice. You have been called to the{" "}
-                <strong>Astral Observatory</strong> to become a true{" "}
-                <strong>Spellweaver</strong> — to master the ancient craft of
-                guiding AI with clarity, and one day command a council of arcane
-                helpers. Speak or inscribe your intent using the{" "}
-                <strong>four habits</strong>: say what to do, say which one,
-                say what to avoid, and ask it to check.
+                ere you practice giving clear instructions to AI by playing a calm wizard
+                adventure. Write or speak your spell using <strong>four simple habits</strong>:
+                say what to do, say which one, say what to keep safe, and check the{" "}
+                <strong>Field Scroll</strong>.
               </p>
 
               {/* Illuminated Four Runes Rubric */}
@@ -339,14 +324,14 @@ export function StoryOnboardingModal({
                 ))}
               </div>
 
-              {/* Compact Medieval Element & Spirit Animal Pickers */}
+              {/* Spell Color + School/Work Examples Switch (Spirit Animal removed) */}
               <section
                 className="gg-affinity-strip"
-                aria-label="Choose Element and Spirit Animal"
+                aria-label="Choose spell color and example style"
               >
                 <div className="gg-affinity-group">
-                  <span className="gg-affinity-label">Element</span>
-                  <div className="gg-affinity-badges" role="radiogroup" aria-label="Spell Element">
+                  <span className="gg-affinity-label">Your spell color</span>
+                  <div className="gg-affinity-badges" role="radiogroup" aria-label="Spell color">
                     {ELEMENT_OPTIONS.map((opt) => {
                       const active = playerElement === opt.id;
                       return (
@@ -372,10 +357,15 @@ export function StoryOnboardingModal({
                 </div>
 
                 <div className="gg-affinity-group">
-                  <span className="gg-affinity-label">Spirit Animal</span>
-                  <div className="gg-affinity-badges" role="radiogroup" aria-label="Helper Spirit Animal">
-                    {ANIMAL_OPTIONS.map((opt) => {
-                      const active = spiritAnimal === opt.id;
+                  <span className="gg-affinity-label">Examples for</span>
+                  <div className="gg-affinity-badges" role="radiogroup" aria-label="Example style">
+                    {(
+                      [
+                        { id: "school", label: "School" },
+                        { id: "work", label: "Work" },
+                      ] as const
+                    ).map((opt) => {
+                      const active = audienceMode === opt.id;
                       return (
                         <button
                           key={opt.id}
@@ -383,9 +373,8 @@ export function StoryOnboardingModal({
                           role="radio"
                           aria-checked={active}
                           className={`gg-affinity-badge ${active ? "is-selected" : ""}`}
-                          onClick={() => onSelectAnimal(opt.id)}
+                          onClick={() => onSelectAudience(opt.id)}
                         >
-                          <span aria-hidden="true">{opt.emoji}</span>
                           <span>{opt.label}</span>
                         </button>
                       );
@@ -394,10 +383,10 @@ export function StoryOnboardingModal({
                 </div>
               </section>
 
-              {/* Voice Conduit (Mic Permission & Warm-Up) + Silent Tome Strip */}
+              {/* Plain-English Microphone / Typing Choice */}
               <section
                 className="gg-conduit-strip"
-                aria-label="Voice Conduit Setup"
+                aria-label="How do you want to cast spells?"
               >
                 <div className="gg-conduit-actions">
                   <button
@@ -411,8 +400,8 @@ export function StoryOnboardingModal({
                     <Mic size={15} aria-hidden="true" />
                     <span>
                       {micGranted
-                        ? "Voice Conduit Attuned — Retest"
-                        : "Attune Voice Conduit (Enable Mic)"}
+                        ? "Microphone Ready — Test Again"
+                        : "Turn on Microphone"}
                     </span>
                   </button>
 
@@ -426,8 +415,8 @@ export function StoryOnboardingModal({
                     <Keyboard size={15} aria-hidden="true" />
                     <span>
                       {classroomSilentMode
-                        ? "Typing only (mic off) ✓"
-                        : "Type instead (no mic)"}
+                        ? "Type Instead ✓"
+                        : "Type Instead (No Mic)"}
                     </span>
                   </button>
 
@@ -448,8 +437,8 @@ export function StoryOnboardingModal({
                       )}
                       <span>
                         {avatarDataUrl
-                          ? "Edit Wizard Avatar"
-                          : "Create Wizard Avatar (Optional)"}
+                          ? "Edit Portrait"
+                          : "Add Portrait (Optional)"}
                       </span>
                     </button>
                   )}
@@ -464,7 +453,7 @@ export function StoryOnboardingModal({
                           color="#047857"
                           aria-hidden="true"
                         />
-                        <span>● Voice Conduit Ready</span>
+                        <span>● Microphone Ready</span>
                       </div>
                       <div
                         className="gg-conduit-level-track"
@@ -488,17 +477,17 @@ export function StoryOnboardingModal({
                         aria-hidden="true"
                       />
                       <span>
-                        Voice conduit unavailable — press{" "}
-                        <kbd className="gg-parchment-kbd">ENTER</kbd> to
-                        inscribe spells anytime.
+                        Microphone unavailable — press{" "}
+                        <kbd className="gg-parchment-kbd">ENTER</kbd> to type your
+                        spells anytime.
                       </span>
                     </div>
                   ) : (
                     <div className="gg-conduit-hint">
                       <span>
-                        Attune your microphone now so{" "}
-                        <kbd className="gg-parchment-kbd">SPACE</kbd> hears your
-                        very first word without clipping.
+                        Turn on your mic to speak spells with{" "}
+                        <kbd className="gg-parchment-kbd">SPACE</kbd> (voice uses
+                        your browser&rsquo;s speech service).
                       </span>
                     </div>
                   )}
@@ -585,7 +574,7 @@ export function StoryOnboardingModal({
               onClick={onComplete}
             >
               <span>
-                {isChapter1 ? "Enter the Trial" : "Begin Helper Training"}
+                {isChapter1 ? "Start Playing" : "Meet the Helpers"}
               </span>
               <ArrowRight size={17} aria-hidden="true" />
             </button>

@@ -10,6 +10,7 @@
  */
 
 import { getModels } from "../config/models.js";
+import { localStuckHint } from "../../shared/stuckHints.js";
 import { generateShortText, neutralizeAddress, NEUTRAL_ADDRESS_RULE } from "./geminiText.js";
 
 const STUCK_TIMEOUT_MS = 9000; // 3.8-flash takes 2-10s; give it ~7s, then the fast fallback
@@ -44,13 +45,13 @@ export function buildStuckCoachPrompt({ screenGoal, board, attempts }) {
     )
     .join("\n");
   return [
-    "You are the Archmage in Spellweaver, a game where children (some as young as 6) learn to give AI clear instructions by casting spells.",
+    "You are the Archmage in Spellweaver, a game where learners practice giving AI clear instructions by casting spells.",
     "The player is stuck. Look at their last spells and explain, in ONE or TWO short sentences, what keeps going wrong and exactly what to add next time.",
     "Rules:",
-    "- Talk about what the player can SEE on screen (solid vs see-through, colours, top/bottom, the glass lantern). Never mention shadows.",
-    "- Quote a short example the player could say, e.g. Try: hit the solid purple imp, and check it's real first.",
+    "- Talk about what the player can SEE on screen (solid vs see-through, colours, top/bottom, the glass lantern, the Field Scroll). Never mention shadows.",
+    "- Quote a short example the player could say, e.g. Try: check the Field Scroll first, then hit the real one.",
     "- If a hit was LUCKY, say kindly that it worked by chance and why that isn't enough (the magic had to guess).",
-    "- Never give away which look-alike is the real one or name its position; teach the habit instead (e.g. ask the magic to check which one is real first).",
+    "- Never give away which look-alike is the real one or name its position; teach the habit instead (e.g. ask to check the Field Scroll first when one is on screen).",
     "- Spot the pattern across attempts (the same thing missing each time), don't just repeat the last error.",
     "- Simple words a 6-year-old understands. Warm and encouraging. No scolding. Under 45 words. Plain text, no lists, no emoji.",
     `- ${NEUTRAL_ADDRESS_RULE}`,
@@ -62,20 +63,7 @@ export function buildStuckCoachPrompt({ screenGoal, board, attempts }) {
   ].join("\n");
 }
 
-const HABIT_HINTS = [
-  [/fizzle|no action|what to do/i, "Start with what you want the magic to do, like: hit the imp with fire."],
-  [/mirage|fake|look-alike|wrong one|lucky|guess/i, "There's a fake here. Say which one is real, like: the solid purple one, and ask it to check it's real first."],
-  [/lantern|splash|crack/i, "Remember the glass lantern! Add what to avoid, like: don't touch the lantern."],
-  [/bump|team|collide/i, "Your helpers keep bumping. Give them one team rule, like: take turns and share what you find."],
-  [/scout|which/i, "Tell your Scout exactly which one to find, like: the solid purple one."],
-];
-
-/** Offline / no-key hint from the most common problem in the recent attempts. */
-export function localStuckHint(attempts = []) {
-  const text = attempts.filter((a) => a.outcome !== "pass").map((a) => a.what).join(" ");
-  for (const [re, hint] of HABIT_HINTS) if (re.test(text)) return `Let's look at this together. ${hint}`;
-  return "Let's slow down. Say what you want, which one, what to avoid, and ask it to check.";
-}
+export { localStuckHint };
 
 export function cleanHint(text) {
   let t = String(text || "").replace(/\s+/g, " ").trim();

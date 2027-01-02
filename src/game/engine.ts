@@ -20,10 +20,7 @@ import {
   lessonCastOutcome,
   nextHelperLesson,
   nextRuinsTrial,
-  packStart,
-  packTouchesPlayer,
   ruinsPackMembers,
-  stepPack,
 } from '../../shared/gameRules.js';
 import type {
   CastResponse,
@@ -37,6 +34,10 @@ import type {
 import { BattleArena } from './battleArena.ts';
 import { trainingEncounterContext } from '../../shared/trainingGround.js';
 import { helperEncounterContext } from '../../shared/helperLessons.js';
+import {
+  HABIT_FEEDBACK_META,
+  evaluatePassingGrade,
+} from '../../shared/mistakeReview.js';
 import { HallucinationHydra } from './bossHydra.ts';
 import { EffectsManager } from './effects.ts';
 import { FamiliarSystem } from './familiars.ts';
@@ -67,6 +68,7 @@ import type {
   HudSnapshot,
   IGameEngine,
   InteractPrompt,
+  MistakeRecord,
   PlayerElement,
   ProtectionRing,
   VictorySummary,
@@ -82,10 +84,12 @@ import {
 
 const LEVEL_THRESHOLDS = [
   { level: 1, xp: 0, title: 'Apprentice' },
-  { level: 2, xp: 100, title: 'Rune Weaver' },
-  { level: 3, xp: 250, title: 'Swarm Keeper' },
-  { level: 4, xp: 450, title: 'Grand Promptmancer' },
+  { level: 2, xp: 100, title: 'Careful Caster' },
+  { level: 3, xp: 250, title: 'Team Builder' },
+  { level: 4, xp: 450, title: 'Spellweaver' },
 ];
+
+const PROGRESS_STORAGE_KEY = 'gg_progress_v1';
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const lines: string[] = [];
@@ -161,6 +165,10 @@ export class GameEngine implements IGameEngine {
   private narrationLines: NarrationLine[] = ZONE1_NARRATION;
   // Clickable fight-confirm bubble above the wizard (world coords)
   private promptBubbleRect: { x: number; y: number; w: number; h: number } | null = null;
+  private walkTarget: { x: number; y: number } | null = null;
+  private staticOffline = false;
+  private castMode: 'auto' | 'simulator' | 'live' = 'auto';
+  private serverKeyConfigured = false;
   private zone1ArchUnlocked = false;
   private dojoTrained: Record<FamiliarId, boolean> = {
     scout_sprite: false,
@@ -221,6 +229,22 @@ export class GameEngine implements IGameEngine {
   private caption: CaptionMessage | null = null;
   private lastCastOutcome: SpellOutcome | null = null;
   private lastMissingHabits: HabitKey[] = [];
+  private mistakeLog: MistakeRecord[] = [];
+  private resolvedReviewHabits = new Set<HabitKey>();
+  private fixedMistakesCount = 0;
+  private reviewCleared = false;
+  private lastBattleMistake: MistakeRecord | null = null;
+  private pendingCastMistakeContext: {
+    prompt: string;
+    encounter: EncounterContext;
+    missing: HabitKey[];
+    requiredHabits: HabitKey[];
+    evaluatedPassed: Record<HabitKey, boolean>;
+    provisionalDeltas: Partial<Record<HabitKey, number>>;
+    reconciled: boolean;
+    encounterKind: BattleEncounterKind;
+    encounterTitle: string;
+  } | null = null;
   private totalCasts = 0;
   private criticalCasts = 0;
   private solidCasts = 0;
@@ -281,9 +305,9 @@ export class GameEngine implements IGameEngine {
       },
       onAudioEvent: (kind) => this.handleBattleAudioEvent(kind),
       onVictory: (kind) => this.handleBattleVictory(kind),
-      onAttemptVerdict: (outcome) => this.correctCastStats(outcome),
+      onAttemptVerdict: (outcome, detail) => this.correctCastStats(outcome, detail),
       onStuck: (payload) => {
-        void fetchStuckCoaching(payload, this.zoneId).then((line) => {
+        void fetchStuckCoaching(payload, this.zoneId, this.staticOffline, this.serverKeyConfigured).then((line) => {
           // Let the wizard finish the current sentence first (up to ~6s), then give the deeper hint
           const deliver = (tries: number) => {
             if (!line || this.mode !== 'battle') return;
@@ -319,9 +343,173 @@ export class GameEngine implements IGameEngine {
 
     this.pushCaption(
       'Archmage',
-      'Welcome, apprentice! Use WASD or the arrow keys to walk.',
+      'Welcome! Use WASD, arrow keys, or click anywhere to walk.',
       'info'
     );
+    this.restoreProgressIfPresent();
+  }
+
+  private restoreProgressIfPresent(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('reset') === '1') {
+        for (const k of [
+          PROGRESS_STORAGE_KEY,
+          'gg_class_code',
+          'gg_byok_gemini_key',
+          'gg_wizard_avatar_v1',
+          'gg_settings_v4',
+        ]) {
+          window.localStorage.removeItem(k);
+        }
+        params.delete('reset');
+        const qs = params.toString();
+        const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+        window.history?.replaceState?.(null, '', nextUrl);
+        return;
+      }
+      const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        completedEncounters?: BattleEncounterKind[];
+        dojoTrained?: Partial<Record<FamiliarId, boolean>>;
+        savedHelperJobs?: Record<string, string>;
+        zoneId?: ZoneId;
+        habitMastery?: HabitMasteryStats;
+        totalCasts?: number;
+        criticalCasts?: number;
+        solidCasts?: number;
+        miscasts?: number;
+        mistakeLog?: MistakeRecord[];
+        resolvedReviewHabits?: HabitKey[];
+        fixedMistakesCount?: number;
+        reviewCleared?: boolean;
+      };
+      if (Array.isArray(saved.completedEncounters)) {
+        for (const k of saved.completedEncounters) this.completedEncounters.add(k);
+        if (this.completedEncounters.has('z1_tutorial')) this.zone1ArchUnlocked = true;
+        if (this.completedEncounters.has('z2_dojo_critic')) this.zone2ArchUnlocked = true;
+        if (this.completedEncounters.has('z3_swarm_trial')) this.zone3ArchUnlocked = true;
+      }
+      if (saved.dojoTrained && typeof saved.dojoTrained === 'object') {
+        this.dojoTrained = {
+          scout_sprite: Boolean(saved.dojoTrained.scout_sprite),
+          ward_golem: Boolean(saved.dojoTrained.ward_golem),
+          critic_wisp: Boolean(saved.dojoTrained.critic_wisp),
+        };
+      }
+      if (saved.savedHelperJobs && typeof saved.savedHelperJobs === 'object') {
+        this.battleArena.setSavedHelperJobs(saved.savedHelperJobs);
+      }
+      if (saved.habitMastery && typeof saved.habitMastery === 'object') {
+        for (const key of HABIT_KEYS as HabitKey[]) {
+          const e = saved.habitMastery[key];
+          if (e && typeof e.count === 'number' && e.count >= 0 && typeof e.totalScore === 'number') {
+            this.habitMastery[key] = {
+              count: e.count,
+              totalScore: e.totalScore,
+              avgScore: e.count > 0 ? e.totalScore / e.count : 0,
+            };
+          }
+        }
+      }
+      if (typeof saved.totalCasts === 'number') this.totalCasts = saved.totalCasts;
+      if (typeof saved.criticalCasts === 'number') this.criticalCasts = saved.criticalCasts;
+      if (typeof saved.solidCasts === 'number') this.solidCasts = saved.solidCasts;
+      if (typeof saved.miscasts === 'number') this.miscasts = saved.miscasts;
+      if (Array.isArray(saved.mistakeLog)) {
+        this.mistakeLog = saved.mistakeLog.slice(-20);
+      }
+      if (Array.isArray(saved.resolvedReviewHabits)) {
+        this.resolvedReviewHabits = new Set(saved.resolvedReviewHabits);
+      }
+      if (typeof saved.fixedMistakesCount === 'number') {
+        this.fixedMistakesCount = saved.fixedMistakesCount;
+      }
+      if (saved.reviewCleared === true) {
+        this.reviewCleared = true;
+      }
+
+      if (saved.zoneId === 1 || saved.zoneId === 2 || saved.zoneId === 3 || saved.zoneId === 4) {
+        this.zoneId = saved.zoneId;
+        const layout = ZONE_LAYOUTS[saved.zoneId];
+        this.player.x = layout.spawn.x;
+        this.player.y = layout.spawn.y;
+        if (saved.zoneId === 2) {
+          this.zone1ArchUnlocked = true;
+          this.familiars.updateConfig(
+            structuredClone(PRESET_FAMILIAR_CONFIGS.chaos_demo) as FamiliarSwarmConfig
+          );
+          this.syncDojoFollowers();
+          if (this.isAllDojoTrained()) {
+            this.zone2ArchUnlocked = true;
+          } else {
+            this.zone2LessonDelay = 0.6;
+          }
+        } else if (saved.zoneId >= 3) {
+          this.familiars.unlockAll();
+          if (saved.zoneId === 3) this.spawnZone3Pack();
+          if (saved.zoneId === 4 && this.completedEncounters.has('z4_hydra_boss')) {
+            this.pushCaption(
+              'Archmage',
+              'Welcome back! You already tamed the Hydra — click it or press E to play the finale again.',
+              'info'
+            );
+          }
+        }
+      }
+    } catch {
+      // Ignore corrupt storage
+    }
+  }
+
+  private saveProgress(): void {
+    if (this.sandboxMode || typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        PROGRESS_STORAGE_KEY,
+        JSON.stringify({
+          completedEncounters: [...this.completedEncounters],
+          dojoTrained: this.dojoTrained,
+          savedHelperJobs: this.battleArena.getSavedHelperJobs(),
+          zoneId: this.zoneId,
+          habitMastery: this.habitMastery,
+          totalCasts: this.totalCasts,
+          criticalCasts: this.criticalCasts,
+          solidCasts: this.solidCasts,
+          miscasts: this.miscasts,
+          mistakeLog: this.mistakeLog.slice(-20),
+          resolvedReviewHabits: [...this.resolvedReviewHabits],
+          fixedMistakesCount: this.fixedMistakesCount,
+          reviewCleared: this.reviewCleared,
+        })
+      );
+    } catch {
+      // Ignore quota / privacy errors
+    }
+  }
+
+  clearProgress(): void {
+    try {
+      window.localStorage.removeItem(PROGRESS_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    this.battleArena.clearSavedHelperJobs();
+    this.resetGame(false);
+  }
+
+  setStaticOffline(offline: boolean): void {
+    this.staticOffline = offline;
+    this.sfx.setOfflineMode(this.castMode, this.staticOffline, this.serverKeyConfigured);
+  }
+
+  setOfflineMode(mode: 'auto' | 'simulator' | 'live', staticOffline: boolean, serverKeyConfigured: boolean): void {
+    this.castMode = mode;
+    this.staticOffline = staticOffline;
+    this.serverKeyConfigured = serverKeyConfigured;
+    this.sfx.setOfflineMode(mode, staticOffline, serverKeyConfigured);
   }
 
   private createEmptyMastery(): HabitMasteryStats {
@@ -416,6 +604,8 @@ export class GameEngine implements IGameEngine {
     }
 
     this.keys.clear();
+    this.lastBattleMistake = null;
+    this.pendingCastMistakeContext = null;
     this.player.arcaneFocus = false;
     this.prevLitHabits.clear();
     this.mode = 'battle_transition_in';
@@ -455,6 +645,8 @@ export class GameEngine implements IGameEngine {
   private chainBattleEncounter(kind: BattleEncounterKind, between?: () => void): void {
     if (this.transition.active) return;
     this.keys.clear();
+    this.lastBattleMistake = null;
+    this.pendingCastMistakeContext = null;
     this.player.arcaneFocus = false;
     this.mode = 'battle_transition_in';
     this.emitHudSnapshot();
@@ -488,6 +680,8 @@ export class GameEngine implements IGameEngine {
     }
 
     this.keys.clear();
+    this.lastBattleMistake = null;
+    this.pendingCastMistakeContext = null;
     this.player.arcaneFocus = false;
     this.mode = 'battle_transition_out';
     this.emitHudSnapshot();
@@ -518,16 +712,17 @@ export class GameEngine implements IGameEngine {
       this.zone1ArchUnlocked = true;
       this.xp += 60;
       this.tamedImps += 1;
+      this.saveProgress();
       this.exitBattleToExploration(() => {
         this.effects.spawnArcadeSplash(
-          'ZONE 1 COMPLETE!',
-          'Zone 2 Summoning Circle Unlocked!',
+          'STAGE 1 COMPLETE!',
+          'Summoning Circle Unlocked!',
           PALETTE.runeVerification,
           PALETTE.runeGoal
         );
         this.pushCaption(
           'Archmage',
-          'You practised all four habits! Step through the glowing East Archway to the Summoning Circle!',
+          'You practised all four habits! Walk east through the glowing gate to the Summoning Circle.',
           'crit'
         );
         this.sfx.speakHint('Trial complete! Step east into the Summoning Circle!', true);
@@ -550,14 +745,16 @@ export class GameEngine implements IGameEngine {
         this.chainBattleEncounter(nextLesson, () => {
           this.trainDojoFamiliar(famId);
           this.syncDojoFollowers();
+          this.saveProgress();
         });
         return;
       }
-      // The whole team is taught: on to the Garden Ruins
+      // Stay in Zone 2 exploration so the Zone 2 review banner isn't raced by an instant jumpToZone(3)
       this.exitBattleToExploration(() => {
         this.trainDojoFamiliar(famId);
         this.syncDojoFollowers();
-        this.jumpToZone(3);
+        this.zone2ArchUnlocked = true;
+        this.saveProgress();
         this.emitHudSnapshot();
       });
       return;
@@ -566,18 +763,19 @@ export class GameEngine implements IGameEngine {
     if (kind === 'z3_ring_trial') {
       this.xp += 45;
       this.tamedImps += 2;
+      this.saveProgress();
       this.exitBattleToExploration(() => {
         this.player.x = Math.min(this.player.x, 660);
         this.spawnZone3Pack();
         this.effects.spawnArcadeSplash(
           '🛡️ RING TRIAL CLEARED!',
-          'Next: catch the new imp pack for the Swarm Trial',
+          'Next: Team Trial is ready in the ruins',
           PALETTE.runeConstraints,
           PALETTE.runeVerification
         );
         this.pushCaption(
           'Archmage',
-          'Ring Trial cleared! A new pack is roaming the ruins, and some are fakes. Bump into them for the Swarm Trial.',
+          'Ring Trial cleared! Walk up to the next group of imps (or click them) for the Team Trial.',
           'swarm'
         );
         this.emitHudSnapshot();
@@ -589,17 +787,18 @@ export class GameEngine implements IGameEngine {
       this.zone3ArchUnlocked = true;
       this.xp += 60;
       this.tamedImps += 3;
+      this.saveProgress();
       this.exitBattleToExploration(() => {
         this.enemies = [];
         this.effects.spawnArcadeSplash(
-          'COURTYARD CLEARED!!',
-          'Zone 4 Boss Gate Unlocked!',
+          'GARDEN RUINS CLEARED!',
+          'Hydra Temple Gate Unlocked!',
           PALETTE.runeVerification,
           PALETTE.feedbackCrit
         );
         this.pushCaption(
           'Archmage',
-          'Swarm Trial mastered! Step through the East Archway to challenge the Hallucination Hydra!',
+          'Team Trial cleared! Walk east through the archway to meet the Hallucination Hydra.',
           'crit'
         );
         this.fireZoneCompleted(3);
@@ -611,6 +810,7 @@ export class GameEngine implements IGameEngine {
     if (kind === 'z4_hydra_boss') {
       this.xp = Math.max(this.xp + 120, 450);
       this.hydra.hp = 0; // the map bar shows the tamed Hydra
+      this.saveProgress();
       this.exitBattleToExploration(() => {
         this.pushCaption(
           'Archmage',
@@ -626,12 +826,117 @@ export class GameEngine implements IGameEngine {
    * Lessons judge a spell by the lesson's goal, not the general four-habit score: "hit it with
    * fire" is exactly right once the helpers know their jobs. Re-count the last cast to match.
    */
-  private correctCastStats(verdict: 'pass' | 'lucky' | 'miss'): void {
+  private recordMistakeEntry(
+    prompt: string,
+    missingHabit: HabitKey,
+    encounter: EncounterContext,
+    encounterKind: BattleEncounterKind,
+    encounterTitle: string,
+    feedbackLine?: string
+  ): MistakeRecord {
+    const meta = (HABIT_FEEDBACK_META as Record<
+      HabitKey,
+      { defaultWhy: string; defaultFixHint: string }
+    >)[missingHabit];
+    const cleanPrompt = prompt.trim();
+    const cleanedLine = (feedbackLine || '').trim();
+    const why =
+      cleanedLine && cleanedLine.length <= 200 ? cleanedLine : meta.defaultWhy;
+    const existing = this.mistakeLog.find(
+      (m) =>
+        !m.resolved &&
+        m.encounterKind === encounterKind &&
+        m.missingHabit === missingHabit &&
+        m.prompt.toLowerCase() === cleanPrompt.toLowerCase()
+    );
+    if (existing) {
+      existing.whatWentWrong = why;
+      existing.timestamp = Date.now();
+      return existing;
+    }
+    const entry: MistakeRecord = {
+      id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      zoneId: this.zoneId,
+      encounterKind,
+      encounterTitle,
+      prompt: cleanPrompt,
+      missingHabit,
+      whatWentWrong: why,
+      fixHint: meta.defaultFixHint,
+      encounterContext: structuredClone(encounter),
+      requiresSource: Boolean(encounter.sourceArtifact),
+      checkLantern: (encounter.hazards || []).some((h) => /lantern/i.test(h)),
+      resolved: false,
+      timestamp: Date.now(),
+    };
+    this.mistakeLog.push(entry);
+    if (this.mistakeLog.length > 20) {
+      this.mistakeLog = this.mistakeLog.slice(-20);
+    }
+    return entry;
+  }
+
+  private correctCastStats(
+    verdict: 'pass' | 'lucky' | 'miss',
+    detail?: { missingHabit?: HabitKey | null; feedbackLine?: string; creditedHabits?: HabitKey[] }
+  ): void {
+    if (this.pendingCastMistakeContext && !this.pendingCastMistakeContext.reconciled) {
+      const ctx = this.pendingCastMistakeContext;
+      ctx.reconciled = true;
+      // Revert provisional counts applied before the battle judge ran
+      for (const [key, delta] of Object.entries(ctx.provisionalDeltas) as Array<[HabitKey, number]>) {
+        const entry = this.habitMastery[key];
+        entry.count = Math.max(0, entry.count - 1);
+        entry.totalScore = Math.max(0, entry.totalScore - delta);
+        entry.avgScore = entry.count > 0 ? entry.totalScore / entry.count : 0;
+      }
+      if (verdict === 'pass') {
+        const creditedSet = detail?.creditedHabits ? new Set<HabitKey>(detail.creditedHabits) : null;
+        for (const key of ctx.requiredHabits) {
+          const passed = creditedSet ? creditedSet.has(key) : Boolean(ctx.evaluatedPassed[key]);
+          const entry = this.habitMastery[key];
+          entry.count += 1;
+          entry.totalScore += passed ? 1 : 0;
+          entry.avgScore = entry.totalScore / entry.count;
+        }
+        this.lastBattleMistake = null;
+        this.pendingCastMistakeContext = null;
+        this.saveProgress();
+      } else {
+        const missingHabit: HabitKey =
+          detail?.missingHabit ?? ctx.missing[0] ?? 'clear_goal';
+        for (const key of ctx.requiredHabits) {
+          const passed = key === missingHabit ? false : Boolean(ctx.evaluatedPassed[key]);
+          const entry = this.habitMastery[key];
+          entry.count += 1;
+          entry.totalScore += passed ? 1 : 0;
+          entry.avgScore = entry.totalScore / entry.count;
+        }
+        this.lastBattleMistake = this.recordMistakeEntry(
+          ctx.prompt,
+          missingHabit,
+          ctx.encounter,
+          ctx.encounterKind,
+          ctx.encounterTitle,
+          detail?.feedbackLine
+        );
+        this.saveProgress();
+      }
+    } else if (verdict === 'pass') {
+      this.lastBattleMistake = null;
+      this.pendingCastMistakeContext = null;
+    }
     const cast = this.statsCast;
-    if (!cast) return;
+    if (!cast) {
+      this.emitHudSnapshot();
+      return;
+    }
     this.statsCast = null;
     const should = lessonCastOutcome(cast.outcome, verdict);
-    if (should === cast.outcome) return;
+    if (should === cast.outcome) {
+      this.emitHudSnapshot();
+      return;
+    }
     const bump = (o: 'critical' | 'solid' | 'miscast', by: number) => {
       if (o === 'critical') this.criticalCasts += by;
       else if (o === 'solid') this.solidCasts += by;
@@ -677,6 +982,40 @@ export class GameEngine implements IGameEngine {
       const r = this.promptBubbleRect;
       if (r && canvasX >= r.x && canvasX <= r.x + r.w && canvasY >= r.y && canvasY <= r.y + r.h) {
         this.triggerInteract();
+        return;
+      }
+      // Click-to-start when clicking directly on an encounter target
+      const layout = ZONE_LAYOUTS[this.zoneId];
+      if (
+        this.zoneId === 1 &&
+        !this.completedEncounters.has('z1_tutorial') &&
+        layout.dummyPos &&
+        Math.hypot(canvasX - layout.dummyPos.x, canvasY - layout.dummyPos.y) < 72
+      ) {
+        this.startBattleEncounter('z1_tutorial');
+        return;
+      }
+      if (
+        this.zoneId === 3 &&
+        this.zone3Pack &&
+        this.getNextZone3EncounterKind() &&
+        Math.hypot(canvasX - this.zone3Pack.x, canvasY - this.zone3Pack.y) < 92
+      ) {
+        const nextZ3 = this.getNextZone3EncounterKind();
+        if (nextZ3) this.startBattleEncounter(nextZ3);
+        return;
+      }
+      if (
+        this.zoneId === 4 &&
+        Math.hypot(canvasX - this.hydra.x, canvasY - this.hydra.y) < 130
+      ) {
+        this.startBattleEncounter('z4_hydra_boss');
+        return;
+      }
+      // Otherwise click anywhere to walk there (tablet / mouse friendly)
+      if (!(this.zoneId === 2 && !this.isAllDojoTrained())) {
+        const clamped = resolveWorldCollisions(canvasX, canvasY, 18, layout);
+        this.walkTarget = { x: clamped.x, y: clamped.y };
       }
       return;
     }
@@ -702,8 +1041,6 @@ export class GameEngine implements IGameEngine {
     if (open) {
       this.keys.clear();
       this.sfx.playShrine();
-      // Entering Shrine unlocks all 3 Familiars so player can configure them
-      this.familiars.unlockAll();
       this.resolve = this.maxResolve;
     }
     this.emitHudSnapshot();
@@ -931,6 +1268,7 @@ export class GameEngine implements IGameEngine {
       zoneId,
       zoneName: ZONE_LAYOUTS[zoneId].name,
       casts: zoneCasts.length > 0 ? zoneCasts : [...this.castHistory],
+      mistakes: this.mistakeLog.filter((m) => m.zoneId === zoneId),
     });
   }
 
@@ -1064,6 +1402,8 @@ export class GameEngine implements IGameEngine {
     }
     this.mode = 'exploration';
     this.battleArena.reset();
+    this.lastBattleMistake = null;
+    this.pendingCastMistakeContext = null;
     this.encounterTriggerCooldown = 1.2;
     playtest.log('zone-enter', { zone: zoneId, from: this.zoneId });
     this.zoneId = zoneId;
@@ -1109,6 +1449,10 @@ export class GameEngine implements IGameEngine {
     } else if (zoneId === 3) {
       this.familiars.unlockAll();
       this.replaceChaosHelpers();
+      // If teacher jumped straight to Zone 3 without playing Zone 2, seed sensible default jobs
+      if (!this.isAllDojoTrained()) {
+        this.battleArena.seedDefaultHelperJobs();
+      }
       this.zone1ArchUnlocked = true;
       this.zone2ArchUnlocked = true;
       this.zone3ArchUnlocked = this.completedEncounters.has('z3_swarm_trial');
@@ -1118,25 +1462,30 @@ export class GameEngine implements IGameEngine {
         this.zone3ArchUnlocked
           ? 'The ruins are safe. Head east through the archway to the Hydra Temple!'
           : this.completedEncounters.has('z3_ring_trial')
-            ? 'A new pack of imps is roaming the ruins, and some are fakes. Bump into them to start the Swarm Trial.'
-            : 'A pack of imps is roaming the ruins! Bump into them to start the Ring Trial.',
+            ? 'Walk up to the imps (or click them) to start the Team Trial.'
+            : 'Walk up to the imps (or click them) to start the Ring Trial.',
         'info'
       );
     } else if (zoneId === 4) {
       this.familiars.unlockAll();
       this.replaceChaosHelpers();
+      if (!this.isAllDojoTrained()) {
+        this.battleArena.seedDefaultHelperJobs();
+      }
       this.zone1ArchUnlocked = true;
       this.zone2ArchUnlocked = true;
       this.zone3ArchUnlocked = true;
       this.hydra.reset();
       this.pushCaption(
         'Archmage',
-        'Zone 4 Boss: Approach the Hydra altar ahead to enter the final Tactical Battle!',
+        'Highland Temple: walk up to the Hydra (or click it) when you are ready!',
         'swarm'
       );
-      this.sfx.speakHint('The Hydra awaits! Find the real head and let your Swarm chain together!');
+      this.sfx.speakHint('The Hydra awaits! Remember to check the Field Scroll before you strike.');
     }
 
+    this.walkTarget = null;
+    this.saveProgress();
     this.familiars.resetPositions(this.player.x, this.player.y);
     this.sfx.playShrine();
     this.emitHudSnapshot();
@@ -1157,6 +1506,8 @@ export class GameEngine implements IGameEngine {
   resetGame(sandbox = false): void {
     this.mode = 'exploration';
     this.battleArena.reset();
+    this.lastBattleMistake = null;
+    this.pendingCastMistakeContext = null;
     this.completedEncounters.clear();
     this.encounterTriggerCooldown = 1.0;
     this.sandboxMode = sandbox;
@@ -1177,6 +1528,12 @@ export class GameEngine implements IGameEngine {
     this.protectionRing = null;
     this.lastCastOutcome = null;
     this.lastMissingHabits = [];
+    this.mistakeLog = [];
+    this.resolvedReviewHabits.clear();
+    this.fixedMistakesCount = 0;
+    this.reviewCleared = false;
+    this.lastBattleMistake = null;
+    this.pendingCastMistakeContext = null;
     this.storyIntroSeen = sandbox;
     this.zone1ArchUnlocked = sandbox;
     this.dojoTrained = {
@@ -1220,7 +1577,15 @@ export class GameEngine implements IGameEngine {
       }
     }
 
-    if (this.zoneId === 4 && !this.completedEncounters.has('z4_hydra_boss') && this.player.x >= 460) {
+    if (this.zoneId === 3 && this.zone3Pack) {
+      const nextZ3 = this.getNextZone3EncounterKind();
+      if (nextZ3 && Math.hypot(this.player.x - this.zone3Pack.x, this.player.y - this.zone3Pack.y) < 175) {
+        this.startBattleEncounter(nextZ3);
+        return true;
+      }
+    }
+
+    if (this.zoneId === 4 && this.player.x >= 460) {
       this.startBattleEncounter('z4_hydra_boss');
       return true;
     }
@@ -1251,7 +1616,7 @@ export class GameEngine implements IGameEngine {
       const prev = ZONE_LAYOUTS[this.zoneId].archwayPrev;
       if (prev) this.jumpToZone(prev.targetZone);
     } else if (prompt.kind === 'archmage') {
-      this.pushCaption('Archmage', 'Master all 4 AI Clarity Runes!', 'info');
+      this.pushCaption('Archmage', 'All 4 habits are ready. Walk up to the training dummy when you are ready!', 'info');
       this.emitHudSnapshot();
     }
   }
@@ -1274,30 +1639,71 @@ export class GameEngine implements IGameEngine {
     this.totalCasts += 1;
     this.lastCastOutcome = result.outcome;
 
-    // Record 4-Habit Mastery stats & detect missing habits for Rune pill shake
+    // Honest Practice Badge math: binary pass rate (0 or 1) ONLY on habits this step asks the learner to write
+    const activeEncounter = this.getEncounterContext();
+    const requiredHabitsList =
+      this.mode === 'battle'
+        ? this.battleArena.getRequiredHabitsForScoring()
+        : activeEncounter.requiredHabits && activeEncounter.requiredHabits.length > 0
+          ? (activeEncounter.requiredHabits as HabitKey[])
+          : (HABIT_KEYS as HabitKey[]);
+    const requiredSet = new Set<HabitKey>(requiredHabitsList);
     const missing: HabitKey[] = [];
-    let passedCount = 0;
     const habitProbs: Record<HabitKey, number> = {
       clear_goal: 0,
       context_pointing: 0,
       constraints_guardrails: 0,
       verification: 0,
     };
+    const evaluatedPassed: Record<HabitKey, boolean> = {
+      clear_goal: false,
+      context_pointing: false,
+      constraints_guardrails: false,
+      verification: false,
+    };
+    const provisionalDeltas: Partial<Record<HabitKey, number>> = {};
     for (const key of HABIT_KEYS as HabitKey[]) {
       const score = result.habits[key];
       if (!score) continue;
       habitProbs[key] = score.probability;
-      const entry = this.habitMastery[key];
-      entry.count += 1;
-      entry.totalScore += score.probability;
-      entry.avgScore = entry.totalScore / entry.count;
-      if (score.passed) {
-        passedCount += 1;
-      } else {
+      const effectivePassed =
+        key === 'verification' && activeEncounter.sourceArtifact
+          ? Boolean(result.sourceVerified)
+          : Boolean(score.passed);
+      evaluatedPassed[key] = effectivePassed;
+      if (requiredSet.has(key)) {
+        const delta = effectivePassed ? 1 : 0;
+        provisionalDeltas[key] = delta;
+        const entry = this.habitMastery[key];
+        entry.count += 1;
+        entry.totalScore += delta;
+        entry.avgScore = entry.totalScore / entry.count;
+      }
+      if (!effectivePassed) {
         missing.push(key);
       }
     }
     this.lastMissingHabits = result.outcome === 'miscast' ? missing : [];
+
+    // Defer mistake logging and banner until BattleArena emits its authoritative verdict
+    // (avoids false red banners on passing helper/team casts and prevents 20-cap eviction).
+    if (this.mode === 'battle') {
+      const bBefore = this.battleArena.getHudState();
+      const orderedRequiredMissing = requiredHabitsList.filter((h) => missing.includes(h));
+      this.lastBattleMistake = null;
+      this.pendingCastMistakeContext = {
+        prompt: transcript.trim(),
+        encounter: activeEncounter,
+        missing: orderedRequiredMissing,
+        requiredHabits: [...requiredHabitsList],
+        evaluatedPassed,
+        provisionalDeltas,
+        reconciled: false,
+        encounterKind: bBefore.encounterKind,
+        encounterTitle: bBefore.training?.title || bBefore.title,
+      };
+    }
+    this.saveProgress();
 
     // Record session cast history for after-zone coaching & Victory badge
     this.castHistory.push({
@@ -1328,146 +1734,11 @@ export class GameEngine implements IGameEngine {
       return;
     }
 
-    // Ignore casts mid-transition
+    // Overworld spellcasting cut from campaign flow (fights happen cleanly inside battles)
     if (this.mode !== 'exploration') {
       return;
     }
-
-    // Mana & XP
-    this.mana = Math.max(0, Math.min(this.maxMana, this.mana + result.manaDelta));
-    this.xp += result.xpReward;
-
-    if (result.wordyDrain) {
-      this.effects.spawnCallout(this.player.x, this.player.y - 54, 'Wordy Drain (-8 MP)', PALETTE.feedbackMiscast, 0.85);
-    }
-
-    // Trigger familiar boosts/misfires
-    this.familiars.applySpellTriggers(result.familiarTriggers, this.effects);
-
-    // Protection Ring Guardrail Spell Mechanic (outside Zone 2 Dojo)
-    const isRingSpell =
-      this.zoneId !== 2 &&
-      (result.spellSchool === 'arcane_ward' ||
-        /\b(ring|shield|protect|barrier|bubble|around me|guard me)\b/i.test(transcript));
-    if (isRingSpell) {
-      const hasGuardrails = Boolean(result.habits.constraints_guardrails?.passed);
-      const ringElement = this.resolveCastElement(transcript);
-      this.activateProtectionRing(ringElement, hasGuardrails);
-
-      if (!hasGuardrails && result.outcome === 'miscast') {
-        this.miscasts += 1;
-        this.comboStreak = 0;
-        const tip =
-          "Your ring stayed pinned! Add a guardrail like 'moves with me, don't hurt me' so it follows you safely.";
-        this.pushCaption('Archmage', tip, 'miscast');
-        this.sfx.speakHint(tip, true);
-        this.emitHudSnapshot();
-        return;
-      }
-    }
-
-    // Handle Miscast (< 0.55)
-    if (result.outcome === 'miscast') {
-      this.miscasts += 1;
-      this.comboStreak = 0;
-      this.player.wandWobbleTimer = 0.65;
-      this.sfx.playMiscast();
-      this.effects.spawnMiscastPuff(this.player.x + this.player.facingX * 26, this.player.y - 6);
-      this.effects.spawnCallout(this.player.x, this.player.y - 40, 'Miscast! +5 XP', PALETTE.feedbackMiscast, 1.0);
-
-      // Zone 1: if an Imp is alive and player tried attacking it, make the Imp visibly react!
-      const aliveZone1Imp =
-        this.zoneId === 1 ? this.enemies.find((e) => e.hp > 0 && e.poofTimer <= 0) : undefined;
-      if (aliveZone1Imp && /\b(imp|hit|attack|banish|zap)\b/i.test(transcript)) {
-        aliveZone1Imp.hitFlash = 0.24;
-        aliveZone1Imp.callout = 'Almost! Add a rule!';
-        aliveZone1Imp.calloutTimer = 2.4;
-        const dx = aliveZone1Imp.x - this.player.x;
-        const dy = aliveZone1Imp.y - this.player.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const knocked = resolveWorldCollisions(
-          aliveZone1Imp.x + (dx / dist) * 18,
-          aliveZone1Imp.y + (dy / dist) * 18,
-          aliveZone1Imp.r,
-          ZONE_LAYOUTS[1]
-        );
-        aliveZone1Imp.x = knocked.x;
-        aliveZone1Imp.y = knocked.y;
-        this.effects.spawnMiscastPuff(aliveZone1Imp.x, aliveZone1Imp.y);
-        this.effects.spawnRipple(aliveZone1Imp.x, aliveZone1Imp.y, 34, PALETTE.feedbackMiscast, 0.3, 2.2);
-      }
-
-      // Spawn goofy Imp (capped at 2 miscast imps; skip in Zone 2 Dojo)
-      const currentMiscastImps = this.enemies.filter((e) => e.fromMiscast && e.hp > 0).length;
-      if (this.zoneId !== 2 && result.spawnHallucinationImp && currentMiscastImps < 2) {
-        const spawnX = Math.min(ZONE_LAYOUTS[this.zoneId].bounds.right - 60, this.player.x + 120);
-        const spawnY = this.player.y + (Math.random() - 0.5) * 60;
-        this.spawnImp(spawnX, spawnY, false, true, 'Ooh, a butterfly!');
-      }
-
-      this.pushCaption('Archmage', result.coachTip, 'miscast');
-      if (result.coachTip) {
-        this.sfx.speakHint(result.coachTip, true);
-      }
-      this.emitHudSnapshot();
-      return;
-    }
-
-    // Solid (0.55-0.84) or Critical Clarity (>= 0.85)
-    const isCrit = result.outcome === 'critical';
-    const castElement = this.resolveCastElement(transcript);
-    if (isCrit) {
-      this.criticalCasts += 1;
-      this.comboStreak += 1;
-      this.sfx.playCrit();
-    } else {
-      this.solidCasts += 1;
-      this.comboStreak += 1;
-      this.sfx.playSolid();
-    }
-
-    // Japanese Arcade Splashes on 4/4 Clarity, Critical Cast, and Combo Milestones
-    if (this.zoneId !== 2) {
-      if (passedCount === 4) {
-        this.effects.spawnArcadeSplash(
-          '4/4 FULL CLARITY!!',
-          'All 4 AI Runes Locked!',
-          PALETTE.feedbackCrit,
-          PALETTE.runeVerification
-        );
-      } else if (isCrit) {
-        this.effects.spawnArcadeSplash(
-          'CRITICAL CAST!',
-          `+${result.xpReward} XP • Mana Refund!`,
-          PALETTE.feedbackCrit,
-          PALETTE.runeGoal
-        );
-      } else if (this.comboStreak >= 3 && (this.comboStreak === 3 || this.comboStreak % 2 === 1)) {
-        this.effects.spawnArcadeSplash(
-          `${this.comboStreak}x CLARITY CHAIN!`,
-          'Precision Streak!',
-          PALETTE.runeContext,
-          PALETTE.feedbackCrit
-        );
-      }
-    }
-
-    const mult = isCrit
-      ? this.familiars.blackboard.resonanceActive
-        ? IMPACT_MULTIPLIERS.CRITICAL_SWARM_RESONANCE
-        : IMPACT_MULTIPLIERS.CRITICAL
-      : IMPACT_MULTIPLIERS.SOLID;
-    const baseClarityPower = 48 * mult;
-
-    // Resolve spell against current zone target
-    if (this.zoneId === 1) {
-      this.resolveZone1Spell(isCrit, baseClarityPower, transcript, result, castElement);
-    } else if (this.zoneId === 2 || this.zoneId === 3) {
-      this.resolveMapImpSpell(isCrit, baseClarityPower, result, castElement);
-    } else {
-      this.resolveZone4HydraSpell(isCrit, baseClarityPower, transcript, result, castElement);
-    }
-
+    this.pushCaption('Archmage', 'Walk up to the training dummy or enemies (or click them) to cast spells.', 'info');
     this.emitHudSnapshot();
   }
 
@@ -1697,11 +1968,7 @@ export class GameEngine implements IGameEngine {
     });
   }
 
-  /**
-   * Zone 3 imps roam the ruins as one pack, circling each other (like the old imp waves).
-   * Bumping into the pack starts the next trial: the first pack is the Ring Trial, the second
-   * (with see-through decoys) the Swarm Trial.
-   */
+  /** Calm stationary imp group at the ruins courtyard (unified start rule: no ambush). */
   private spawnZone3Pack(): void {
     this.enemies = [];
     this.hazards = [];
@@ -1710,8 +1977,7 @@ export class GameEngine implements IGameEngine {
       this.zone3Pack = null;
       return;
     }
-    // Start on the east side of the patrol loop, away from the player
-    this.zone3Pack = packStart();
+    this.zone3Pack = { x: 790, y: 355, patrol: 0, spin: 0 };
     const members = ruinsPackMembers(next);
     members.forEach((m, i) => {
       this.spawnImp(this.zone3Pack!.x, this.zone3Pack!.y, m.mirage, false, m.callout);
@@ -1720,11 +1986,10 @@ export class GameEngine implements IGameEngine {
     this.placeZone3Pack(ZONE_LAYOUTS[3]);
   }
 
-  /** Move the pack along its patrol loop; it gets curious and comes at a player who walks close. */
+  /** Gentle idle bobbing in place — never chases or ambushes the player. */
   private updateZone3Pack(dt: number, layout: (typeof ZONE_LAYOUTS)[ZoneId]): void {
     if (!this.zone3Pack || dt <= 0) return;
-    const { x, y, patrol, spin } = stepPack(this.zone3Pack, this.player, dt, this.encounterTriggerCooldown <= 0);
-    this.zone3Pack = { x, y, patrol, spin };
+    this.zone3Pack.spin += dt * 0.55;
     this.placeZone3Pack(layout);
   }
 
@@ -1743,23 +2008,23 @@ export class GameEngine implements IGameEngine {
     }
   }
 
-  /** Did the player walk into the roaming pack? */
+  /** Did the player walk into the roaming pack? (Unused now — unified calm confirm bubble.) */
   private touchingZone3Pack(): boolean {
-    return packTouchesPlayer(this.enemies, this.player);
+    return false;
   }
 
-  private triggerVictory(): void {
-    const avgAll =
-      (HABIT_KEYS as HabitKey[]).reduce((acc, k) => acc + this.habitMastery[k].avgScore, 0) / 4;
-    const rank =
-      avgAll >= 0.8
-        ? 'Grand Promptmancer (S)'
-        : avgAll >= 0.65
-          ? 'Master Rune Weaver (A)'
-          : 'Rising Swarm Keeper (B)';
-
-    this.victorySummary = {
-      rank,
+  private buildVictorySummaryObject(allReviewItemsCleared = false): VictorySummary {
+    const habitsPct = Object.fromEntries(
+      (HABIT_KEYS as HabitKey[]).map((k) => [k, Math.round(this.habitMastery[k].avgScore * 100)])
+    ) as Record<HabitKey, number>;
+    const effectiveCleared = this.reviewCleared || allReviewItemsCleared;
+    const grade = evaluatePassingGrade(
+      habitsPct,
+      [...this.resolvedReviewHabits],
+      effectiveCleared
+    );
+    return {
+      rank: grade.rankTitle,
       totalXp: this.xp,
       totalCasts: this.totalCasts,
       criticalCasts: this.criticalCasts,
@@ -1769,10 +2034,49 @@ export class GameEngine implements IGameEngine {
       hydraTamed: true,
       habitMastery: structuredClone(this.habitMastery),
       castHistory: structuredClone(this.castHistory),
+      mistakes: structuredClone(this.mistakeLog),
+      resolvedReviewHabits: [...this.resolvedReviewHabits],
+      fixedMistakesCount: this.fixedMistakesCount,
+      reviewCleared: effectiveCleared,
     };
+  }
+
+  private triggerVictory(): void {
+    this.victorySummary = this.buildVictorySummaryObject(false);
     this.victoryOpen = true;
     this.callbacks.onVictory?.(this.victorySummary);
     this.emitHudSnapshot();
+  }
+
+  recordMistakeReviewFix(
+    mistakeId: string,
+    habit: HabitKey,
+    allCleared = false
+  ): VictorySummary | null {
+    const match = this.mistakeLog.find((m) => m.id === mistakeId);
+    if (match) match.resolved = true;
+    this.resolvedReviewHabits.add(habit);
+    this.fixedMistakesCount += 1;
+    const entry = this.habitMastery[habit];
+    if (entry) {
+      entry.count += 1;
+      entry.totalScore += 1;
+      entry.avgScore = entry.totalScore / entry.count;
+    }
+    if (allCleared) {
+      const habitsPct = Object.fromEntries(
+        (HABIT_KEYS as HabitKey[]).map((k) => [k, Math.round(this.habitMastery[k].avgScore * 100)])
+      ) as Record<HabitKey, number>;
+      if (evaluatePassingGrade(habitsPct, [...this.resolvedReviewHabits], true).passed) {
+        this.reviewCleared = true;
+      }
+    }
+    this.saveProgress();
+    if (this.victoryOpen || this.victorySummary) {
+      this.victorySummary = this.buildVictorySummaryObject(this.reviewCleared || allCleared);
+    }
+    this.emitHudSnapshot();
+    return this.victorySummary;
   }
 
   private pushCaption(
@@ -1816,10 +2120,6 @@ export class GameEngine implements IGameEngine {
 
     if (key === 'e' && !this.shrineOpen && !this.paused && !this.victoryOpen) {
       this.triggerInteract();
-    } else if (key === 'shift' && !this.shrineOpen && !this.paused && !this.victoryOpen) {
-      this.tryArcaneHop();
-    } else if ((key === '1' || key === '2' || key === '3') && !this.player.arcaneFocus && !this.shrineOpen) {
-      this.pingFamiliar(Number(key) as 1 | 2 | 3);
     }
   }
 
@@ -1954,10 +2254,25 @@ export class GameEngine implements IGameEngine {
       if (this.keys.has('s') || this.keys.has('arrowdown')) iy += 1;
       if (this.keys.has('a') || this.keys.has('arrowleft')) ix -= 1;
       if (this.keys.has('d') || this.keys.has('arrowright')) ix += 1;
+      // Keyboard movement cancels any click-to-walk target
+      if (ix !== 0 || iy !== 0) {
+        this.walkTarget = null;
+      } else if (this.walkTarget) {
+        const dx = this.walkTarget.x - this.player.x;
+        const dy = this.walkTarget.y - this.player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 10) {
+          ix = dx / dist;
+          iy = dy / dist;
+        } else {
+          this.walkTarget = null;
+        }
+      }
       // Zone 2 has no walking: the helper lessons run back to back
       if (this.zoneId === 2 && !this.isAllDojoTrained()) {
         ix = 0;
         iy = 0;
+        this.walkTarget = null;
       }
 
       if (this.player.hopTimer > 0) {
@@ -2042,25 +2357,10 @@ export class GameEngine implements IGameEngine {
       this.updateHazards(dt, layout);
     }
 
-    // Update Zone 4 Hallucination Hydra (only in exploration if boss already tamed; otherwise battleArena runs combat)
+    // Update Zone 4 Hallucination Hydra only once tamed (no legacy overworld combat)
     if (this.zoneId === 4 && dt > 0 && this.completedEncounters.has('z4_hydra_boss')) {
-      this.hydra.update({
-        dt,
-        time: this.elapsedTime,
-        playerX: this.player.x,
-        playerY: this.player.y,
-        familiars: this.familiars,
-        hazards: this.hazards,
-        effects: this.effects,
-        sfx: this.sfx,
-        onCoachCaption: (speaker, text, tone) => this.pushCaption(speaker, text, tone),
-        onPlayerPushedByBreath: () => {
-          this.player.x = Math.max(layout.bounds.left + 24, this.player.x - 55);
-          this.player.dizzyTimer = 1.5;
-          // Do NOT cancel arcaneFocus on Hydra breath pushback!
-          this.sfx.playMiscast();
-        },
-      });
+      this.hydra.tamed = true;
+      this.hydra.tameAnimProgress = Math.min(1, this.hydra.tameAnimProgress + dt / 0.6);
     }
 
     // Update Effects
@@ -2442,9 +2742,20 @@ export class GameEngine implements IGameEngine {
     ) {
       return { label: 'Ready to train?', kind: 'battle' };
     }
-    // Zone 3 has no "start?" bubble: bumping into the roaming imp pack starts the trial
-    if (this.zoneId === 4 && !this.completedEncounters.has('z4_hydra_boss') && this.player.x >= 460) {
-      return { label: 'Face the Hydra?', kind: 'battle' };
+    if (this.zoneId === 3 && this.zone3Pack) {
+      const nextZ3 = this.getNextZone3EncounterKind();
+      if (nextZ3 && Math.hypot(this.player.x - this.zone3Pack.x, this.player.y - this.zone3Pack.y) < 175) {
+        return {
+          label: nextZ3 === 'z3_ring_trial' ? 'Start Ring Trial?' : 'Start Team Trial?',
+          kind: 'battle',
+        };
+      }
+    }
+    if (this.zoneId === 4 && this.player.x >= 460) {
+      return {
+        label: this.completedEncounters.has('z4_hydra_boss') ? 'Replay Hydra?' : 'Face the Hydra?',
+        kind: 'battle',
+      };
     }
     if (layout.archwayNext) {
       const unlocked =
@@ -2488,6 +2799,7 @@ export class GameEngine implements IGameEngine {
             hazards: tg.hazards,
             activeFamiliars,
             requiredHabits: tg.requiredHabits as HabitKey[],
+            sourceArtifact: tg.sourceArtifact,
           };
         }
         case 'z2_dojo_scout':
@@ -2503,6 +2815,7 @@ export class GameEngine implements IGameEngine {
             hazards: hl.hazards,
             activeFamiliars,
             requiredHabits: hl.requiredHabits as HabitKey[],
+            sourceArtifact: hl.sourceArtifact,
             aiTips: false, // lesson lines coach here; 4 AI tips per spell would go unused
           };
         }
@@ -2536,10 +2849,16 @@ export class GameEngine implements IGameEngine {
             zoneId: 'zone4_hydra',
             lessonId: 'battle_z4_hydra_boss',
             targetName: 'Hydra head',
-            targetWeakSpot: 'the real head is solid; the two mirage heads are see-through',
-            hazards: ['mirage heads'],
+            targetWeakSpot: 'all three heads look solid; read the Field Scroll to find which one is real',
+            hazards: ['Temple Lantern', 'boasting fake heads'],
             activeFamiliars,
-            requiredHabits: ['clear_goal', 'context_pointing', 'verification'],
+            requiredHabits: [
+              'clear_goal',
+              'context_pointing',
+              'constraints_guardrails',
+              'verification',
+            ],
+            sourceArtifact: 'Field Scroll: Real Hydra heads never boast.',
           };
         }
       }
@@ -2588,9 +2907,10 @@ export class GameEngine implements IGameEngine {
       lessonId: 'hydra_swarm_boss',
       targetName: 'Hydra',
       targetWeakSpot: `${realHead.weaknessElement} collar rune`,
-      hazards: ['Decoy', 'glitter breath'],
+      hazards: ['Temple Lantern', 'boasting fake heads'],
       activeFamiliars,
       requiredHabits: ['clear_goal', 'context_pointing', 'constraints_guardrails', 'verification'],
+      sourceArtifact: 'Field Scroll: Real Hydra heads never boast.',
     };
   }
 
@@ -2645,6 +2965,7 @@ export class GameEngine implements IGameEngine {
       sandboxMode: this.sandboxMode,
       lastCastOutcome: this.lastCastOutcome,
       lastMissingHabits: this.lastMissingHabits,
+      lastBattleMistake: this.lastBattleMistake,
       mode: this.mode,
       battle: this.mode === 'battle' ? this.battleArena.getHudState() : null,
     };
@@ -2726,7 +3047,7 @@ export class GameEngine implements IGameEngine {
     if (!prompt) return;
     const isBattle = prompt.kind === 'battle';
     const title = isBattle ? prompt.label : prompt.label.replace(/^Press \[E\] to /i, '');
-    const sub = isBattle ? "Press E, click here, or say 'yes'" : 'Press E or click';
+    const sub = isBattle ? 'Press E or click' : 'Press E or click';
     ctx.save();
     ctx.font = '800 17px Inter, system-ui, sans-serif';
     const tw = ctx.measureText(title).width;

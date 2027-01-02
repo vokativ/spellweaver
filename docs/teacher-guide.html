@@ -363,21 +363,21 @@
   <div class="container">
     <!-- Hero -->
     <header class="hero">
-      <div class="hero-badge">All-Ages AI Literacy &bull; 20&ndash;30 Min Classroom Lesson</div>
+      <div class="hero-badge">All-Ages AI Literacy &bull; About 30 Min Classroom Lesson</div>
       <h1>Spellweaver &mdash; Teacher Classroom Guide</h1>
       <p class="lead">
-        A sunlit, cartoon-fantasy browser RPG that teaches students the <strong>4 Core AI Prompting Habits</strong>
-        and <strong>Multi-Agent Teamwork</strong> through live play &mdash; zero jargon, zero scary visuals, and zero quizzes.
+        A calm, cartoon-fantasy browser game that teaches the <strong>4 habits for using AI well</strong>
+        and <strong>teamwork with AI helpers</strong> through live play &mdash; no scary visuals and no quizzes.
       </p>
       <div class="hero-actions no-print">
-        <a class="btn btn-primary" href="setup-guide.html">
-          Run It Yourself
+        <a class="btn btn-primary" href="play/?for=school">
+          Play Offline (School)
         </a>
         <button class="btn btn-secondary" type="button" onclick="window.print()">
           Print / Save as PDF
         </button>
-        <a class="btn btn-ghost" href="setup-guide.html">
-          Self-Hosting &amp; API Key Setup
+        <a class="btn btn-ghost" href="classroom-sheet.html">
+          1-Page Desk Sheet
         </a>
       </div>
     </header>
@@ -389,31 +389,37 @@
         <li>
           <label>
             <input type="checkbox" />
-            <span><strong>Share the Class Link:</strong> Give students the <strong>class link</strong> (it ends in <code>?class=&hellip;</code>), not the bare address: only that link lets them use your Gemini key. Running it from your laptop (<code>npm run classroom</code>) prints the link; students on the same Wi-Fi open it and type their spells. A Google Cloud Run link works on any network and lets students speak spells too. Not sure which to use? See <a href="setup-guide.html#paths">Choose How Your Class Plays</a>. No student logins or downloads needed.</span>
+            <span><strong>Under-18 Classrooms (Recommended):</strong> Play in <strong>Offline Mode with keyboard typing</strong> &mdash; free, no API keys, and typed spells stay on the device. Google&rsquo;s <a href="https://aistudio.google.com/docs/terms">Gemini API terms</a> require users to be 18+ and restrict apps likely to be accessed by under-18s. Offline Mode matches clear English words &mdash; if a creative spell fizzles, try a plainer verb like <em>hit</em>, <em>protect</em>, or <em>check</em>. The hosted <code>/play/</code> link is always offline and cannot take an API key.</span>
           </label>
         </li>
         <li>
           <label>
             <input type="checkbox" />
-            <span><strong>Noisy Room or No Microphones?</strong> Press <code>Esc</code> (or click &#9881;&#65039; Settings) and toggle <strong>Classroom Silent Mode</strong> &mdash; or press <code>Enter</code> to type spells and click quick-cast starter chips.</span>
+            <span><strong>Optional Adult Live Mode (18+):</strong> If your IT team hosts it with a Gemini key, share the <strong>class link</strong> they give you (it ends in <code>?class=&hellip;</code>). No logins or downloads needed. See <a href="setup-guide.html#paths">Choose How Your Class Plays</a>.</span>
           </label>
         </li>
         <li>
           <label>
             <input type="checkbox" />
-            <span><strong>Sensory-Friendly Default:</strong> <strong>Calm Reduced-Motion</strong> is ON by default, and multi-line captions show every Archmage tip clearly even when muted.</span>
+            <span><strong>Noisy Room or No Microphones?</strong> Open Settings &#9881;&#65039; and turn on <strong>Classroom Silent Mode</strong> &mdash; students simply press <code>Enter</code> to type spells. (Typing also keeps audio off external browser speech services.)</span>
           </label>
         </li>
         <li>
           <label>
             <input type="checkbox" />
-            <span><strong>Student Privacy Note:</strong> The Photo-to-Wizard Avatar feature is <strong>100% opt-in</strong> and photos are never saved on the server. Students can simply pick a <strong>Spirit Animal</strong> and <strong>Element</strong> instead.</span>
+            <span><strong>Sensory-Friendly Default:</strong> <strong>Calm Reduced-Motion</strong> is ON by default, and clear captions show every wizard tip even when muted.</span>
           </label>
         </li>
         <li>
           <label>
             <input type="checkbox" />
-            <span><strong>Teacher Shortcut:</strong> Use the top-bar <strong>Zone Jump</strong> tabs (<code>Z1 Trial</code>, <code>Z2 Circle</code>, <code>Z3 Arena</code>, <code>Z4 Boss</code>) to demo or jump to any lesson beat.</span>
+            <span><strong>Shared Computer Reset:</strong> Between classes, click <strong>Settings &rarr; Reset Progress (Shared Computer)</strong> to clear saved stages, helper lessons, and any saved key.</span>
+          </label>
+        </li>
+        <li>
+          <label>
+            <input type="checkbox" />
+            <span><strong>Teacher Shortcut:</strong> Use the top-bar <strong>Teacher &#9662;</strong> menu (<code>Stage 1</code>&ndash;<code>Stage 4</code>) to demo or jump straight to any lesson beat.</span>
           </label>
         </li>
       </ul>
@@ -421,44 +427,44 @@
 
     <!-- 4-Rune Cheat Sheet -->
     <section class="card">
-      <h2>The 4 Runes of Clarity (Quick Cheat Sheet)</h2>
+      <h2>The 4 Habits of Clarity (Quick Cheat Sheet)</h2>
       <div class="rune-grid">
         <div class="rune-box rune-goal">
-          <h3>1. Clear Goal</h3>
+          <h3>1. What (Goal)</h3>
           <p>Say the exact action or outcome you want instead of vague wishes like <em>"Do magic!"</em></p>
         </div>
         <div class="rune-box rune-context">
-          <h3>2. Context Pointing</h3>
-          <p>Say WHICH one: point to what is actually on screen (the solid dummy, not the see-through mirage).</p>
+          <h3>2. Which (Context)</h3>
+          <p>Point to what is actually on screen (the solid dummy, not the see-through mirage).</p>
         </div>
         <div class="rune-box rune-guardrail">
-          <h3>3. Guardrails</h3>
-          <p>Say what to AVOID: add safety limits and boundaries (<em>"don't touch the lanterns"</em>, <em>"moves with me"</em>, <em>"doesn't hurt me"</em>).</p>
+          <h3>3. Avoid (Guardrails)</h3>
+          <p>Add safety limits and boundaries (<em>"don't touch the lanterns"</em>, <em>"moves with me"</em>, <em>"doesn't hurt me"</em>).</p>
         </div>
         <div class="rune-box rune-verify">
-          <h3>4. Verification</h3>
-          <p>Ask it to CHECK which one is real, so look-alike fakes and <strong>Decoys</strong> are caught before casting.</p>
+          <h3>4. Check the Field Scroll (Verification)</h3>
+          <p>Point to a real source of truth &mdash; in the game, the <strong>Field Scroll</strong> card &mdash; instead of asking AI &ldquo;are you sure?&rdquo;, then open the source yourself.</p>
         </div>
       </div>
     </section>
 
     <!-- Warm-Up -->
     <section class="card">
-      <h2>2. Warm-Up: The Illuminated Scroll <span class="time-pill">2 Min</span></h2>
+      <h2>2. Warm-Up: First-Time Intro <span class="time-pill">2 Min</span></h2>
       <div class="lesson-grid">
         <div>
           <p>
-            On initial load, the <strong>Chapter 1 Chronicle Scroll</strong> welcomes students into the Observatory Meadow.
+            On initial load, the welcome screen introduces the four habits in plain English and keeps the setup calm.
           </p>
           <ol>
-            <li>Have students pick their favorite <strong>Element</strong> (Fire, Thunder, Water, Rock) and <strong>Spirit Animal</strong> (Owl, Fox, Wolf, Dragon, Cat).</li>
-            <li>Click <strong>Enter the Trial</strong> (this first click also unlocks the gentle medieval soundtrack and Archmage voice).</li>
-            <li>Explain the 3 core controls: <code>WASD</code> / Arrows to move, <code>Space</code> for Voice Casting (with 20s slow-motion Bullet Time), or <code>Enter</code> for Silent Keyboard Mode.</li>
+            <li>Have students pick their favorite <strong>Spell Color</strong> (Fire, Lightning, Water, Rock) and choose <strong>School</strong> or <strong>Work</strong> examples (no age collected; teachers can also add <code>?for=school</code> or <code>?for=work</code> to the URL).</li>
+            <li>Choose <strong>Type Instead (No Mic)</strong> for quiet classrooms or under-18 offline sessions, or <strong>Turn on Microphone</strong> for adult/headset demos.</li>
+            <li>Click <strong>Start Playing</strong>. Explain the controls: <code>WASD</code> / Arrows or <strong>click anywhere</strong> to walk, <code>E</code> (or click the target) to start a fight, and <code>Enter</code> to write spells in battle.</li>
           </ol>
         </div>
         <figure class="shot-figure">
-          <img src="screenshots/01-chapter1-scroll.png" alt="Chapter 1 Illuminated Chronicle Scroll with Element and Spirit Animal pickers" />
-          <figcaption>Chapter 1 Scroll: Element &amp; Spirit Animal pickers + Voice Conduit</figcaption>
+          <img src="screenshots/01-chapter1-scroll.png" alt="First-time Spellweaver welcome screen with spell color, School/Work examples, and mic/keyboard choice" />
+          <figcaption>Welcome screen: pick your spell color, School or Work examples, and mic or typing</figcaption>
         </figure>
       </div>
     </section>
@@ -476,7 +482,7 @@
             <li><strong>Dummy 1 &middot; Say WHAT you want</strong> &mdash; an action and an element.</li>
             <li><strong>Dummy 2 &middot; Say WHICH one</strong> &mdash; one dummy is a see-through mirage; name the solid one or where it stands.</li>
             <li><strong>Dummy 3 &middot; Say what to AVOID</strong> &mdash; glass lanterns crack if the spell splashes.</li>
-            <li><strong>Dummy 4 &middot; Ask it to CHECK</strong> &mdash; identical twins; only a check tells them apart.</li>
+            <li><strong>Dummy 4 &middot; Check the Field Scroll</strong> &mdash; identical twins; only checking the <strong>Field Scroll</strong> tells them apart.</li>
             <li><strong>Finale &middot; Everything together</strong> &mdash; a real imp that bites back, no hints.</li>
           </ol>
 
@@ -528,14 +534,14 @@
             <p class="prompt-outcome"><strong>What happens:</strong> <strong>Lanterns safe!</strong> Saying what to avoid kept the splash tight.</p>
           </div>
 
-          <h3>Beat C &mdash; The Twin Check</h3>
+          <h3>Beat C &mdash; The Field Scroll Check</h3>
           <div class="prompt-card safe">
             <div class="prompt-header">
               <span class="prompt-label">Verification Spell (Dummy 4)</span>
-              <button class="copy-btn" type="button" data-copy="Check which dummy is real first, then hit it with fire and don't touch the lanterns">Copy</button>
+              <button class="copy-btn" type="button" data-copy="Check the Field Scroll first, then hit the dummy with fire and don't touch the lanterns">Copy</button>
             </div>
-            <p class="prompt-text">"Check which dummy is real first, then hit it with fire and don't touch the lanterns"</p>
-            <p class="prompt-outcome"><strong>What happens:</strong> <em>"Checked first! Asking it to verify skipped the look-alike."</em> If a student names the right twin without a check, the hit is called out as luck, not skill.</p>
+            <p class="prompt-text">"Check the Field Scroll first, then hit the dummy with fire and don't touch the lanterns"</p>
+            <p class="prompt-outcome"><strong>What happens:</strong> <em>"Scroll checked! You pointed to the real rule and skipped the look-alike."</em> If a student names the right twin without checking the Field Scroll, the hit is called out as luck, not skill.</p>
           </div>
         </div>
         <figure class="shot-figure">
@@ -567,17 +573,13 @@
               <button class="copy-btn" type="button" data-copy="Find the solid purple imp, not the see-through one">Copy</button>
             </div>
             <p class="prompt-text">"Find the solid purple imp, not the see-through one"</p>
-            <p class="prompt-outcome"><strong>Then:</strong> <em>"Protect the lantern"</em> (Ward), <em>"Check which imp is real before we strike"</em> (Critic), and <em>"Take turns and share what you find"</em> (team rule). After teaching, students only need their own spell, like <em>"hit it with fire"</em>.</p>
+            <p class="prompt-outcome"><strong>Then:</strong> <em>"Protect the lantern"</em> (Ward), <em>"Check the Field Scroll before we strike"</em> (Critic), and <em>"Take turns and share what you find"</em> (team rule). After teaching, students only need their own spell, like <em>"hit it with fire"</em>.</p>
           </div>
         </div>
         <div style="display: grid; gap: 14px;">
           <figure class="shot-figure">
             <img src="screenshots/04-zone2-dojo.png" alt="Zone 2 Summoning Circle with the Scout, Ward, and Critic helpers" />
             <figcaption>Zone 2 Summoning Circle: meet and teach the Scout, Ward, and Critic</figcaption>
-          </figure>
-          <figure class="shot-figure">
-            <img src="screenshots/05-summoning-shrine.png" alt="Summoning Shrine console with helper presets" />
-            <figcaption>Optional: the <strong>Swarm</strong> button in the battle bar (Zone 2 lessons and the Swarm Trial) opens the Summoning Shrine to tweak helper settings</figcaption>
           </figure>
         </div>
       </div>
@@ -589,11 +591,11 @@
       <div class="lesson-grid">
         <div>
           <p>
-            In <strong>Zone 3 (Garden Ruins)</strong>, a pack of imps roams the ruins. Bumping into the pack starts each trial:
+            In <strong>Zone 3 (Garden Ruins)</strong>, enemies wait calmly at their stations. Walk over (or click the target) and press <code>E</code> to start each trial:
           </p>
           <ul>
             <li><strong>Ring Trial:</strong> Two Volley Imps fire at the wizard. Students cast a <strong>Protection Ring</strong> that moves with them and doesn't hurt them, so the volley bounces back. Leave out a rule and the game shows exactly what goes wrong.</li>
-            <li><strong>Swarm Trial:</strong> A second pack, with see-through decoys, roams the ruins. The helpers taught in Zone 2 do their jobs (Scout finds the real imp, Ward guards the lantern, Critic pops fakes); students just say what to do.</li>
+            <li><strong>Team Trial:</strong> A second group stands ready with a decoy and a fragile lantern. The helpers taught in Zone 2 do their jobs (Scout finds the real imp, Ward guards the lantern, Critic pops fakes); students just say what to do.</li>
           </ul>
 
           <div class="prompt-card vague">
@@ -618,28 +620,28 @@
             In <strong>Zone 4 (Highland Temple)</strong>, students face the 3-headed <strong>Hallucination Hydra</strong>:
           </p>
           <ul>
-            <li><strong>One Real Head, Two Mirages:</strong> The fake heads boast <em>"I'm definitely real!"</em> &rarr; check which head is real before striking.</li>
-            <li><strong>Shuffling Heads:</strong> The heads shuffle on the Hydra's turn, so students have to find the real one again.</li>
-            <li><strong>Foggy Helpers:</strong> The Hydra's fog confuses the helpers, so they only act when called by name (e.g. <em>"Critic, find the real head"</em>).</li>
+            <li><strong>Three Solid Heads:</strong> All three heads look completely real, and the fakes boast <em>"Trust me, I'm real!"</em> or <em>"Pick me first!"</em> &rarr; check the <strong>Field Scroll</strong> card to spot the real one before striking.</li>
+            <li><strong>Protect the Temple Lantern:</strong> Include a guardrail (like <em>"avoid the Temple Lantern"</em>) so splash damage never shatters it.</li>
+            <li><strong>Shuffling Heads &amp; Foggy Helpers:</strong> The heads shuffle on the Hydra's turn, so students have to check again. The Hydra's fog keeps helpers quiet unless called by name (e.g. <em>"Critic, check the Field Scroll"</em>).</li>
           </ul>
 
           <div class="prompt-card safe">
             <div class="prompt-header">
               <span class="prompt-label">Boss Spell</span>
-              <button class="copy-btn" type="button" data-copy="Critic, find the real head. Then hit the real head">Copy</button>
+              <button class="copy-btn" type="button" data-copy="Check the Field Scroll first, hit the real Hydra head with fire, and avoid the Temple Lantern">Copy</button>
             </div>
-            <p class="prompt-text">"Critic, find the real head. Then hit the real head"</p>
-            <p class="prompt-outcome"><strong>Student Takeaway:</strong> On the Victory modal, click <strong>Download My Wizard Badge (PNG)</strong> to save a personalized 900&times;520 mastery card!</p>
+            <p class="prompt-text">"Check the Field Scroll first, hit the real Hydra head with fire, and avoid the Temple Lantern"</p>
+            <p class="prompt-outcome"><strong>Student Takeaway:</strong> If a student finishes below passing (&lt;75% overall or &lt;60% on any habit), a Duolingo-style <strong>Fix My Mistakes</strong> round lets them mend up to 4 slipped spells first (and in-battle banners offer <strong>Edit &amp; Retry</strong> immediately). Once cleared, click <strong>Download Practice Badge (PNG)</strong> to save a 900&times;520 summary card!</p>
           </div>
         </div>
         <div style="display: grid; gap: 14px;">
           <figure class="shot-figure">
-            <img src="screenshots/hud-cast-to-compact.gif" alt="Animated loop: Compact HUD expands to cast with 4-Rune highlights, fires elemental spell, and collapses back to compact HUD" />
-            <figcaption>Live Flow: Compact HUD &rarr; Expand &amp; 4-Rune Cast &rarr; Elemental Impact &rarr; Collapse</figcaption>
+            <img src="screenshots/mistake-review.png" alt="Duolingo-style Fix My Mistakes follow-up round showing what the learner tried, what went wrong, a Field Scroll clue, and live habit gems" />
+            <figcaption>If a learner finishes below passing, <strong>Fix My Mistakes</strong> walks them through up to 4 slipped spells with instant clues</figcaption>
           </figure>
           <figure class="shot-figure">
-            <img src="screenshots/07-compact-hud-arena.png" alt="Zone 3 Garden Ruins map with roaming imps and inline Familiar badges" />
-            <figcaption>Zone 3 Garden Ruins: imps roam the ruins; bump into the pack to start a trial</figcaption>
+            <img src="screenshots/07-compact-hud-arena.png" alt="Zone 3 Garden Ruins map with trial stations" />
+            <figcaption>Zone 3 Garden Ruins: walk to a station or click it and press <code>E</code> to start each trial</figcaption>
           </figure>
           <figure class="shot-figure">
             <img src="screenshots/06-zone4-hydra.png" alt="Zone 4 Highland Temple Boss Arena with the 3-headed Hallucination Hydra" />
@@ -656,23 +658,21 @@
         <li><strong>Clear Goal:</strong> "When you only said <em>'Do magic!'</em>, why did the spell fizzle? What happens in real life if you tell an AI <em>'Write my essay'</em> without saying the topic, length, or audience?"</li>
         <li><strong>Context Pointing:</strong> "Why did naming the solid dummy work better than letting the magic guess? What clues or background info should you share with an AI before asking a question?"</li>
         <li><strong>Guardrails (Protection Ring):</strong> "Why did a ring without rules stay behind or burn you? What useful rules or limits can you give an AI (reading level, word count, or 'don't guess')?"</li>
-        <li><strong>Verification (Twins &amp; Decoys):</strong> "How did asking for a check stop you from hitting the fake twin? How can you double-check an AI's answer in school or daily life?"</li>
-        <li><strong>Multi-Agent Swarm:</strong> "Why was it easier to tame the Hydra with Scout, Ward, and Critic each doing one clear job instead of one helper doing everything?"</li>
+        <li><strong>Verification (Field Scroll):</strong> "How did checking the Field Scroll stop you from hitting the fake twin or boasting Hydra head? How can you double-check an AI's answer against a real source in school or daily life?"</li>
+        <li><strong>Helper Team:</strong> "Why was it easier to tame the Hydra with Scout, Ward, and Critic each doing one clear job instead of one helper doing everything?"</li>
       </ol>
     </section>
 
     <!-- Helpful Links -->
     <section class="card">
-      <h2>Helpful Links &amp; Optional Gemini API Key Setup</h2>
+      <h2>Printable Handout &amp; Optional Adult Live Setup</h2>
       <p>
-        Spellweaver works out of the box in <strong>Zero-Key Simulator Mode</strong>, or with a free-to-start Gemini API key entered in Settings &#9881;&#65039; (BYOK).
-        A pasted key is stored in the browser and sent to the server hosting the game, which forwards it to Google &mdash; only paste it into an instance you or someone you trust runs:
+        Spellweaver runs in <strong>Offline Mode</strong> for classrooms with no API key needed. If you are running an <strong>adult workshop (18+)</strong> and want Live AI coaching on a self-hosted server, see the <a href="setup-guide.html">Self-Hosting &amp; Setup Guide</a>.
       </p>
       <div class="links-row">
-        <a class="btn btn-primary" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a Gemini API Key (Google AI Studio)</a>
-        <a class="btn btn-ghost" href="https://aistudio.google.com/docs/api-key" target="_blank" rel="noopener">Official API Key Docs</a>
-        <a class="btn btn-ghost" href="https://www.youtube.com/watch?v=JdKcFCLotZY" target="_blank" rel="noopener">YouTube: Google Cloud API Key Tutorial</a>
-        <a class="btn btn-ghost" href="setup-guide.html">Self-Hosting &amp; AI Tool Guide</a>
+        <a class="btn btn-primary" href="play/?for=school">Play Offline (School)</a>
+        <a class="btn btn-ghost" href="classroom-sheet.html">1-Page Desk Sheet (School / Work)</a>
+        <a class="btn btn-ghost" href="setup-guide.html">Self-Hosting &amp; Setup Guide (18+ Live AI)</a>
       </div>
     </section>
 

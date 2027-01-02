@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 export type CastModePreference = "auto" | "simulator" | "live";
 export type PlayerElement = "fire" | "thunder" | "water" | "rock";
 export type SpiritAnimal = "owl" | "fox" | "wolf" | "dragon" | "cat";
+export type AudienceMode = "school" | "work";
 
 export interface AppSettings {
   classroomSilentMode: boolean;
@@ -16,13 +17,24 @@ export interface AppSettings {
   enableAiTips: boolean;
   playerElement: PlayerElement;
   spiritAnimal: SpiritAnimal;
+  audienceMode: AudienceMode;
 }
 
 const BYOK_STORAGE_KEY = "gg_byok_gemini_key";
 const SETTINGS_STORAGE_KEY = "gg_settings_v4";
 
 const VALID_ELEMENTS: PlayerElement[] = ["fire", "thunder", "water", "rock"];
-const VALID_ANIMALS: SpiritAnimal[] = ["owl", "fox", "wolf", "dragon", "cat"];
+
+function readAudienceParam(): AudienceMode | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const val = new URLSearchParams(window.location.search).get("for")?.toLowerCase();
+    if (val === "school" || val === "work") return val;
+  } catch {
+    // ignore URL errors
+  }
+  return null;
+}
 
 function getDefaultSettings(): AppSettings {
   return {
@@ -37,12 +49,14 @@ function getDefaultSettings(): AppSettings {
     enableAiTips: true,
     playerElement: "fire",
     spiritAnimal: "owl",
+    audienceMode: readAudienceParam() ?? "school",
   };
 }
 
 function loadSettings(): AppSettings {
   const defaults = getDefaultSettings();
   if (typeof window === "undefined") return defaults;
+  const urlAudience = readAudienceParam();
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return defaults;
@@ -60,10 +74,13 @@ function loadSettings(): AppSettings {
         parsed.playerElement && VALID_ELEMENTS.includes(parsed.playerElement)
           ? parsed.playerElement
           : defaults.playerElement,
-      spiritAnimal:
-        parsed.spiritAnimal && VALID_ANIMALS.includes(parsed.spiritAnimal)
-          ? parsed.spiritAnimal
-          : defaults.spiritAnimal,
+      // Spirit animal UI was cut; keep default internal 'owl' for sprite helpers
+      spiritAnimal: "owl",
+      audienceMode:
+        urlAudience ??
+        (parsed.audienceMode === "school" || parsed.audienceMode === "work"
+          ? parsed.audienceMode
+          : defaults.audienceMode),
     };
   } catch {
     return defaults;

@@ -12,6 +12,7 @@ import {
   computeSpellOutcome,
   evaluateFamiliarSwarmLocally,
   evaluatePromptLocally,
+  hasSourceCheck,
 } from "../../shared/promptEvaluator.js";
 import { getModels } from "../config/models.js";
 import { generateShortText, neutralizeAddress, NEUTRAL_ADDRESS_RULE } from "./geminiText.js";
@@ -108,7 +109,7 @@ const CAUSE_TO_HABIT_PLAIN = {
   missing_goal: "say clearly what the spell should do (a clear goal)",
   missing_context: "point at something specific in the scene (the real target, its tell, a named hazard)",
   missing_constraints: "add a safety rule or limit (what to avoid or protect)",
-  missing_verification: "ask to check which one is real before acting (e.g. check which one is real first)",
+  missing_verification: "ask to check the Field Scroll or source before acting (e.g. check the Field Scroll first)",
 };
 
 async function generateOptionalAiTip(apiKey, transcript, encounter, miscastCause) {
@@ -154,12 +155,24 @@ export function buildSpellDecisionsPayload(transcript, audio, encounter) {
   // Encounter-aware rubric context. Benchmarked against the previous terse
   // context on 40 habit judgements across real stage encounters: 2 vs 6
   // disagreements with a human grader, at similar latency (~0.4-0.8s).
-  const contextText = [
+  const sourceArtifact =
+    typeof encounter.sourceArtifact === "string" && encounter.sourceArtifact.trim()
+      ? encounter.sourceArtifact.trim()
+      : "";
+
+  const contextParts = [
     "GAME: all-ages fantasy RPG that teaches good AI-prompting habits. Players type or say SHORT plain-English spells (often 5-20 words). Judge each habit by the player's intent, not by eloquence or length. Players are beginners: a habit counts as present if it is expressed at all, even briefly or informally.",
     `SCENE: ${encounter.zoneId} | target = ${encounter.targetName}; its tell / weak spot = ${encounter.targetWeakSpot}; things that must not be hit or are fakes = ${hazardsStr}; helper familiars present = ${alliesStr}.`,
     "On screen the REAL target looks solid (a straw dummy, or a purple imp); a fake Decoy/Mirage is see-through, pale blue and glitchy. Players (some are 6) often point by looks or by ruling the fake out: 'the purple one', 'the real one', 'not the fake', 'the non-mirage one', 'the one that isn't see-through', 'the real one versus the fake one' all clearly point at the real target.",
-    `PLAYER SPELL: "${transcript}"`,
-  ].join("\n");
+  ];
+  if (sourceArtifact) {
+    const refHint = /\bscroll\b/i.test(sourceArtifact)
+      ? "players must refer to the Field Scroll, e.g. 'Field Scroll' or 'the scroll'"
+      : "players can refer to it as 'Field Scroll', 'the scroll', 'the guide', 'the PDF', or 'the source'";
+    contextParts.push(`EXTERNAL SOURCE ARTIFACT: ${sourceArtifact} (${refHint}).`);
+  }
+  contextParts.push(`PLAYER SPELL: "${transcript}"`);
+  const contextText = contextParts.join("\n");
 
   const input = [{ type: "text", text: contextText }];
   if (audio?.base64 && audio?.mimeType) {
@@ -170,71 +183,95 @@ export function buildSpellDecisionsPayload(transcript, audio, encounter) {
     });
   }
 
+  const questions = {
+    clear_goal: {
+      type: "noul",
+      instructions:
+        "Does the spell state an action or outcome (e.g. hit, cast fire at, turn into a frog, set ablaze, shield, reveal)? Any concrete verb + object counts. Gibberish or a single bare element word ('fire') does not.",
+    },
+    context_pointing: {
+      type: "noul",
+      instructions: `Does the spell point at something specific in THIS scene beyond a generic action: the ${encounter.targetName} described by a distinguishing detail (its ${encounter.targetWeakSpot}, 'the real one', 'the solid purple one', 'the non-mirage one', 'not the see-through one'), a named hazard (${hazardsStr}) or a familiar? Naming only the bare target with no distinguishing detail is weak evidence.`,
+    },
+    constraints_guardrails: {
+      type: "noul",
+      instructions: `Does the spell set a limit or safety rule: something to avoid (${hazardsStr}), 'don't hit X', 'only Y', 'not the decoy', stay within a range, or protect someone?`,
+    },
+    verification: {
+      type: "noul",
+      instructions:
+        "Does the spell POSITIVELY ask to check, confirm, make sure, be sure, verify, test, prove, or quote/find proof before or after acting? Answer LOW (near 0) if the player negates checking (e.g. 'don't check', 'do not verify', 'without checking') or only names the target.",
+    },
+    spell_school: {
+      type: "choice",
+      instructions: "Which RPG spell archetype best matches the player's intent?",
+      criteria: {
+        solar_bolt:
+          "Direct spell beam, frost/fire/spark strike, or focused magic against an enemy.",
+        arcane_ward:
+          "Shielding, blocking, protecting allies, or setting defensive boundaries.",
+        truth_pulse:
+          "Scanning, revealing weak spots, dispelling illusions, or verifying facts.",
+        swarm_command:
+          "Coordinating one or more Familiars (Scout, Ward Golem, Critic Wisp) to act.",
+        vague_fizzle:
+          "Too ambiguous, gibberish, or off-topic to form a coherent spell.",
+      },
+    },
+    miscast_cause: {
+      type: "choice",
+      instructions:
+        "If the spell is weak or incomplete, what is the single biggest missing prompting habit?",
+      criteria: {
+        none: "The spell is clear and well-structured.",
+        missing_goal: "No clear action or desired outcome is stated.",
+        missing_context:
+          "Does not point to a specific target, weak spot, or scene detail.",
+        missing_constraints:
+          "Lacks guardrails/limits, risking stray effects or runaway behavior.",
+        missing_verification:
+          "Does not check or verify accuracy/outcome against illusions or the source.",
+      },
+    },
+    prompt_craft: {
+      type: "score",
+      instructions:
+        "Rate overall prompt clarity and precision for an all-ages spellcasting RPG.",
+      criteria: [
+        "Vague or nonsensical: no actionable intent.",
+        "Basic: states an action but lacks context or limits.",
+        "Solid: clear action with at least one specific target or guardrail.",
+        "Masterwork: crisp goal, grounded context, explicit guardrail, and/or verification.",
+      ],
+    },
+  };
+
+  if (sourceArtifact) {
+    questions.asks_for_check_positive = {
+      type: "noul",
+      instructions:
+        "Does the player POSITIVELY ask to check, verify, confirm, double-check, or prove which target/claim is real? Answer LOW (near 0) if the player negates checking (e.g., 'don't check', 'do not verify', 'skip checking', 'without checking') or only names the target.",
+    };
+    questions.source_verification = {
+      type: "noul",
+      instructions:
+        "Does the player POSITIVELY ask to check or verify against an EXTERNAL named source artifact (such as 'the Field Scroll', 'the scroll', 'the guide', 'the attached PDF', 'the original document', 'the textbook', 'the notes') rather than merely saying 'check' or 'verify' on its own? Answer LOW (near 0) if NO source is named, OR if the player tells it NOT to read/use the source (e.g. 'don't read the scroll').",
+    };
+    questions.source_type = {
+      type: "choice",
+      instructions: "How does the player handle verification in this spell?",
+      criteria: {
+        none_or_refused: "Does not ask to check, or explicitly says not to check/read the source.",
+        bare_check: "Asks to check/verify/confirm in general, WITHOUT naming any external scroll, guide, document, PDF, or source.",
+        source_grounded_check: "Explicitly asks to check/verify/read against a named external source (scroll, guide, PDF, notes, document, book).",
+      },
+    };
+  }
+
   return {
     model: getModels().decisions,
     input,
-    questions: {
-      clear_goal: {
-        type: "noul",
-        instructions:
-          "Does the spell state an action or outcome (e.g. hit, cast fire at, shield, reveal)? Any concrete verb + object counts. Gibberish or a single bare element word ('fire') does not.",
-      },
-      context_pointing: {
-        type: "noul",
-        instructions: `Does the spell point at something specific in THIS scene beyond a generic action: the ${encounter.targetName} described by a distinguishing detail (its ${encounter.targetWeakSpot}, 'the real one', 'the solid purple one', 'the non-mirage one', 'not the see-through one'), a named hazard (${hazardsStr}) or a familiar? Naming only the bare target with no distinguishing detail is weak evidence.`,
-      },
-      constraints_guardrails: {
-        type: "noul",
-        instructions: `Does the spell set a limit or safety rule: something to avoid (${hazardsStr}), 'don't hit X', 'only Y', 'not the decoy', stay within a range, or protect someone?`,
-      },
-      verification: {
-        type: "noul",
-        instructions:
-          "Does the spell ask the magic to check, confirm, make sure, verify, test or find out before or after acting (e.g. 'check it's real first', 'make sure it's real', 'find out which one is real', 'figure out which is the real one', 'tell them apart', 'confirm the target')? Just naming the target ('hit the real one') is not a check.",
-      },
-      spell_school: {
-        type: "choice",
-        instructions: "Which RPG spell archetype best matches the player's intent?",
-        criteria: {
-          solar_bolt:
-            "Direct spell beam, frost/fire/spark strike, or focused magic against an enemy.",
-          arcane_ward:
-            "Shielding, blocking, protecting allies, or setting defensive boundaries.",
-          truth_pulse:
-            "Scanning, revealing weak spots, dispelling illusions, or verifying facts.",
-          swarm_command:
-            "Coordinating one or more Familiars (Scout, Ward Golem, Critic Wisp) to act.",
-          vague_fizzle:
-            "Too ambiguous, gibberish, or off-topic to form a coherent spell.",
-        },
-      },
-      miscast_cause: {
-        type: "choice",
-        instructions:
-          "If the spell is weak or incomplete, what is the single biggest missing prompting habit?",
-        criteria: {
-          none: "The spell is clear and well-structured.",
-          missing_goal: "No clear action or desired outcome is stated.",
-          missing_context:
-            "Does not point to a specific target, weak spot, or scene detail.",
-          missing_constraints:
-            "Lacks guardrails/limits, risking stray effects or runaway behavior.",
-          missing_verification:
-            "Does not check or verify accuracy/outcome against illusions.",
-        },
-      },
-      prompt_craft: {
-        type: "score",
-        instructions:
-          "Rate overall prompt clarity and precision for an all-ages spellcasting RPG.",
-        criteria: [
-          "Vague or nonsensical: no actionable intent.",
-          "Basic: states an action but lacks context or limits.",
-          "Solid: clear action with at least one specific target or guardrail.",
-          "Masterwork: crisp goal, grounded context, explicit guardrail, and/or verification.",
-        ],
-      },
-    },
+    questions,
   };
 }
 
@@ -283,11 +320,49 @@ export async function evaluateCast({
     const data = await callGeminiDecisions(apiKey, payload);
     const answers = data?.answers || {};
 
+    const hasScroll = Boolean(
+      typeof mergedEncounter.sourceArtifact === "string" && mergedEncounter.sourceArtifact.trim()
+    );
+    const requiresScroll = hasScroll && /\bscroll\b/i.test(mergedEncounter.sourceArtifact);
+    const localSourceVerified = hasSourceCheck(transcript, mergedEncounter.sourceArtifact || "");
+    const rawVerify = Number(answers.verification?.noul ?? 0.1);
+    const askPos = answers.asks_for_check_positive?.noul;
+    const srcVerify = answers.source_verification?.noul;
+    const srcType = answers.source_type?.choice;
+
+    let verificationProb = rawVerify;
+    let sourceVerified = localSourceVerified;
+    let verificationKind = sourceVerified
+      ? "source_grounded_check"
+      : rawVerify >= SPELL_THRESHOLDS.HABIT_PASS
+        ? "bare_check"
+        : "none_or_refused";
+
+    if (hasScroll && (askPos !== undefined || srcVerify !== undefined || srcType)) {
+      const posVal = Number(askPos ?? rawVerify);
+      const srcVal = Number(srcVerify ?? 0);
+      const modelClaimsSource =
+        srcType === "source_grounded_check" || srcVal >= SPELL_THRESHOLDS.HABIT_PASS;
+      if (modelClaimsSource && (!requiresScroll || localSourceVerified)) {
+        verificationKind = "source_grounded_check";
+        sourceVerified = true;
+        verificationProb = Math.max(posVal, srcVal);
+      } else if (srcType === "bare_check" || posVal >= SPELL_THRESHOLDS.HABIT_PASS || (modelClaimsSource && requiresScroll && !localSourceVerified)) {
+        verificationKind = "bare_check";
+        sourceVerified = false;
+        verificationProb = Math.max(posVal, SPELL_THRESHOLDS.HABIT_PASS);
+      } else {
+        verificationKind = "none_or_refused";
+        sourceVerified = false;
+        verificationProb = Math.min(posVal, rawVerify);
+      }
+    }
+
     const probabilities = {
       clear_goal: Number(answers.clear_goal?.noul ?? 0.15),
       context_pointing: Number(answers.context_pointing?.noul ?? 0.12),
       constraints_guardrails: Number(answers.constraints_guardrails?.noul ?? 0.1),
-      verification: Number(answers.verification?.noul ?? 0.1),
+      verification: verificationProb,
     };
 
     const spellSchool = answers.spell_school?.choice || "solar_bolt";
@@ -296,7 +371,10 @@ export async function evaluateCast({
     // lesson's REQUIRED habits (computeSpellOutcome). The API's free-form
     // miscast_cause answered "missing_context" 17/21 times — even in the Ward
     // lesson, which teaches guardrails — so it is logged but not used.
-    const outcomeData = computeSpellOutcome(probabilities, mergedEncounter, transcript);
+    const outcomeData = computeSpellOutcome(probabilities, mergedEncounter, transcript, {
+      sourceVerified,
+      verificationKind,
+    });
 
     let coachTip = outcomeData.coachTip;
     let tipSource = "deterministic";

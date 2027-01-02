@@ -1,4 +1,5 @@
 import { enqueueVoiceLine, voiceDecision } from '../../shared/gameRules.js';
+import { assetUrl, isStaticOfflineBuild } from './assetUrl.ts';
 import { playtest } from './playtest.ts';
 // Adaptive Fantasy RPG Soundtrack (Lyria-3.5 BGM + Web Audio Synth Fallback),
 // Procedural Web Audio API SFX & Spoken Archmage Coach.
@@ -18,10 +19,10 @@ const MUSIC_FOCUS_FILTER_HZ = 750;
 type MusicZoneId = 1 | 2 | 3 | 4;
 
 const ZONE_BGM_URLS: Record<MusicZoneId, string> = {
-  1: '/audio/bgm/zone1-meadow.mp3',
-  2: '/audio/bgm/zone2-dojo.mp3',
-  3: '/audio/bgm/zone3-ruins.mp3',
-  4: '/audio/bgm/zone4-hydra.mp3',
+  1: assetUrl('audio/bgm/zone1-meadow.mp3'),
+  2: assetUrl('audio/bgm/zone2-dojo.mp3'),
+  3: assetUrl('audio/bgm/zone3-ruins.mp3'),
+  4: assetUrl('audio/bgm/zone4-hydra.mp3'),
 };
 
 const BGM_IDLE_VOLUME = 0.28;
@@ -37,6 +38,9 @@ export class SoundEffects {
   private musicEnabled = true;
   private voiceCoachEnabled = true;
   private classroomSilentMode = false;
+  private castMode: 'auto' | 'simulator' | 'live' = 'auto';
+  private staticOffline = isStaticOfflineBuild();
+  private serverKeyConfigured = false;
 
   // Adaptive music engine state (Lyria BGM tracks + WebAudio fallback)
   private musicGain: GainNode | null = null;
@@ -833,6 +837,12 @@ export class SoundEffects {
     return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   }
 
+  setOfflineMode(mode: 'auto' | 'simulator' | 'live', staticOffline: boolean, serverKeyConfigured: boolean): void {
+    this.castMode = mode;
+    this.staticOffline = staticOffline;
+    this.serverKeyConfigured = serverKeyConfigured;
+  }
+
   private loadVoiceManifest(): Promise<Record<string, string>> {
     if (this.voiceManifest) {
       return Promise.resolve(this.voiceManifest);
@@ -845,11 +855,17 @@ export class SoundEffects {
       return Promise.resolve(this.voiceManifest);
     }
 
-    this.voiceManifestPromise = fetch('/audio/wizard/manifest.json')
+    this.voiceManifestPromise = fetch(assetUrl('audio/wizard/manifest.json'))
       .then(async (res) => {
         if (!res.ok) return {};
         const data = await res.json();
-        return data && typeof data === 'object' ? (data as Record<string, string>) : {};
+        if (!data || typeof data !== 'object') return {};
+        return Object.fromEntries(
+          Object.entries(data as Record<string, string>).map(([k, v]) => [
+            k,
+            typeof v === 'string' && v.startsWith('/') ? assetUrl(v) : v,
+          ])
+        );
       })
       .catch(() => ({}))
       .then((map) => {
@@ -861,6 +877,16 @@ export class SoundEffects {
   }
 
   private fetchDynamicTts(clean: string, cacheKey: string, seq: number): void {
+    const byokKey = this.getByokApiKey();
+    const stayLocal =
+      this.staticOffline ||
+      this.castMode === 'simulator' ||
+      (this.castMode === 'auto' && !this.serverKeyConfigured && !byokKey);
+    if (stayLocal) {
+      this.speakWithWebSpeech(clean);
+      return;
+    }
+
     const controller = new AbortController();
     this.activeTtsAbort = controller;
     const timeoutId = window.setTimeout(() => {
@@ -869,8 +895,8 @@ export class SoundEffects {
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'x-cast-mode': this.castMode,
     };
-    const byokKey = this.getByokApiKey();
     if (byokKey) {
       headers['x-gemini-api-key'] = byokKey;
     }

@@ -106,6 +106,7 @@ function clipEncounter(raw) {
     activeFamiliars: list(raw.activeFamiliars),
     requiredHabits: list(raw.requiredHabits),
     aiTips: typeof raw.aiTips === "boolean" ? raw.aiTips : undefined,
+    sourceArtifact: str(raw.sourceArtifact, 180),
   };
   if (raw.habitWeights && typeof raw.habitWeights === "object") {
     out.habitWeights = Object.fromEntries(
@@ -227,6 +228,10 @@ router.post("/familiar-eval", safe(async (req, res) => {
 }));
 
 router.post("/tts", safe(async (req, res) => {
+  if (resolveCastMode(req) === "simulator") {
+    res.status(200).json({ fallback: true, reason: "forced_simulator" });
+    return;
+  }
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const text = typeof body.text === "string" ? body.text : "";
   const apiKey = resolveApiKey(req, "tts");
@@ -269,7 +274,8 @@ router.post("/zone-coach", safe(async (req, res) => {
   const zoneId = Number(body.zoneId) || 1;
   const zoneName = typeof body.zoneName === "string" ? body.zoneName.slice(0, 60) : "";
   const castHistory = Array.isArray(body.castHistory) ? body.castHistory.slice(-20) : [];
-  const apiKey = resolveApiKey(req, "zone-coach");
+  // Simulator Mode never spends a key: it gets the local tip
+  const apiKey = resolveCastMode(req) === "simulator" ? "" : resolveApiKey(req, "zone-coach");
 
   const result = await generateZoneCoachReview({
     zoneId,

@@ -15,6 +15,7 @@
     "dev:server": "node server/index.js",
     "dev:client": "vite",
     "build": "vite build",
+    "build:static": "cross-env VITE_STATIC_OFFLINE=true vite build --base=./",
     "prestart": "node scripts/doctor.mjs --quick --prod",
     "start": "cross-env NODE_ENV=production node server/index.js",
     "classroom": "npm run build && npm start",

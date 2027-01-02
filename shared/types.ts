@@ -26,6 +26,11 @@ export type MiscastCause =
 
 export type CastEngine = "gemini-decision-1" | "simulator";
 
+export type VerificationKind =
+  | "source_grounded_check"
+  | "bare_check"
+  | "none_or_refused";
+
 export type FallbackReason =
   | null
   | "no_api_key"
@@ -83,6 +88,8 @@ export interface EncounterContext {
   habitWeights?: Partial<Record<HabitKey, number>>;
   /** false: this battle never shows AI tips (its own lesson lines coach), so don't write any */
   aiTips?: boolean;
+  /** Optional on-screen Field Scroll / source-of-truth rule for grounded verification */
+  sourceArtifact?: string;
 }
 
 export interface CastRequest {
@@ -112,6 +119,8 @@ export interface CastResponse {
   spellSchool: SpellSchool;
   miscastCause: MiscastCause;
   spawnHallucinationImp: boolean;
+  sourceVerified?: boolean;
+  verificationKind?: VerificationKind;
   habits: Record<HabitKey, HabitScore>;
   highlights: HighlightSpan[];
   familiarTriggers: Record<FamiliarId, FamiliarTrigger>;

@@ -49,6 +49,29 @@ test("POST /api/cast scores a spell offline", async () => {
   assert.equal(data.outcome, "solid");
 });
 
+test("POST /api/zone-coach honors x-cast-mode: simulator even when a key header is sent", async () => {
+  const res = await post(
+    "/api/zone-coach",
+    { zoneId: 1, zoneName: "Observatory Meadow", castHistory: [] },
+    { "x-cast-mode": "simulator", "x-gemini-api-key": "fake-should-not-be-used" }
+  );
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.engine, "simulator");
+});
+
+test("POST /api/tts honors x-cast-mode: simulator even when a key header is sent", async () => {
+  const res = await post(
+    "/api/tts",
+    { text: "Check the Field Scroll first." },
+    { "x-cast-mode": "simulator", "x-gemini-api-key": "fake-should-not-be-used" }
+  );
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.fallback, true);
+  assert.equal(data.reason, "forced_simulator");
+});
+
 test("malformed JSON gets a 400, not a 500", async () => {
   const res = await post("/api/cast", "not json");
   assert.equal(res.status, 400);
