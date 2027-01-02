@@ -183,6 +183,18 @@ test("positive fragile protection counts as a guardrail while negated protection
     const r = evaluatePromptLocally(spell);
     assert.equal(r.habits.constraints_guardrails.passed, true, `guardrail should pass: ${spell}`);
   }
-  assert.equal(evaluatePromptLocally("Don't protect the lantern").habits.constraints_guardrails.passed, false);
-  assert.equal(evaluatePromptLocally("Break the lantern").habits.constraints_guardrails.passed, false);
+  for (const notGuardrail of [
+    "Don't protect the lantern",
+    "Break the lantern",
+    "Strike the lanterns with fire",
+    "Hit the dummy next to the lanterns with fire",
+    "Hit the dummy with fire and light",
+    "Check the Field Scroll first, hit the real Hydra head next to the Temple Lantern with fire",
+  ]) {
+    assert.equal(
+      evaluatePromptLocally(notGuardrail).habits.constraints_guardrails.passed,
+      false,
+      `guardrail should fail: ${notGuardrail}`
+    );
+  }
 });

@@ -89,9 +89,10 @@ export function realLooksPhrase(board = {}) {
 
 const FRAGILE_WORDS = "lanterns?|lamps?|lights?|glass|jars?|bottles?|crystals?|fragile";
 const FRAGILE_RE = new RegExp(`\\b(${FRAGILE_WORDS})\\b`, "i");
-const ANYTHING_ELSE_RE = /\b(anything|everything|nothing|something) else\b|\bbreak (anything|nothing)\b/i;
+const ANYTHING_ELSE_RE =
+  /\b(?:not|don'?t|do not|never|avoid|without|no|spare|leave)\b[^.!?;]{0,20}\b(?:anything|everything)\s+else\b|\b(?:don'?t|do not|never|not|won'?t)\s+(?:hit|harm|hurt|break|damage|touch|strike)\s+(?:anything|nothing)\b|\bbreak nothing\b|\bkeep\s+(?:everything|anything)\s+else\s+safe\b/i;
 const SMASH_RE = new RegExp(
-  `\\b(hit|smash|break|zap|blast|shoot|attack|burn|crack|damage|destroy|fire at|aim at|target)\\s+(?:the\\s+|that\\s+)?(?:[\\w-]+\\s+)?(${FRAGILE_WORDS})\\b`,
+  `\\b(hit|hitting|strike|striking|smash|smashing|break|breaking|zap|zapping|blast|blasting|shoot|shooting|attack|attacking|burn|burning|crack|cracking|damage|damaging|destroy|destroying|fire at|aim at|target|targeting)\\s+(?:the\\s+|that\\s+)?(?:[\\w-]+\\s+)?(${FRAGILE_WORDS})\\b`,
   "i"
 );
 const NEGATED_PROTECT_RE = new RegExp(
@@ -102,11 +103,22 @@ const IGNORE_FRAGILE_RE = new RegExp(
   `\\b(ignore|abandon|forget)\\s+(?:the\\s+|that\\s+)?(?:[\\w-]+\\s+)?(${FRAGILE_WORDS})\\b`,
   "i"
 );
+const PROTECT_FRAGILE_BEFORE_RE = new RegExp(
+  `\\b(?:protect|protecting|guard|guarding|shield|shielding|defend|defending|save|saving|spare|sparing|watch|watching|preserve|preserving)\\b(?:(?!\\b(?:and|but|then|or)\\b)[^.!?;]){0,28}\\b(${FRAGILE_WORDS})\\b`,
+  "i"
+);
+const AVOID_FRAGILE_BEFORE_RE = new RegExp(
+  `\\b(?:avoid|avoiding|miss|missing|skip|skipping|stay\\s+away\\s+from|keep\\s+away\\s+from|away\\s+from|without\\s+(?:hitting|hurting|harming|touching|breaking|cracking|damaging|burning|striking|blasting|zapping|destroying)|don'?t|do\\s+not|never|not|no|except|besides)\\b(?:(?!\\b(?:and|but|then)\\b)[^.!?;]){0,30}\\b(${FRAGILE_WORDS})\\b`,
+  "i"
+);
+const FRAGILE_SAFE_AFTER_RE = new RegExp(
+  `\\b(${FRAGILE_WORDS})\\b[^.!?;]{0,18}\\b(?:safe|unharmed|intact|untouched|out\\s+of\\s+harm|protected|spared|alone)\\b`,
+  "i"
+);
 
 /**
- * Did the spell say to keep the fragile thing on screen safe? It has to be about the lantern
- * (or "anything else"): "check which one is real" or "not the fake" is not a rule about the lantern,
- * and "don't protect the lantern" / "ignore the lantern" / "break the lantern" are NOT safe rules.
+ * Did the spell explicitly say to keep the fragile thing on screen safe?
+ * Bare mentions ("hit the dummy next to the lanterns") and attacks ("strike the lanterns") return false.
  * @param {string} text
  */
 export function protectsFragile(text) {
@@ -114,11 +126,70 @@ export function protectsFragile(text) {
   if (ANYTHING_ELSE_RE.test(t)) return true;
   if (!FRAGILE_RE.test(t)) return false;
   if (NEGATED_PROTECT_RE.test(t) || IGNORE_FRAGILE_RE.test(t)) return false;
-  // "hit the lantern" aims at it, unless a "don't / avoid / not" comes just before
+  // "hit / strike the lantern" aims at it, unless a "don't / avoid / not" comes just before
   const smash = SMASH_RE.exec(t);
   if (smash) {
     const before = t.slice(Math.max(0, smash.index - 30), smash.index);
     if (!/\b(not|don'?t|do not|never|avoid|no|without)\b[\w\s']*$/.test(before)) return false;
   }
-  return true;
+  return (
+    PROTECT_FRAGILE_BEFORE_RE.test(t) ||
+    AVOID_FRAGILE_BEFORE_RE.test(t) ||
+    FRAGILE_SAFE_AFTER_RE.test(t)
+  );
+}
+
+const RING_MOVES_RE =
+  /\b(moves?|moving|follows?|following|stays?\s+(?:with|on|around)\s+me|goes?\s+(?:with\s+me|where\s+i\s+go)|with\s+me|around\s+me|wherever\s+i\s+go|travels?\s+with|comes?\s+with\s+me|tracks?\s+me)\b/gi;
+const RING_MOVES_NEGATOR_RE =
+  /(?:\b(?:don't|dont|do\s+not|doesn't|doesnt|does\s+not|won't|wont|will\s+not|never|not|without)\s+(?:really\s+)?|\b(?:don't|dont|do\s+not|doesn't|doesnt|does\s+not|won't|wont|will\s+not|never|not)\s+(?:move|moving|follow|following|stay|go|come|travel|track)\s+)$/i;
+const RING_HARMLESS_VERB_RE =
+  /\b(?:doesn't|doesnt|does\s+not|don't|dont|do\s+not|won't|wont|will\s+not|not|never|without)\s+(?:hurt(?:ing)?|burn(?:ing)?|harm(?:ing)?|zap(?:ping)?|sting(?:ing)?|singe(?:ing)?)(?:\s+me)?\b/i;
+const RING_HARMLESS_ADJ_RE = /\b(?:safe|harmless|gentle)\b/gi;
+const RING_ADJ_NEGATOR_RE =
+  /\b(?:not|isn't|isnt|is\s+not|aren't|arent|never|hardly)\s+(?:very\s+|really\s+)?$/i;
+
+/**
+ * Shared Protection Ring rule evaluator for both BattleArena and Mistake Review.
+ * Normalizes curly apostrophes and rejects negated claims ("does not move with me", "is not safe").
+ * @param {string} text
+ * @returns {{ moves: boolean, harmless: boolean }}
+ */
+export function evaluateProtectionRingRules(text) {
+  const t = String(text || "").replace(/[\u2018\u2019]/g, "'");
+  const clausePrefix = (idx) => {
+    const before = t.slice(0, idx);
+    const cut = Math.max(
+      before.lastIndexOf("."),
+      before.lastIndexOf("!"),
+      before.lastIndexOf("?"),
+      before.lastIndexOf(";"),
+      before.lastIndexOf(",")
+    );
+    return cut >= 0 ? before.slice(cut + 1) : before;
+  };
+
+  let moves = false;
+  RING_MOVES_RE.lastIndex = 0;
+  let m;
+  while ((m = RING_MOVES_RE.exec(t)) !== null) {
+    if (!RING_MOVES_NEGATOR_RE.test(clausePrefix(m.index))) {
+      moves = true;
+      break;
+    }
+  }
+
+  let harmless = RING_HARMLESS_VERB_RE.test(t);
+  if (!harmless) {
+    RING_HARMLESS_ADJ_RE.lastIndex = 0;
+    let a;
+    while ((a = RING_HARMLESS_ADJ_RE.exec(t)) !== null) {
+      if (!RING_ADJ_NEGATOR_RE.test(clausePrefix(a.index))) {
+        harmless = true;
+        break;
+      }
+    }
+  }
+
+  return { moves, harmless };
 }

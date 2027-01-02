@@ -430,14 +430,17 @@ test("Duolingo mistake tracking logs battle slips, persists on reload, and resol
 
   const badSpell = "Hit the dummy with fire";
   engine.applyCastResult(evaluatePromptLocally(badSpell, engine.getEncounterContext()), badSpell);
-  assert.ok(engine.lastBattleMistake, "Missed Dummy 3 cast should populate lastBattleMistake");
+  for (let i = 0; i < 20; i++) engine.battleArena.update(0.05);
+  assert.ok(engine.lastBattleMistake, "Missed Dummy 3 cast should populate lastBattleMistake after impact");
   assert.equal(engine.lastBattleMistake.missingHabit, "constraints_guardrails");
+  assert.doesNotMatch(engine.lastBattleMistake.whatWentWrong, /Solid cast!/i);
   assert.equal(engine.mistakeLog.length, 1);
   const mistakeId = engine.mistakeLog[0].id;
 
   // Clearing the step removes the active banner
   const goodSpell = "Hit the dummy with fire and don't touch the lanterns";
   engine.applyCastResult(evaluatePromptLocally(goodSpell, engine.getEncounterContext()), goodSpell);
+  for (let i = 0; i < 20; i++) engine.battleArena.update(0.05);
   assert.equal(engine.lastBattleMistake, null, "Passing cast clears lastBattleMistake banner");
   engine.destroy();
 
@@ -483,6 +486,7 @@ test("authoritative verdicts reconcile Ward/Team teach, Dummy 2 habit, Hydra sta
     eng.battleArena.enterLessonStep();
     const teamSpell = "Take turns and share what you find";
     eng.applyCastResult(evaluatePromptLocally(teamSpell, eng.getEncounterContext()), teamSpell);
+    assert.equal(eng.lastBattleMistake, null, "Team teach must not flash a provisional mistake banner");
     stepEngine(eng, 3.5);
     assert.equal(eng.habitMastery.constraints_guardrails.count, 2);
     assert.equal(
@@ -548,7 +552,7 @@ test("authoritative verdicts reconcile Ward/Team teach, Dummy 2 habit, Hydra sta
     eng.destroy();
   }
 
-  // 4. reviewCleared persists monotonically so a second optional review never revokes an earned pass
+  // 4. reviewCleared persists monotonically across a second round AND reload
   {
     const { fakeCanvas } = installBrowserStubs("");
     const eng = new GameEngine(fakeCanvas, createFakeCtx(), { onHudUpdate: () => {} });
@@ -577,13 +581,74 @@ test("authoritative verdicts reconcile Ward/Team teach, Dummy 2 habit, Hydra sta
     summary = eng.recordMistakeReviewFix("m-lock-1", "context_pointing", false);
     summary = eng.recordMistakeReviewFix("m-lock-2", "constraints_guardrails", true);
     assert.equal(summary.reviewCleared, true);
+    const secondRound = eng.buildVictorySummaryObject(false);
+    assert.equal(secondRound.reviewCleared, true, "Starting another review round must not clear reviewCleared");
     const habitsPct = Object.fromEntries(
       Object.entries(summary.habitMastery).map(([k, v]) => [k, Math.round(v.avgScore * 100)])
     );
     assert.equal(
-      evaluatePassingGrade(habitsPct, summary.resolvedReviewHabits, Boolean(summary.reviewCleared)).passed,
+      evaluatePassingGrade(habitsPct, summary.resolvedReviewHabits, Boolean(secondRound.reviewCleared)).passed,
       true
     );
+    eng.destroy();
+
+    const reloaded = new GameEngine(fakeCanvas, createFakeCtx(), { onHudUpdate: () => {} });
+    assert.equal(reloaded.reviewCleared, true, "reviewCleared must persist across reload");
+    reloaded.destroy();
+  }
+
+  // 5. No 20-cap eviction on passing arena casts; Dummy 3 lantern attacks score Avoid 0/1; Team Trial skips un-used Scroll credit
+  {
+    const { fakeCanvas } = installBrowserStubs("");
+    const eng = new GameEngine(fakeCanvas, createFakeCtx(), { onHudUpdate: () => {} });
+    for (let i = 0; i < 20; i++) {
+      eng.mistakeLog.push({
+        id: `m-cap-${i}`,
+        zoneId: 1,
+        encounterKind: "z1_tutorial",
+        encounterTitle: "Dummy",
+        prompt: `old ${i}`,
+        missingHabit: "clear_goal",
+        whatWentWrong: "old",
+        fixHint: "fix",
+        encounterContext: {},
+        requiresSource: false,
+        checkLantern: false,
+        resolved: false,
+        timestamp: i,
+      });
+    }
+    eng.mode = "battle";
+    eng.battleArena.startEncounter("z2_dojo_critic", { playerElement: "fire", swarmConfig: {} });
+    eng.battleArena.lessonStepIndex = 3;
+    eng.battleArena.enterLessonStep();
+    const teamSpell = "Take turns and share what you find";
+    eng.applyCastResult(evaluatePromptLocally(teamSpell, eng.getEncounterContext()), teamSpell);
+    stepEngine(eng, 3.5);
+    assert.equal(eng.mistakeLog.length, 20, "Passing cast must not evict oldest logged mistake");
+    assert.equal(eng.mistakeLog[0].id, "m-cap-0");
+
+    // Dummy 3 lantern attacks / bare mentions score Avoid 0/1
+    for (const badLantern of ["Strike the lanterns with fire", "Hit the dummy with fire and light"]) {
+      eng.battleArena.startEncounter("z1_tutorial", { playerElement: "fire", swarmConfig: {} });
+      eng.battleArena.trainingStage = 2;
+      eng.battleArena.setupEncounterTargets();
+      const prevAvoid = eng.habitMastery.constraints_guardrails.totalScore;
+      eng.applyCastResult(evaluatePromptLocally(badLantern, eng.getEncounterContext()), badLantern);
+      stepEngine(eng, 1.0);
+      assert.equal(eng.habitMastery.constraints_guardrails.totalScore, prevAvoid, badLantern);
+    }
+
+    // Team Trial with untrained Critic must NOT credit verification when no check was requested
+    eng.battleArena.startEncounter("z3_swarm_trial", { playerElement: "fire", swarmConfig: {} });
+    eng.battleArena.setSavedHelperJobs({ scout: "find the solid purple imp", ward: "protect the lantern" });
+    const prevVerifyCount = eng.habitMastery.verification.count;
+    const prevVerifyScore = eng.habitMastery.verification.totalScore;
+    const noCheck = "Hit the purple imp with fire and avoid the lantern";
+    eng.applyCastResult(evaluatePromptLocally(noCheck, eng.getEncounterContext()), noCheck);
+    stepEngine(eng, 1.0);
+    assert.equal(eng.habitMastery.verification.count, prevVerifyCount + 1);
+    assert.equal(eng.habitMastery.verification.totalScore, prevVerifyScore);
     eng.destroy();
   }
 });

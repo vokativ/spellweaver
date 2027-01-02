@@ -74,7 +74,7 @@ const GENERAL_ARTIFACT_PATTERN =
   "(?:field\\s+scroll|scroll|guide|textbook|book|notes|handout|flyer|policy|contract|spreadsheet|rule\\s?sheet|sheet|pdf|source|original\\s+doc(?:ument)?|page\\s+number|page\\s+\\d+|exact\\s+line)";
 
 const SOURCE_ACTION_LEAD =
-  "(?:verify|verifying|check|checking|confirm|confirming|double[- ]check(?:ing)?|validate|validating|read|reading|look(?:ing)?\\s+at|look(?:ing)?\\s+(?:it\\s+)?up\\s+(?:in|on|from)|see(?:ing)?\\s+what|open(?:ing)?|consult(?:ing)?|compare|comparing|match(?:ing)?|quote|quoting|cite|citing|follow(?:ing)?|use|using|peek(?:ing)?\\s+(?:at|in|into)|glance\\s+at|refer(?:ring)?\\s+to|reference|go(?:ing)?\\s+by|as\\s+per|per|according\\s+to|proof\\s+from|evidence\\s+from|show\\s+proof\\s+from|ask\\s+for\\s+proof\\s+from)";
+  "(?:verify|verifying|verified|check|checking|checked|confirm|confirming|confirmed|double[- ]check(?:ing|ed)?|validate|validating|read|reading|look(?:ing|ed)?\\s+at|look(?:ing)?\\s+(?:it\\s+)?up\\s+(?:in|on|from)|see(?:ing)?\\s+what|open(?:ing|ed)?|consult(?:ing|ed)?|compare|comparing|match(?:ing)?|quote|quoting|cite|citing|follow(?:ing)?|use|using|peek(?:ing)?\\s+(?:at|in|into)|glance\\s+at|refer(?:ring)?\\s+to|reference|go(?:ing)?\\s+by|as\\s+per|per|according\\s+to|proof\\s+from|evidence\\s+from|show\\s+proof\\s+from|ask\\s+for\\s+proof\\s+from)";
 const SOURCE_FILLER_TOKENS =
   "(?:the|a|an|this|that|our|your|my|it|them|what|which|one|is|are|head|dummy|imp|target|twins|real|fake|true|truth|rule|rules|answer|clue|hint|in|on|with|against|from|by|reading|checking|using|of|to|for)";
 

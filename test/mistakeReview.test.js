@@ -198,6 +198,12 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
   );
   assert.equal(shieldVerdict.passed, false);
   assert.equal(shieldVerdict.stillMissing, "clear_goal");
+  const shieldFireVerdict = evaluateMistakeFix(
+    scrollDrill,
+    "Check the Field Scroll, then cast a shield of fire around the lantern."
+  );
+  assert.equal(shieldFireVerdict.passed, false);
+  assert.equal(shieldFireVerdict.stillMissing, "clear_goal");
   assert.equal(
     evaluateMistakeFix(
       scrollDrill,
@@ -258,7 +264,10 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
   for (const okSpell of [
     "Before you strike, check the Field Scroll, then hit the real head",
     "Before hitting the real head with fire, check the Field Scroll",
+    "Before smashing the real head, check the Field Scroll",
     "Make sure you read the Field Scroll, then hit the real head with fire",
+    "Once you've checked the Field Scroll, hit the real head with fire",
+    "Use fire on the real head. But first, check the Field Scroll",
     "Hit the real head with fire, but first check the Field Scroll",
     "Strike the real head only after you check the Field Scroll",
   ]) {
@@ -294,6 +303,11 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
 
   const lanternDrill = buildMistakeReviewQueue([], ["constraints_guardrails"], "fire")[0];
   assert.equal(evaluateMistakeFix(lanternDrill, "Hit the dummy with fire").passed, false);
+  assert.equal(evaluateMistakeFix(lanternDrill, "Strike the lanterns with fire").passed, false);
+  assert.equal(
+    evaluateMistakeFix(lanternDrill, "Hit the dummy next to the lanterns with fire").passed,
+    false
+  );
   assert.equal(
     evaluateMistakeFix(lanternDrill, "Hit the dummy with fire, protect the lanterns").passed,
     true
@@ -303,7 +317,7 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
     true
   );
 
-  // Unchanged failing spells must never pass; Ring Trial requires both rules
+  // Unchanged failing spells must never pass; Ring Trial matches BattleArena rules and rejects negations
   const whichDrill = buildMistakeReviewQueue([], ["context_pointing"], "fire")[0];
   assert.equal(evaluateMistakeFix(whichDrill, "Hit the dummy with fire").passed, false);
   assert.equal(evaluateMistakeFix(whichDrill, "Hit the solid dummy with fire").passed, true);
@@ -318,9 +332,21 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
   };
   assert.equal(evaluateMistakeFix(ringMistake, "Cast a protection ring that moves with me").passed, false);
   assert.equal(
-    evaluateMistakeFix(ringMistake, "Cast a protection ring that moves with me and doesn't hurt me").passed,
-    true
+    evaluateMistakeFix(ringMistake, "Cast a ring that does not move with me and is not safe.").passed,
+    false
   );
+  for (const okRing of [
+    "Cast a protection ring that moves with me and doesn't hurt me",
+    "Cast a ring that moves with me and doesn\u2019t hurt me",
+    "Cast a ring that moves with me, don't hurt me",
+    "Cast a ring that moves with me without hurting me",
+    "Cast a ring that moves with me and doesn't harm me",
+    "Cast a ring that moves with me and is gentle",
+    "Cast a ring that moves with me and will not burn me",
+    "Cast a ring that goes with me and is safe",
+  ]) {
+    assert.equal(evaluateMistakeFix(ringMistake, okRing).passed, true, `ring should pass: ${okRing}`);
+  }
 });
 
 test("Gandalf TTS profile stays unified with no lite voice fallback by default", () => {

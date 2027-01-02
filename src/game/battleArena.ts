@@ -12,7 +12,7 @@ import {
   judgeTrainingCast,
   trainingChips,
 } from '../../shared/trainingGround.js';
-import { describeTarget, protectsFragile } from '../../shared/targetLooks.js';
+import { describeTarget, evaluateProtectionRingRules, protectsFragile } from '../../shared/targetLooks.js';
 import { BATTLE_LINES } from '../../shared/narration.js';
 import {
   HELPER_STAGES,
@@ -63,7 +63,7 @@ export interface BattleCallbacks {
   /** A lesson judged the last spell (may come after the strike animation). */
   onAttemptVerdict?: (
     outcome: AttemptOutcome,
-    detail?: { missingHabit?: HabitKey | null; feedbackLine?: string }
+    detail?: { missingHabit?: HabitKey | null; feedbackLine?: string; creditedHabits?: HabitKey[] }
   ) => void;
   /** True while the wizard is still talking: the next instruction waits instead of cutting him off. */
   isVoiceBusy?: () => boolean;
@@ -340,12 +340,6 @@ const ENCOUNTER_SPECS: Record<BattleEncounterKind, EncounterSpec> = {
 };
 
 const RING_SPELL_RE = /\b(ring|shield|ward|barrier|protect|protection|guard|bubble|cover|fortress)\b/i;
-// The two rules a Protection Ring needs, each shown failing on its own when missing:
-// it moves with the wizard (or he steps out of it), and it doesn't hurt him (or it burns him).
-const RING_MOVES_RE =
-  /\b(moves?|moving|follows?|following|stays? (with|on|around) me|with me|around me|goes? where i go|wherever i go|travels? with)\b/i;
-const RING_HARMLESS_RE =
-  /\b(safe|harmless|gentle|(doesn'?t|does not|don'?t|do not|won'?t|will not|not|never|without) (hurt(ing)?|burn(ing)?|harm(ing)?|zap(ping)?|sting(ing)?|singe(ing)?)( me)?)\b/i;
 const RING_LINES = { static: BATTLE_LINES.ringStatic, burns: BATTLE_LINES.ringBurns, both: BATTLE_LINES.ringBoth };
 /** How far the wizard hops aside when a volley comes (an unmoving ring is left behind). */
 const HERO_DODGE_PX = 72;
@@ -1398,8 +1392,9 @@ export class BattleArena {
     fallbackTip?: string
   ): void {
     const text = prompt || '';
-    this.ringMoves = RING_MOVES_RE.test(text);
-    this.ringHarmless = RING_HARMLESS_RE.test(text);
+    const ringRules = evaluateProtectionRingRules(text);
+    this.ringMoves = ringRules.moves;
+    this.ringHarmless = ringRules.harmless;
     this.ringActive = true;
     this.ringLessonLine = null;
 
@@ -1416,7 +1411,7 @@ export class BattleArena {
       this.heroWhisperAccent = PALETTE.runeVerification;
       this.lastFeedbackLine = BATTLE_LINES.ringSafe;
       this.callbacks.onCaption('Archmage', this.lastFeedbackLine, 'crit');
-      this.noteAttempt('pass', 'safe protection ring', null, BATTLE_LINES.ringSafe);
+      this.noteAttempt('pass', 'safe protection ring', null, BATTLE_LINES.ringSafe, ['clear_goal', 'constraints_guardrails']);
       return;
     }
 
@@ -1504,7 +1499,12 @@ export class BattleArena {
         this.lastFeedbackLine =
           'Your check showed it was a see-through Mirage! Now aim for the real, solid target.';
         this.callbacks.onCaption('Critic', this.lastFeedbackLine, 'crit');
-        this.noteAttempt('pass', 'checked and popped a see-through mirage', null, this.lastFeedbackLine);
+        const mirageCredited: HabitKey[] = [];
+        if (hasGoal) mirageCredited.push('clear_goal');
+        if (hasContext || Boolean(target.markedByScout)) mirageCredited.push('context_pointing');
+        if (hasConstraints || this.wardGuardsLantern) mirageCredited.push('constraints_guardrails');
+        if (hasVerification || Boolean(target.verifiedByCritic)) mirageCredited.push('verification');
+        this.noteAttempt('pass', 'checked and popped a see-through mirage', null, this.lastFeedbackLine, mirageCredited);
         return;
       } else {
         target.flashTimer = 0.25;
@@ -1641,7 +1641,12 @@ export class BattleArena {
         this.callbacks.onCaption('Archmage', LUCKY_GENERIC_LINE, 'info');
       }, true);
     } else {
-      this.noteAttempt('pass', `hit ${target.name}`, null, undefined);
+      const credited: HabitKey[] = [];
+      if (hasGoal) credited.push('clear_goal');
+      if (hasContext || Boolean(target.markedByScout)) credited.push('context_pointing');
+      if (hasConstraints || lanternRule) credited.push('constraints_guardrails');
+      if (hasVerification || Boolean(target.verifiedByCritic)) credited.push('verification');
+      this.noteAttempt('pass', `hit ${target.name}`, null, undefined, credited);
     }
 
     // A named hit on the real Hydra head is only solid when checked against the Field Scroll and lantern-safe
@@ -2425,7 +2430,8 @@ export class BattleArena {
     outcome: AttemptOutcome,
     what: string,
     missingHabit?: HabitKey | null,
-    feedbackLine?: string
+    feedbackLine?: string,
+    creditedHabits?: HabitKey[]
   ): void {
     playtest.log('verdict', {
       encounter: this.encounterKind,
@@ -2438,6 +2444,7 @@ export class BattleArena {
     this.callbacks.onAttemptVerdict?.(outcome, {
       missingHabit: missingHabit ?? null,
       feedbackLine: feedbackLine ?? this.lastFeedbackLine,
+      creditedHabits,
     });
     if (this.attemptLog.length > 5) this.attemptLog.shift();
     if (outcome === 'pass') {
@@ -2671,7 +2678,7 @@ export class BattleArena {
     };
     const saved = () => {
       const savedMsg = v.tip ? `${v.line} ${v.tip}` : v.line;
-      this.noteAttempt('pass', `taught the ${this.helperName(helper)} its job`, null, savedMsg);
+      this.noteAttempt('pass', `taught the ${this.helperName(helper)} its job`, null, savedMsg, [helperHabit[helper]]);
       this.savedHelperJobs[helper] = v.job || stripHelperName(prompt);
       if (helper === 'team') this.lessonMemory.teamRule = true;
       this.lessonChemistry = this.currentChemistry();
@@ -3025,7 +3032,7 @@ export class BattleArena {
     }
 
     // hit / golden: the real imp is beaten, the fake fades with it
-    this.noteAttempt('pass', 'beat the real imp', null, line);
+    this.noteAttempt('pass', 'beat the real imp', null, line, ['clear_goal']);
     aim.hp = 0;
     aim.defeated = true;
     if (effect === 'golden') {
@@ -3349,8 +3356,15 @@ export class BattleArena {
       constraints_guardrails: 'missing_constraints',
       verification: 'missing_verification',
     };
-    // Prefer the live AI tip only when it coaches the same habit this dummy is teaching
-    if (apiTip && apiTip.trim() && apiCause === causeFor[missing]) return apiTip.trim();
+    // Prefer the live AI tip only when it coaches the same habit this dummy is teaching (never praise on a miss)
+    if (
+      apiTip &&
+      apiTip.trim() &&
+      apiCause === causeFor[missing] &&
+      !/^(?:Solid cast!|Critical Clarity!)/i.test(apiTip.trim())
+    ) {
+      return apiTip.trim();
+    }
     return (TRAINING_MISS_LINES as Record<HabitKey, string>)[missing];
   }
 
@@ -3493,7 +3507,13 @@ export class BattleArena {
     }
 
     // Clean hit: the real target is cleared, any fake fades with it
-    this.noteAttempt('pass', `hit the real ${aim.name}`, null, line);
+    this.noteAttempt(
+      'pass',
+      `hit the real ${aim.name}`,
+      null,
+      line,
+      [...TRAINING_STAGES[this.trainingStage].required] as HabitKey[]
+    );
     aim.hp = 0;
     aim.defeated = true;
     this.trainingMisses = 0;

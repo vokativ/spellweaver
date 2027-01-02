@@ -241,8 +241,6 @@ export class GameEngine implements IGameEngine {
     requiredHabits: HabitKey[];
     evaluatedPassed: Record<HabitKey, boolean>;
     provisionalDeltas: Partial<Record<HabitKey, number>>;
-    provisionalMistakeId: string | null;
-    provisionalMistakeCreated: boolean;
     reconciled: boolean;
     encounterKind: BattleEncounterKind;
     encounterTitle: string;
@@ -880,7 +878,7 @@ export class GameEngine implements IGameEngine {
 
   private correctCastStats(
     verdict: 'pass' | 'lucky' | 'miss',
-    detail?: { missingHabit?: HabitKey | null; feedbackLine?: string }
+    detail?: { missingHabit?: HabitKey | null; feedbackLine?: string; creditedHabits?: HabitKey[] }
   ): void {
     if (this.pendingCastMistakeContext && !this.pendingCastMistakeContext.reconciled) {
       const ctx = this.pendingCastMistakeContext;
@@ -893,14 +891,13 @@ export class GameEngine implements IGameEngine {
         entry.avgScore = entry.count > 0 ? entry.totalScore / entry.count : 0;
       }
       if (verdict === 'pass') {
+        const creditedSet = detail?.creditedHabits ? new Set<HabitKey>(detail.creditedHabits) : null;
         for (const key of ctx.requiredHabits) {
+          const passed = creditedSet ? creditedSet.has(key) : Boolean(ctx.evaluatedPassed[key]);
           const entry = this.habitMastery[key];
           entry.count += 1;
-          entry.totalScore += 1;
+          entry.totalScore += passed ? 1 : 0;
           entry.avgScore = entry.totalScore / entry.count;
-        }
-        if (ctx.provisionalMistakeCreated && ctx.provisionalMistakeId) {
-          this.mistakeLog = this.mistakeLog.filter((m) => m.id !== ctx.provisionalMistakeId);
         }
         this.lastBattleMistake = null;
         this.pendingCastMistakeContext = null;
@@ -914,13 +911,6 @@ export class GameEngine implements IGameEngine {
           entry.count += 1;
           entry.totalScore += passed ? 1 : 0;
           entry.avgScore = entry.totalScore / entry.count;
-        }
-        if (
-          ctx.provisionalMistakeCreated &&
-          ctx.provisionalMistakeId &&
-          ctx.missing[0] !== missingHabit
-        ) {
-          this.mistakeLog = this.mistakeLog.filter((m) => m.id !== ctx.provisionalMistakeId);
         }
         this.lastBattleMistake = this.recordMistakeEntry(
           ctx.prompt,
@@ -1695,33 +1685,12 @@ export class GameEngine implements IGameEngine {
     }
     this.lastMissingHabits = result.outcome === 'miscast' ? missing : [];
 
-    // Capture Duolingo-style mistake diagnostic context for battle casts (reconciled by BattleArena verdict)
+    // Defer mistake logging and banner until BattleArena emits its authoritative verdict
+    // (avoids false red banners on passing helper/team casts and prevents 20-cap eviction).
     if (this.mode === 'battle') {
       const bBefore = this.battleArena.getHudState();
       const orderedRequiredMissing = requiredHabitsList.filter((h) => missing.includes(h));
-      let provisionalMistakeId: string | null = null;
-      let provisionalMistakeCreated = false;
-      if (orderedRequiredMissing.length > 0) {
-        const prevLen = this.mistakeLog.length;
-        const existingMatch = this.mistakeLog.find(
-          (m) =>
-            !m.resolved &&
-            m.encounterKind === bBefore.encounterKind &&
-            m.missingHabit === orderedRequiredMissing[0] &&
-            m.prompt.toLowerCase() === transcript.trim().toLowerCase()
-        );
-        this.lastBattleMistake = this.recordMistakeEntry(
-          transcript.trim(),
-          orderedRequiredMissing[0],
-          activeEncounter,
-          bBefore.encounterKind,
-          bBefore.training?.title || bBefore.title
-        );
-        provisionalMistakeId = this.lastBattleMistake.id;
-        provisionalMistakeCreated = !existingMatch && this.mistakeLog.length >= prevLen;
-      } else {
-        this.lastBattleMistake = null;
-      }
+      this.lastBattleMistake = null;
       this.pendingCastMistakeContext = {
         prompt: transcript.trim(),
         encounter: activeEncounter,
@@ -1729,8 +1698,6 @@ export class GameEngine implements IGameEngine {
         requiredHabits: [...requiredHabitsList],
         evaluatedPassed,
         provisionalDeltas,
-        provisionalMistakeId,
-        provisionalMistakeCreated,
         reconciled: false,
         encounterKind: bBefore.encounterKind,
         encounterTitle: bBefore.training?.title || bBefore.title,
