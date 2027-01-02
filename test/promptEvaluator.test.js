@@ -154,16 +154,20 @@ test("curly apostrophes, unpunctuated speech, and clause-scoped negations behave
 });
 
 test("hasSourceCheck binds action to source, preserves 'or' negation, and enforces Field Scroll", () => {
-  // Reject unrelated action/artifact, wrong artifact when Field Scroll is required, and 'or'-scoped negations
+  // Reject unrelated action/artifact, wrong artifact when Field Scroll is required, declarative mentions, and 'or'-scoped negations
   assert.equal(hasSourceCheck("Check the Hydra and hit it near the Field Scroll", "Field Scroll"), false);
   assert.equal(hasSourceCheck("Check the textbook first", "Field Scroll"), false);
   assert.equal(hasSourceCheck("Check the textbook first"), true);
   assert.equal(hasSourceCheck("Don\u2019t touch the lantern or check the Field Scroll", "Field Scroll"), false);
   assert.equal(hasSourceCheck("Don't touch the lantern or check the Field Scroll", "Field Scroll"), false);
+  assert.equal(hasSourceCheck("Don't hit the lantern, or check the Field Scroll", "Field Scroll"), false);
+  assert.equal(hasSourceCheck("The Field Scroll says nothing about this. Hit the real head.", "Field Scroll"), false);
   assert.equal(hasSourceCheck("hit the dummy using fire, don't touch the lantern or the scroll", "Field Scroll"), false);
 
-  // Accept unpunctuated speech transition and real natural Field Scroll phrasings
+  // Accept unpunctuated speech transition, comma-separated positive check, and real natural Field Scroll phrasings
   assert.equal(hasSourceCheck("hit the dummy with fire don't touch the lantern check the field scroll", "Field Scroll"), true);
+  assert.equal(hasSourceCheck("Don't hit the lantern, check the Field Scroll", "Field Scroll"), true);
+  assert.equal(hasSourceCheck("Check the real head in the Field Scroll", "Field Scroll"), true);
   assert.equal(hasSourceCheck("Verify by reading the scroll", "Field Scroll"), true);
   assert.equal(hasSourceCheck("Verify as per scroll", "Field Scroll"), true);
   assert.equal(hasSourceCheck("Look it up in the Field Scroll", "Field Scroll"), true);

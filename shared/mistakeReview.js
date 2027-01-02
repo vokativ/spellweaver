@@ -8,9 +8,9 @@
 
 import { HABIT_KEYS } from "./constants.js";
 import {
+  collectUnnegatedMatches,
   evaluatePromptLocally,
   findSourceCheckSpans,
-  hasUnnegatedMatch,
 } from "./promptEvaluator.js";
 import { describeTarget, protectsFragile } from "./targetLooks.js";
 
@@ -349,11 +349,13 @@ export function evaluateMistakeFix(item, revisedPrompt) {
     };
   }
 
-  // verification — must include an unnegated strike/task action (protecting a lantern alone doesn't defeat the Hydra),
+  // verification — must include an unnegated strike/task action (protecting a lantern or casting a shield alone doesn't defeat the Hydra),
   // must not aim at a fake head, and must consult the source BEFORE acting when a source is required.
   const OFFENSIVE_OR_TASK_ACTION_RE =
-    /\b(hit|strike|blast|zap|cast|attack|fire|flame|burn|shoot|throw|hurl|smash|crush|freeze|frost|water|rock|rocks|lightning|thunder|banish|tame|kill|slay|defeat|destroy|turn|set|melt|squash|summarize|summarise|draft|write|outline|list|make|create|plan|explain|compare)\b/gi;
-  if (!hasUnnegatedMatch(text, OFFENSIVE_OR_TASK_ACTION_RE)) {
+    /\b(hit|strike|blast|zap|cast(?!(?:ing)?\s+(?:(?:a|an|the|my|our)\s+)?(?:shield|ward|barrier|bubble|fortress|protection|guard|ring\b))|attack|fire|flame|burn|shoot|throw|hurl|smash|crush|freeze|frost|water|rock|rocks|lightning|thunder|banish|tame|kill|slay|defeat|destroy|turn|set|melt|squash|summarize|summarise|draft|write|outline|list|make|create|plan|explain|compare)\b/gi;
+  const normalized = text.replace(/[\u2018\u2019]/g, "'");
+  const actionSpans = collectUnnegatedMatches(normalized, OFFENSIVE_OR_TASK_ACTION_RE, "clear_goal");
+  if (actionSpans.length === 0) {
     return {
       passed: false,
       stillMissing: "clear_goal",
@@ -383,18 +385,17 @@ export function evaluateMistakeFix(item, revisedPrompt) {
     };
   }
   if (needsSource && sourceSpans.length > 0) {
-    const normalized = text.replace(/[\u2018\u2019]/g, "'");
     const sourceStart = sourceSpans[0].start;
-    OFFENSIVE_OR_TASK_ACTION_RE.lastIndex = 0;
-    const firstActionMatch = OFFENSIVE_OR_TASK_ACTION_RE.exec(normalized);
-    const actionStart = firstActionMatch ? firstActionMatch.index : -1;
-    const explicitAfterStrike =
+    const actionStart = actionSpans[0].start;
+    const explicitCheckAfterStrike =
       /\b(?:then|and\s+then|afterward|afterwards|later)\s+(?:check|read|consult|open|look\s+at|verify)\b/i.test(normalized) ||
-      /\b(?:field\s+scroll|scroll)\b\s+(?:after|afterward|afterwards|later)\b/i.test(normalized);
+      /\b(?:field\s+scroll|scroll)\b[^.!?;]{0,16}\b(?:afterward|afterwards|later)\b/i.test(normalized) ||
+      /\b(?:check|read|consult|open|look\s+at|verify)\b[^.!?;]{0,36}\b(?:field\s+scroll|scroll)\b[^.!?;]{0,24}\bafter\s+(?:you\s+)?(?:hit|hitting|strike|striking|attack|attacking|blast|blasting|zap|zapping|cast|casting|fire|firing|shoot|shooting|burn|burning|smash|smashing|kill|killing|slay|slaying|defeat|defeating)\b/i.test(normalized) ||
+      /\b(?:field\s+scroll|scroll)\b\s+after\b/i.test(normalized);
     const explicitSourceInformsStrike =
       /\b(?:after\s+(?:checking|reading|consulting|opening|looking\s+at)|once\s+you\s+(?:check|read)|by\s+(?:checking|reading|using)|using|as\s+per|per|according\s+to|from)\b[^.!?;]{0,30}\b(?:field\s+scroll|scroll)\b/i.test(normalized) ||
       /\b(?:field\s+scroll|scroll)\b[^.!?;]{0,16}\b(?:first|before\s+(?:striking|hitting|attacking|casting|firing|shooting|blasting))\b/i.test(normalized);
-    if (actionStart >= 0 && actionStart < sourceStart && (explicitAfterStrike || !explicitSourceInformsStrike)) {
+    if (explicitCheckAfterStrike || (actionStart < sourceStart && !explicitSourceInformsStrike)) {
       return {
         passed: false,
         stillMissing: "verification",

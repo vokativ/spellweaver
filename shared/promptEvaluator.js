@@ -72,7 +72,7 @@ const GENERAL_ARTIFACT_PATTERN =
 const SOURCE_ACTION_LEAD =
   "(?:verify|verifying|check|checking|confirm|confirming|double[- ]check(?:ing)?|validate|validating|read|reading|look(?:ing)?\\s+at|look(?:ing)?\\s+(?:it\\s+)?up\\s+(?:in|on|from)|see(?:ing)?\\s+what|open(?:ing)?|consult(?:ing)?|compare|comparing|match(?:ing)?|quote|quoting|cite|citing|follow(?:ing)?|use|using|peek(?:ing)?\\s+(?:at|in|into)|glance\\s+at|refer(?:ring)?\\s+to|reference|go(?:ing)?\\s+by|as\\s+per|per|according\\s+to|proof\\s+from|evidence\\s+from|show\\s+proof\\s+from|ask\\s+for\\s+proof\\s+from)";
 const SOURCE_FILLER_TOKENS =
-  "(?:the|a|an|this|that|our|your|my|it|them|which|one|is|are|real|fake|true|truth|rule|rules|answer|clue|hint|in|on|with|against|from|by|reading|checking|using|of|to|for)";
+  "(?:the|a|an|this|that|our|your|my|it|them|what|which|one|is|are|head|dummy|imp|target|twins|real|fake|true|truth|rule|rules|answer|clue|hint|in|on|with|against|from|by|reading|checking|using|of|to|for)";
 
 function buildSourceCheckRegexes(sourceArtifact = "") {
   const requiresScroll =
@@ -84,7 +84,7 @@ function buildSourceCheckRegexes(sourceArtifact = "") {
       "gi"
     ),
     artifactThenAction: new RegExp(
-      `\\b${artifact}\\s+(?:check|verify|verification|says|say|tells|shows|proves|confirms)\\b`,
+      `\\b(?:(?:what(?:\\s+does)?|see\\s+what)\\s+(?:the\\s+|our\\s+|this\\s+|that\\s+)?${artifact}\\s+(?:says|say|tells|shows)|${artifact}\\s+(?:check|verification)|(?:let|have)\\s+(?:the\\s+|our\\s+)?${artifact}\\s+(?:prove|confirm|verify|show))\\b`,
       "gi"
     ),
   };
@@ -93,7 +93,7 @@ function buildSourceCheckRegexes(sourceArtifact = "") {
 const NEGATOR_TOKEN_RE = /^(don't|dont|never|without|skip|skipping|no|not|refuse|ignore|stop|avoid|leave)$/i;
 const POSITIVE_NEGATOR_FOLLOW_RE = /^(forget|forgetting|skip|skipping|miss|missing|fail|hesitate)$/i;
 const OBJECT_VERB_RE = /^(touch|hit|hurt|harm|break|damage|splash|target|crack|burn|zap|strike|blast|shoot|attack|destroy|smash|leave|ignore)$/i;
-const CLAUSE_BOUNDARY_RE = /[,.;!?]|\b(?:and|but|then|so|until|before)\b/gi;
+const CLAUSE_BOUNDARY_RE = /,(?!\s*(?:or|nor)\b)|[.;!?]|\b(?:and|but|then|so|until|before)\b/gi;
 
 /**
  * Returns true if `regex` matches somewhere in `text` without a negator
@@ -181,7 +181,7 @@ function isNegatedAt(text, matchIndex) {
   return negating;
 }
 
-function collectUnnegatedMatches(text, regex, habit) {
+export function collectUnnegatedMatches(text, regex, habit) {
   const spans = [];
   if (!text) return spans;
   regex.lastIndex = 0;
