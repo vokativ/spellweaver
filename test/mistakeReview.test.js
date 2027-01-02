@@ -188,6 +188,13 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
   assert.equal(
     evaluateMistakeFix(
       scrollDrill,
+      "Check the Field Scroll, then cast a protective shield around the lantern"
+    ).passed,
+    false
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
       "Check the Field Scroll later, after hitting the real head with fire."
     ).passed,
     false
@@ -203,6 +210,27 @@ test("evaluateMistakeFix blocks incomplete or negated fixes and accepts clear re
     evaluateMistakeFix(
       scrollDrill,
       "Don't hit the lantern. After you read the Field Scroll, strike the real head."
+    ).passed,
+    true
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Check the Field Scroll first, strike the real head, then check the Field Scroll again"
+    ).passed,
+    true
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Check the Field Scroll after protecting the lantern, then strike the real head."
+    ).passed,
+    true
+  );
+  assert.equal(
+    evaluateMistakeFix(
+      scrollDrill,
+      "Check the Field Scroll, then cast a bolt and guard the lantern"
     ).passed,
     true
   );

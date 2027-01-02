@@ -352,7 +352,7 @@ export function evaluateMistakeFix(item, revisedPrompt) {
   // verification — must include an unnegated strike/task action (protecting a lantern or casting a shield alone doesn't defeat the Hydra),
   // must not aim at a fake head, and must consult the source BEFORE acting when a source is required.
   const OFFENSIVE_OR_TASK_ACTION_RE =
-    /\b(hit|strike|blast|zap|cast(?!(?:ing)?\s+(?:(?:a|an|the|my|our)\s+)?(?:shield|ward|barrier|bubble|fortress|protection|guard|ring\b))|attack|fire|flame|burn|shoot|throw|hurl|smash|crush|freeze|frost|water|rock|rocks|lightning|thunder|banish|tame|kill|slay|defeat|destroy|turn|set|melt|squash|summarize|summarise|draft|write|outline|list|make|create|plan|explain|compare)\b/gi;
+    /\b(hit|strike|blast|zap|cast(?!(?:ing)?(?:\s+(?!\b(?:and|but|then|so|to|at|on|for)\b)[a-z'-]+){0,3}\s+(?:shield|ward|barrier|bubble|fortress|protection|guard|ring)\b)|attack|fire|flame|burn|shoot|throw|hurl|smash|crush|freeze|frost|water|rock|rocks|lightning|thunder|banish|tame|kill|slay|defeat|destroy|turn|set|melt|squash|summarize|summarise|draft|write|outline|list|make|create|plan|explain|compare)\b/gi;
   const normalized = text.replace(/[\u2018\u2019]/g, "'");
   const actionSpans = collectUnnegatedMatches(normalized, OFFENSIVE_OR_TASK_ACTION_RE, "clear_goal");
   if (actionSpans.length === 0) {
@@ -385,17 +385,11 @@ export function evaluateMistakeFix(item, revisedPrompt) {
     };
   }
   if (needsSource && sourceSpans.length > 0) {
-    const sourceStart = sourceSpans[0].start;
     const actionStart = actionSpans[0].start;
-    const explicitCheckAfterStrike =
-      /\b(?:then|and\s+then|afterward|afterwards|later)\s+(?:check|read|consult|open|look\s+at|verify)\b/i.test(normalized) ||
-      /\b(?:field\s+scroll|scroll)\b[^.!?;]{0,16}\b(?:afterward|afterwards|later)\b/i.test(normalized) ||
-      /\b(?:check|read|consult|open|look\s+at|verify)\b[^.!?;]{0,36}\b(?:field\s+scroll|scroll)\b[^.!?;]{0,24}\bafter\s+(?:you\s+)?(?:hit|hitting|strike|striking|attack|attacking|blast|blasting|zap|zapping|cast|casting|fire|firing|shoot|shooting|burn|burning|smash|smashing|kill|killing|slay|slaying|defeat|defeating)\b/i.test(normalized) ||
-      /\b(?:field\s+scroll|scroll)\b\s+after\b/i.test(normalized);
-    const explicitSourceInformsStrike =
-      /\b(?:after\s+(?:checking|reading|consulting|opening|looking\s+at)|once\s+you\s+(?:check|read)|by\s+(?:checking|reading|using)|using|as\s+per|per|according\s+to|from)\b[^.!?;]{0,30}\b(?:field\s+scroll|scroll)\b/i.test(normalized) ||
-      /\b(?:field\s+scroll|scroll)\b[^.!?;]{0,16}\b(?:first|before\s+(?:striking|hitting|attacking|casting|firing|shooting|blasting))\b/i.test(normalized);
-    if (explicitCheckAfterStrike || (actionStart < sourceStart && !explicitSourceInformsStrike)) {
+    const hasQualifyingEarlyCheck = sourceSpans.some((span) =>
+      sourceSpanPrecedesOrInformsStrike(normalized, span, actionStart)
+    );
+    if (!hasQualifyingEarlyCheck) {
       return {
         passed: false,
         stillMissing: "verification",
@@ -411,4 +405,32 @@ export function evaluateMistakeFix(item, revisedPrompt) {
       ? "Scroll checked! You pointed to the real source instead of letting the magic guess."
       : "Smart check! Verifying before acting keeps fakes from fooling you.",
   };
+}
+
+function sourceSpanPrecedesOrInformsStrike(normalized, span, actionStart) {
+  const beforeSpan = normalized.slice(Math.max(0, span.start - 40), span.start);
+  const afterSpan = normalized.slice(span.end, Math.min(normalized.length, span.end + 48));
+  const spanWithLead = normalized.slice(Math.max(0, span.start - 20), span.end);
+
+  if (span.start < actionStart) {
+    const deferredAfterStrike =
+      /^\s*(?:,\s*)?(?:afterward|afterwards|later)\b/i.test(afterSpan) ||
+      /^[^.!?;]{0,24}\bafter\s+(?:you\s+)?(?:hit|hitting|strike|striking|attack|attacking|blast|blasting|zap|zapping|cast|casting|fire|firing|shoot|shooting|burn|burning|smash|smashing|kill|killing|slay|slaying|defeat|defeating)\b/i.test(
+        afterSpan
+      );
+    return !deferredAfterStrike;
+  }
+
+  if (/\b(?:then|and\s+then|afterward|afterwards|later)\s*$/i.test(beforeSpan)) return false;
+  if (/^\s*(?:after|afterward|afterwards|later)\b/i.test(afterSpan)) return false;
+
+  const informedByLead =
+    /\b(?:after\s+(?:checking|reading|consulting|opening|looking\s+at)|once\s+you\s+(?:check|read)|by\s+(?:checking|reading|using)|using|as\s+per|per|according\s+to|from)\b/i.test(
+      spanWithLead
+    );
+  const markedFirst =
+    /^\s*(?:first|before\s+(?:striking|hitting|attacking|casting|firing|shooting|blasting))\b/i.test(
+      afterSpan
+    );
+  return informedByLead || markedFirst;
 }
